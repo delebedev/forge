@@ -2678,6 +2678,13 @@ public class ComputerUtilMana {
                     continue;
                 }
 
+                // a source that copies the colors of other permanents adds nothing while there are none (Mox Amber
+                // without a legend); counted as free mana, it made a Signet wait until nothing was left to pay for it
+                if (m.getApi() == ApiType.ManaReflected && !"Produced".equals(m.getParam("ReflectProperty"))
+                        && CardUtil.getReflectableManaColors(m).isEmpty()) {
+                    continue;
+                }
+
                 // don't kill yourself
                 final Cost abCost = m.getPayCosts();
                 if (!ComputerUtilCost.checkLifeCost(ai, abCost, sourceCard, 1, m)) {

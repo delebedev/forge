@@ -299,4 +299,19 @@ public class ComputerUtilManaFilterTest extends AITest {
         sa.setActivatingPlayer(ai);
         AssertJUnit.assertFalse(ComputerUtilMana.canPayManaCost(sa, ai, 0, false));
     }
+
+    @Test
+    public void reflectedSourceWithNothingToReflectDoesNotBlockAFilterPayment() {
+        Game game = initAndCreateGame();
+        Player ai = game.getPlayers().get(1);
+
+        addCard("Raffine's Tower", ai); // {T}: Add {W}, {U}, or {B}
+        addCard("Talisman of Hierarchy", ai); // {T}: Add {W} or {B}; 1 damage to you
+        addCard("Azorius Signet", ai); // {1}, {T}: Add {W}{U}
+        Card mox = addCard("Mox Amber", ai); // no legendary creature or planeswalker: produces nothing
+        Card talisman = addCardToZone("Pristine Talisman", ai, ZoneType.Hand); // {3}
+
+        AssertJUnit.assertTrue(payForReal(talisman, ai));
+        AssertJUnit.assertFalse(mox.isTapped());
+    }
 }
