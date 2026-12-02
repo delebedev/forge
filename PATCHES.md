@@ -74,7 +74,7 @@ The `ComputerUtilMana` entries were rechecked against upstream's redesigned paym
 - `AbstractMulligan.mulligan()` — dropped unconditional 100ms pacing sleep (GUI animation pacing; headless callers paid it per mulligan)
 - `InvestigateEffect` — token-created events contain only tokens from the current player iteration
 - `MagicStack.peekAbility()` — returns no ability when the stack is empty
-- `SpellAbilityRestriction.checkTimingRestrictions()` — treats an `OpponentTurn$` restriction as unmet before the first turn begins, when there is no turn player, instead of throwing. Retire when `opponentTurnSpellIsNotPlayableBeforeTheFirstTurn` in `SpellAbilityRestrictionTest` passes on upstream
+- `SpellAbilityRestriction.checkTimingRestrictions()`, `SpellAbilityCondition.areMet()` and `StaticAbility.checkConditions()` — treat an opponent-turn restriction or condition and an `ExtraTurn` static condition as unmet before the first turn begins, when there is no turn player, instead of throwing. `AITest.createGameBeforeFirstTurn()` builds that game for tests. Retire when `SpellAbilityRestrictionTest`, `SpellAbilityConditionTest` and `StaticAbilityTest` pass on upstream
 - `MagicStack` — synchronizes an existing stack-item view with its spell ability before publishing a stack-entry event
 - `DiscoverEffect` — treats a declined play-effect cast as the hand fallback
 - `TrackableSerializer` — keeps fork-added events that carry engine objects (`GameEventCardSurveiled`, `GameEventControllerChanged`, `GameEventExtrinsicKeywordAdded`, `GameEventTokenCreated`) on the hosting side instead of serializing them to network clients

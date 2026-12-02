@@ -47,7 +47,8 @@ public class AITest {
         initialized = true;
     }
 
-    protected Game initAndCreateGame() {
+    /** A two-player game whose first turn has not begun, so it has no turn player. */
+    protected Game createGameBeforeFirstTurn() {
         // need to be done after FModel.initialize, or the Localizer isn't loaded yet
         List<RegisteredPlayer> players = Lists.newArrayList();
         // one deck each: with a shared Deck, a key card list set for one player was the list of both (#13037)
@@ -55,7 +56,11 @@ public class AITest {
         players.add(new RegisteredPlayer(new Deck()).setPlayer(new LobbyPlayerAi("p1", null)));
         GameRules rules = new GameRules(GameType.Constructed);
         Match match = new Match(rules, players, "Test");
-        Game game = new Game(players, rules, match);
+        return new Game(players, rules, match);
+    }
+
+    protected Game initAndCreateGame() {
+        Game game = createGameBeforeFirstTurn();
         Player p = game.getPlayers().get(1);
         game.setAge(GameStage.Play);
         game.getPhaseHandler().devModeSet(PhaseType.MAIN1, p);

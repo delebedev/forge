@@ -323,8 +323,12 @@ public class SpellAbilityCondition extends SpellAbilityVariables implements IHas
             }
         }
 
-        if (this.isOpponentTurn() && !phase.getPlayerTurn().isOpponentOf(activator)) {
-            return false;
+        if (this.isOpponentTurn()) {
+            // Before the first turn there is no turn player, so it is not an opponent's turn.
+            final Player turnPlayer = phase.getPlayerTurn();
+            if (turnPlayer == null || !turnPlayer.isOpponentOf(activator)) {
+                return false;
+            }
         }
 
         if (this.getFirstCombatOnly() && !phase.isFirstCombat()) {

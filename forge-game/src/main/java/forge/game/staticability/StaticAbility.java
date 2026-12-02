@@ -397,7 +397,9 @@ public class StaticAbility extends CardTraitBase implements IIdentifiable, Clone
                     return false;
                 }
             } else if (condition.equals("ExtraTurn")) {
-                if (!game.getPhaseHandler().getPlayerTurn().isExtraTurn()) {
+                // Before the first turn there is no turn, so there is no extra turn.
+                final Player turnPlayer = ph.getPlayerTurn();
+                if (turnPlayer == null || !turnPlayer.isExtraTurn()) {
                     return false;
                 }
             } else if (condition.equals("FatefulHour")) {
