@@ -277,8 +277,12 @@ public class SpellAbilityRestriction extends SpellAbilityVariables implements IH
             return false;
         }
 
-        if (this.isOpponentTurn() && !game.getPhaseHandler().getPlayerTurn().isOpponentOf(activator)) {
-            return false;
+        if (this.isOpponentTurn()) {
+            // Before the first turn there is no turn player, so it is not an opponent's turn.
+            final Player turnPlayer = game.getPhaseHandler().getPlayerTurn();
+            if (turnPlayer == null || !turnPlayer.isOpponentOf(activator)) {
+                return false;
+            }
         }
 
         if (this.getPhases().size() > 0) {
