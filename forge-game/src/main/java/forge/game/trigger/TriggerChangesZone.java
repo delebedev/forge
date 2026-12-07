@@ -125,7 +125,11 @@ public class TriggerChangesZone extends Trigger {
             } else if ("Battlefield".equals(runParams.get(AbilityKey.Destination))) {
                 List<Card> etbLKI = moved.getController().getZone(ZoneType.Battlefield).getCardsAddedThisTurn(null);
                 etbLKI.sort(CardPredicates.compareByGameTimestamp());
-                moved = etbLKI.get(etbLKI.lastIndexOf(moved));
+                // the card is not on its current controller's list when control changed before this check
+                int idx = etbLKI.lastIndexOf(moved);
+                if (idx >= 0) {
+                    moved = etbLKI.get(idx);
+                }
             }
 
             if (!matchesValidParam("ValidCard", moved)) {
