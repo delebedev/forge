@@ -9,20 +9,14 @@ import com.badlogic.gdx.utils.Align;
 import com.github.tommyettinger.textra.TextraButton;
 import com.github.tommyettinger.textra.TextraLabel;
 import forge.Forge;
-import forge.Graphics;
 import forge.adventure.data.RewardData;
 import forge.adventure.util.AdventureBackgroundDownloader;
 import forge.adventure.util.Config;
 import forge.adventure.util.Controls;
 import forge.assets.FSkinTexture;
-import forge.assets.ImageCache;
 import forge.gui.GuiBase;
-import forge.localinstance.properties.ForgeConstants;
 import forge.localinstance.properties.ForgePreferences;
 import forge.model.FModel;
-import forge.screens.match.CardFlightOverlay;
-import forge.screens.match.views.VPlayerPanel;
-import forge.sound.SoundSystem;
 import forge.util.Localizer;
 
 import java.io.IOException;
@@ -35,7 +29,7 @@ import java.util.stream.Stream;
 import static java.nio.file.StandardCopyOption.REPLACE_EXISTING;
 
 /**
- * Scene to handle settings of the base forge and adventure mode
+ * Scene to handle settings of adventure mode
  */
 public class SettingsScene extends UIScene {
     private final Table settingGroup;
@@ -166,38 +160,6 @@ public class SettingsScene extends UIScene {
         //addLabel(localizer.getMessage("lblCreate") + localizer.getMessage("lblWorld"));
         settingGroup.add(newPlane).align(Align.right).pad(2);
 
-        if (!GuiBase.isAndroid()) {
-            SelectBox<String> videomode = Controls.newComboBox(ForgeConstants.VIDEO_MODES, Config.instance().getSettingData().videomode, o -> {
-                String mode = (String) o;
-                if (mode == null)
-                    mode = "720p";
-                Graphics.setVideoMode(mode);
-
-                //update
-                if (!FModel.getPreferences().getPref(ForgePreferences.FPref.UI_VIDEO_MODE).equalsIgnoreCase(mode)) {
-                    FModel.getPreferences().setPref(ForgePreferences.FPref.UI_VIDEO_MODE, mode);
-                    FModel.getPreferences().save();
-                }
-                return null;
-            });
-            addLabel(localizer.getMessage("lblVideoMode"));
-            settingGroup.add(videomode).align(Align.right).pad(2);
-        }
-        if (!GuiBase.isAndroid()) {
-            addSettingField(localizer.getMessage("lblFullScreen"), Config.instance().getSettingData().fullScreen, new ChangeListener() {
-                @Override
-                public void changed(ChangeEvent event, Actor actor) {
-                    boolean value = ((CheckBox) actor).isChecked();
-                    Config.instance().getSettingData().fullScreen = value;
-                    Config.instance().saveSettings();
-                    //update
-                    FModel.getPreferences().setPref(ForgePreferences.FPref.UI_FULLSCREEN_MODE, Config.instance().getSettingData().fullScreen);
-                    FModel.getPreferences().save();
-                }
-            });
-            addCheckBox(localizer.getMessage("lblKeepMouseInFullscreen"),
-                    ForgePreferences.FPref.UI_KEEP_MOUSE_IN_FULLSCREEN, Forge::updateMouseConfine);
-        }
         addSettingField(localizer.getMessage("lblDay") + " | " + localizer.getMessage("lblNight") + " " + localizer.getMessage("lblBackgroundImage"), Config.instance().getSettingData().dayNightBG, new ChangeListener() {
             @Override
             public void changed(ChangeEvent event, Actor actor) {
@@ -301,14 +263,6 @@ public class SettingsScene extends UIScene {
                 Config.instance().saveSettings();
             }
         });
-        addSettingField(localizer.getMessage("lblExcludeAlchemyVariants"), Config.instance().getSettingData().excludeAlchemyVariants, new ChangeListener() {
-            @Override
-            public void changed(ChangeEvent event, Actor actor) {
-                Config.instance().getSettingData().excludeAlchemyVariants = ((CheckBox) actor).isChecked();
-                Config.instance().saveSettings();
-                RewardData.invalidateCardPool();
-            }
-        });
         TextraButton excludedSets = Controls.newTextButton(String.valueOf(FModel.getExcludedEditionCodes().size()));
         excludedSets.addListener(new ClickListener() {
             @Override
@@ -317,12 +271,8 @@ public class SettingsScene extends UIScene {
                     () -> excludedSets.setText(String.valueOf(FModel.getExcludedEditionCodes().size()))));
             }
         });
-        addLabel(localizer.getMessage("lblExcludedSets") + " (" + localizer.getMessage("lblExcludedSetsNote") + ")");
+        addLabel(localizer.getMessage("lblExcludedSets"));
         settingGroup.add(excludedSets).align(Align.right).pad(2);
-        addCheckBox(localizer.getMessage("lblEnableUnknownCards") + " (" +
-            localizer.getMessage("lblRestartRequired") + ")", ForgePreferences.FPref.UI_LOAD_UNKNOWN_CARDS, this::restartForge);
-        addCheckBox(localizer.getMessage("lblEnableNonLegalCards") + " (" +
-            localizer.getMessage("lblRestartRequired") + ")", ForgePreferences.FPref.UI_LOAD_NONLEGAL_CARDS, this::restartForge);
         addSettingField(localizer.getMessage("lblGenerateLDADecks"), Config.instance().getSettingData().generateLDADecks, new ChangeListener() {
             @Override
             public void changed(ChangeEvent event, Actor actor) {
@@ -369,96 +319,6 @@ public class SettingsScene extends UIScene {
         addCheckBox(localizer.getMessage("lblPromptAutoSell"), ForgePreferences.FPref.PROMPT_FOR_AUTOSELL);
         addCheckBox(localizer.getMessage("lblAutoSellVariantsCommander"), ForgePreferences.FPref.ADV_COMMANDER_AUTOSELL_VARIANT);
         addCheckBox(localizer.getMessage("lblShowCardPriceRewardScreen"), ForgePreferences.FPref.ADV_DISPLAY_PRICE_IN_REWARD_SCREEN);
-        addCheckBox(localizer.getMessage("lblCardName"), ForgePreferences.FPref.UI_OVERLAY_CARD_NAME);
-        addSettingSlider(localizer.getMessage("cbAdjustMusicVolume"), ForgePreferences.FPref.UI_VOL_MUSIC, 0, 100);
-        addSettingSlider(localizer.getMessage("cbAdjustSoundsVolume"), ForgePreferences.FPref.UI_VOL_SOUNDS, 0, 100);
-        addCheckBox(localizer.getMessage("cbShowAutoTapPreview"), ForgePreferences.FPref.UI_SHOW_AUTOTAP_PREVIEW);
-        addCheckBox(localizer.getMessage("lblManaCost"), ForgePreferences.FPref.UI_OVERLAY_CARD_MANA_COST);
-        addCheckBox(localizer.getMessage("lblPerpetualManaCost"), ForgePreferences.FPref.UI_OVERLAY_CARD_PERPETUAL_MANA_COST);
-        addCheckBox(localizer.getMessage("lblPowerOrToughness"), ForgePreferences.FPref.UI_OVERLAY_CARD_POWER);
-        addCheckBox(localizer.getMessage("lblCardID"), ForgePreferences.FPref.UI_OVERLAY_CARD_ID);
-        addCheckBox(localizer.getMessage("lblAbilityIcon"), ForgePreferences.FPref.UI_OVERLAY_ABILITY_ICONS);
-        addCheckBox(localizer.getMessage("cbImageFetcher"), ForgePreferences.FPref.UI_ENABLE_ONLINE_IMAGE_FETCHER);
-
-        if (!GuiBase.isAndroid()) {
-            addCheckBox(localizer.getMessage("lblBattlefieldTextureFiltering"), ForgePreferences.FPref.UI_LIBGDX_TEXTURE_FILTERING);
-            //addCheckBox(localizer.getMessage("lblAltZoneTabs"), ForgePreferences.FPref.UI_ALT_PLAYERZONETABS);
-        } else {
-            addCheckBox(localizer.getMessage("lblLandscapeMode") + " (" +
-                localizer.getMessage("lblRestartRequired") + ")",
-                    ForgePreferences.FPref.UI_LANDSCAPE_MODE, () -> {
-                        boolean landscapeMode = FModel.getPreferences().getPrefBoolean(ForgePreferences.FPref.UI_LANDSCAPE_MODE);
-                        //ensure device able to save off ini file so landscape change takes effect
-                        Forge.getDeviceAdapter().setLandscapeMode(landscapeMode);
-                        if (Forge.isLandscapeMode() != landscapeMode) {
-                            restartForge();
-                        }
-                    });
-        }
-
-        VPlayerPanel.reloadCompactLayout(); //also converts the old on/off value of this setting
-        SelectBox<String> compactLayout = Controls.newComboBox(new String[]{"Off", "Left", "Right", "Alternate"},
-                FModel.getPreferences().getPref(ForgePreferences.FPref.UI_COMPACT_LANDSCAPE_LAYOUT), o -> {
-            String mode = (String) o;
-            if (mode != null && !mode.equals(FModel.getPreferences().getPref(ForgePreferences.FPref.UI_COMPACT_LANDSCAPE_LAYOUT))) {
-                FModel.getPreferences().setPref(ForgePreferences.FPref.UI_COMPACT_LANDSCAPE_LAYOUT, mode);
-                FModel.getPreferences().save();
-                VPlayerPanel.reloadCompactLayout();
-            }
-            return null;
-        });
-        addLabel(localizer.getMessage("lblCompactLayout"));
-        settingGroup.add(compactLayout).align(Align.right).pad(2);
-        addCheckBox(localizer.getMessageorUseDefault("lblCompactHideMenu", "Hide Top Menu (Compact Layout)"), ForgePreferences.FPref.UI_COMPACT_HIDE_MENU, VPlayerPanel::reloadMenuHidden);
-        addCheckBox(localizer.getMessageorUseDefault("lblCompactZoneTabs", "Compact Zone Tabs (Landscape Mode)"), ForgePreferences.FPref.UI_COMPACT_ZONE_TABS, VPlayerPanel::reloadZoneOverlay);
-        addCheckBox(localizer.getMessageorUseDefault("lblFrostedStyle", "Frosted Style (Match Screen)"), ForgePreferences.FPref.UI_FROSTED_STYLE, VPlayerPanel::reloadFrosted);
-        addCheckBox(localizer.getMessage("lblAnimatedCardTapUntap"), ForgePreferences.FPref.UI_ANIMATED_CARD_TAPUNTAP);
-        String currentAnim;
-        switch (CardFlightOverlay.style()) { // maps legacy "true"/"false" values too
-            case OFF: currentAnim = "Off"; break;
-            case SLIDE: currentAnim = "Slide"; break;
-            case POPUP: currentAnim = "Popup"; break;
-            default: currentAnim = "Rotate"; break;
-        }
-        SelectBox<String> cardPlayAnim = Controls.newComboBox(new String[]{"Rotate", "Slide", "Popup", "Off"}, currentAnim, o -> {
-            String mode = (String) o;
-            if (mode == null)
-                mode = "Rotate";
-            if (!mode.equalsIgnoreCase(FModel.getPreferences().getPref(ForgePreferences.FPref.UI_CARD_PLAY_ANIMATION_STYLE))) {
-                FModel.getPreferences().setPref(ForgePreferences.FPref.UI_CARD_PLAY_ANIMATION_STYLE, mode);
-                FModel.getPreferences().save();
-            }
-            return null;
-        });
-        addLabel(localizer.getMessageorUseDefault("lblCardPlayOption", "Card Play Animation Style"));
-        settingGroup.add(cardPlayAnim).align(Align.right).pad(2);
-        if (!GuiBase.isAndroid()) {
-            final String[] item = {FModel.getPreferences().getPref(ForgePreferences.FPref.UI_ENABLE_BORDER_MASKING)};
-            SelectBox<String> borderMask = Controls.newComboBox(new String[]{"Off", "Crop", "Full", "Art"}, item[0], o -> {
-                String mode = (String) o;
-                if (mode == null)
-                    mode = "Crop";
-                item[0] = mode;
-                //update
-                if (!FModel.getPreferences().getPref(ForgePreferences.FPref.UI_ENABLE_BORDER_MASKING).equalsIgnoreCase(mode)) {
-                    FModel.getPreferences().setPref(ForgePreferences.FPref.UI_ENABLE_BORDER_MASKING, mode);
-                    FModel.getPreferences().save();
-                    Forge.enableUIMask = FModel.getPreferences().getPref(ForgePreferences.FPref.UI_ENABLE_BORDER_MASKING);
-                }
-                ImageCache.getInstance().disposeTextures();
-                return null;
-            });
-            addLabel(localizer.getMessage("lblBorderMaskOption"));
-            settingGroup.add(borderMask).align(Align.right).pad(2);
-
-            addCheckBox(localizer.getMessage("lblAutoCacheSize"), ForgePreferences.FPref.UI_AUTO_CACHE_SIZE);
-            addCheckBox(localizer.getMessage("lblDisposeTextures"), ForgePreferences.FPref.UI_ENABLE_DISPOSE_TEXTURES);
-        }
-
-
-        addSettingSlider(localizer.getMessage("lblVibrationIntensity"), ForgePreferences.FPref.UI_VIBRATE_INTENSITY, 0, 100);
-        addCheckBox(localizer.getMessage("lblVibrateAfterLongPress"), ForgePreferences.FPref.UI_VIBRATE_ON_LONG_PRESS);
-        addCheckBox(localizer.getMessage("lblVibrateWhenLosingLife"), ForgePreferences.FPref.UI_VIBRATE_ON_LIFE_LOSS);
         addCheckBox(localizer.getMessage("lblVibrateOnEnemyEncounter"), ForgePreferences.FPref.UI_VIBRATE_ON_ENEMY_ENCOUNTER);
         addCheckBox(localizer.getMessage("lblVibrateOnAdventureReward"), ForgePreferences.FPref.UI_VIBRATE_ON_ADVENTURE_REWARD);
         addCheckBox(localizer.getMessage("lblVibrateOnShopAction"), ForgePreferences.FPref.UI_VIBRATE_ON_SHOP_ACTION);
@@ -510,22 +370,6 @@ public class SettingsScene extends UIScene {
         addLabel(name);
         settingGroup.add(box).align(Align.right);
         return box;
-    }
-
-    private void addSettingSlider(String name, ForgePreferences.FPref pref, int min, int max) {
-        Slider slide = Controls.newSlider(min, max, 1, false);
-        slide.setValue(FModel.getPreferences().getPrefInt(pref));
-        slide.addListener(new ChangeListener() {
-            @Override
-            public void changed(ChangeEvent event, Actor actor) {
-                FModel.getPreferences().setPref(pref, String.valueOf((int) ((Slider) actor).getValue()));
-                FModel.getPreferences().save();
-                if (ForgePreferences.FPref.UI_VOL_MUSIC.equals(pref))
-                    SoundSystem.instance.refreshVolume();
-            }
-        });
-        addLabel(name);
-        settingGroup.add(slide).align(Align.right);
     }
 
     private CheckBox addSettingField(String name, boolean value, ChangeListener change) {
