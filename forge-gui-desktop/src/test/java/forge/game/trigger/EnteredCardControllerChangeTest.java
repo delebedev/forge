@@ -78,4 +78,23 @@ public class EnteredCardControllerChangeTest extends AITest {
         AssertJUnit.assertEquals(1, game.getStack().size());
         AssertJUnit.assertEquals("Soul Warden", game.getStack().peekAbility().getHostCard().getName());
     }
+    @Test
+    public void youControlTriggerGoesToThePlayerWhoControlledTheCreatureAsItEntered() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+        Player o = game.getPlayers().get(1);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, p);
+        Card pOrator = addCard("Impassioned Orator", p);
+        addCard("Impassioned Orator", o);
+        Card bears = addCardToZone("Grizzly Bears", p, ZoneType.Graveyard);
+        Card pHost = addCard("Forest", p);
+        Card oHost = addCard("Forest", o);
+        game.getAction().checkStateEffects(true);
+
+        enterThenChangeControl(game, bears, pHost, oHost);
+
+        AssertJUnit.assertEquals(o, game.getCardState(bears).getController());
+        AssertJUnit.assertEquals(1, game.getStack().size());
+        AssertJUnit.assertEquals(pOrator, game.getStack().peekAbility().getHostCard());
+    }
 }
