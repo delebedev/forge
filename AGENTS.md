@@ -2,8 +2,6 @@
 
 Fork of Card-Forge/forge. `stable` is the default branch and the one consumers pin. Everything on top of upstream is a fork-local patch listed in `PATCHES.md`. Work here is mostly reading the engine, or adding a small seam, event field or fix.
 
-This file is the only agent guidance in the repository; do not add `CLAUDE.md` or a symlink to it.
-
 ## Where to look
 
 | Question | Read |
