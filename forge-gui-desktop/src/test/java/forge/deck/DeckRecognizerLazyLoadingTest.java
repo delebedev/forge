@@ -43,7 +43,7 @@ public class DeckRecognizerLazyLoadingTest {
         try {
             data = new StaticData(reader, tokenReader, null, null, resources.resolve("editions").toString(),
                     customEditions.toString(), resources.resolve("blockdata").toString(), "",
-                    "Latest Art All Editions", true, false, false, false);
+                    "Latest Art All Editions", true, false, false);
         } finally {
             Files.delete(customEditions);
         }
