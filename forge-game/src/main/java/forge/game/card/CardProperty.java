@@ -145,7 +145,8 @@ public class CardProperty {
                 return false;
             }
         } else if (property.equals("DifferentSector")) {
-            if (source.getSector().equals(card.getSector())) {
+            // a creature without a sector is in no sector, so it is in no different one
+            if (!source.hasSector() || !card.hasSector() || source.getSector().equals(card.getSector())) {
                 return false;
             }
         } else if (property.equals("DoubleFaced")) {
