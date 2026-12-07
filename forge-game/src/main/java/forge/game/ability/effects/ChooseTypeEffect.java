@@ -120,8 +120,9 @@ public class ChooseTypeEffect extends SpellAbilityEffect {
             }
         }
 
-        if (validTypes.isEmpty() && sa.hasParam("TypesFromDefined")) {
-            // OK to end up with no choices/have nothing new to note
+        if (validTypes.isEmpty() && (sa.hasParam("TypesFromDefined") || sa.hasParam("MostPrevalentInDefinedZone"))) {
+            // OK to end up with no choices/have nothing new to note:
+            // the defined cards or zone may hold no creature type (or none not already noted)
         } else if (!validTypes.isEmpty()) {
             for (final Player p : tgtPlayers) {
                 String choice;
