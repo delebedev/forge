@@ -123,7 +123,8 @@ public class GameRules {
     }
 
     public boolean hasFreeFirstMulligan(final int playerCount) {
-        return playerCount > 2 || hasAppliedVariant(GameType.Brawl) || freeFirstMulligan;
+        return playerCount > 2 || hasAppliedVariant(GameType.Brawl) || getGameType() == GameType.RogueCommander
+                || freeFirstMulligan;
     }
 
     /** Host policy for formats that grant a free redraw beyond the multiplayer and Brawl defaults. */
@@ -135,7 +136,8 @@ public class GameRules {
         return appliedVariants.contains(GameType.Commander)
                 || appliedVariants.contains(GameType.Oathbreaker)
                 || appliedVariants.contains(GameType.TinyLeaders)
-                || appliedVariants.contains(GameType.Brawl);
+                || appliedVariants.contains(GameType.Brawl)
+                || appliedVariants.contains(GameType.DuelCommander);
     }
 
     /** Teams take turns and hold priority together (CR 805), as in Two-Headed Giant. */

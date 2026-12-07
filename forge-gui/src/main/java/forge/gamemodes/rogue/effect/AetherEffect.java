@@ -4,11 +4,13 @@ import forge.card.CardType;
 import forge.game.player.RegisteredPlayer;
 import forge.gamemodes.rogue.AetherUpgrade;
 import forge.gamemodes.rogue.RogueConfig;
+import forge.gamemodes.rogue.RoguePlaneboundType;
 import forge.gamemodes.rogue.RogueRun;
 import forge.gamemodes.rogue.RogueRun.CarryCardType;
 import forge.gamemodes.rogue.path.NodePlanebound;
 import forge.item.PaperCard;
 import forge.item.PaperCardPredicates;
+import forge.util.Localizer;
 import forge.util.MyRandom;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -90,15 +92,31 @@ public enum AetherEffect implements RogueEffect {
     },
 
     SPECTRAL_EXPANDER("spectral_expander", "Spectral Expander",
-        "Gain %s free reroll(s) in Card Rewards and Bazaar.",
+        "Reroll Card Reward and Bazaar offers for free up to %s time(s) during the Run.",
         new EffectRankContext(
-            new int[]{2, 4, 8, 12}, // Echo costs (rank 1-3)
-            new int[]{1, 2, 3, 4},  // Effect values: 1/2/3 free rerolls
+            new int[]{2, 4, 8, 12}, // Echo costs (rank 1-4)
+            new int[]{1, 2, 3, 4},  // Effect values: 1/2/3/4 reroll charges
             3, 0),
-        EffectType.PERMANENT, null) {
+        EffectType.CONSUME, null) {
+        @Override
+        public int getChargesForRank(int rank) {
+            return getEffectValueAtRank(rank);
+        }
+
         @Override
         public void onCardSelection(CardSelectionContext ctx, RogueRun run) {
-            ctx.freeRerolls += getEffectValueAtRank(run.getRunEffectRank(getId()));
+            int charges = run.getRunEffectCharges(getId());
+            if (ctx.rerollLabel != null && charges > 0) {
+                ctx.rerollCost = 0;
+                ctx.rerollLabel = Localizer.getInstance().getMessage("lblRogueFreeRerollsRemaining", charges);
+            }
+        }
+
+        @Override
+        public void onCardOfferReroll(int goldCost, RogueRun run) {
+            if (goldCost == 0 && run.getRunEffectCharges(getId()) > 0) {
+                run.consumeEffect(getId());
+            }
         }
     },
 
@@ -300,8 +318,12 @@ public enum AetherEffect implements RogueEffect {
         public void onPathNodeReroll(PathUpdateContext ctx, RogueRun run) {
             if (run.getCurrentNode() instanceof NodePlanebound node) {
                 int descension = run.getDescensionLevel();
+                int cursedBonus = descension >= DescensionLevel.LEVEL_7.level
+                    && node.getPlaneboundType() == RoguePlaneboundType.BOSS ? 1 : 0;
+                node.setCursedCount(Math.max(0, node.getCursedCount() - cursedBonus));
                 node.rerollMarkers(descension >= DescensionLevel.LEVEL_1.level,
                     descension >= DescensionLevel.LEVEL_2.level);
+                node.setCursedCount(node.getCursedCount() + cursedBonus);
             }
             run.consumeEffect(getId());
         }
