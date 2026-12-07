@@ -59,7 +59,7 @@ The `HumanCostDecision` entries already use upstream's `chooseCardsForCost()` wh
 - `PlaySpellAbility` — declined or incomplete card selections leave resolution costs unpaid
 - `DeckFormat` — rejects a lone Background commander while preserving legal Choose a Background pairs
 - `GameRules` / `MulliganService` — allow a game host to grant a first free mulligan alongside multiplayer and Brawl defaults
-- `LondonMulligan.keep()` — defers bottom-card selection until the kept hand, preserving full-size redraw decisions and the controller's final-hand-size calculation; `cardsToBottomIfKept()` reports those deferred cards at each keep decision
+- `LondonMulligan.keep()` — defers bottom-card selection until the kept hand, preserving full-size redraw decisions and the controller's final-hand-size calculation; `cardsToBottomIfKept()` reports those deferred cards at each keep decision; `OpeningHandTest`'s two-mulligan cases therefore see seven cards with two to put back
 - `GameAction` — dispatches replacements for cards found searching a library even when the destination is that same library, preserving ordinary reorder suppression
 - `AiAttackController.declareAttackers` — applies the parallel forced-attack checks in attacker order after the pool returns, so forced attackers and their `Combat` order do not depend on thread scheduling
 - `AiController` — keeps diagnostic stack-sampling failures inside AI timeout recovery
