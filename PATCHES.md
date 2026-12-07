@@ -84,5 +84,5 @@ The `ComputerUtilMana` entries were rechecked against upstream's redesigned paym
 - `ManaRefundService`, `ManaPool` and `ComputerUtilMana` — a reversed payment refunds what paid for each mana ability before reversing an earlier one, removes the exact mana an ability produced from the pool, and records the source floated for a Signet-like cost as paying for that ability, so a failed automatic payment untaps a Signet, its land and a filter paid with its mana. Retire when the failed-payment tests in `ManaRefundServiceTest` pass on upstream
 
 ## Build
-- `CLAUDE.md` and `.claude/rules/` — fork contributor and agent instructions
+- `AGENTS.md` — fork contributor and agent instructions (the only agent guidance file)
 - Root `pom.xml` `versionCode` — held at the version downstream builds consume; upstream version bumps are adopted deliberately
