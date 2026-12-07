@@ -35,6 +35,11 @@ public class LondonMulligan extends AbstractMulligan {
     }
 
     @Override
+    public int cardsToBottomIfKept() {
+        return tuckCardsDuringMulligan(); // put back by keep()
+    }
+
+    @Override
     public int tuckCardsDuringMulligan() {
         if (timesMulliganed == 0) {
             return 0;
