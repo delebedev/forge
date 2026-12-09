@@ -1122,7 +1122,7 @@ public class ComputerUtilCard {
             if (includeTokens) {
                 if (c.getRules() != null) {
                     for (String token : c.getRules().getTokens()) {
-                        CardRules tokenCR = StaticData.instance().getAllTokens().getToken(token).getRules();
+                        CardRules tokenCR = StaticData.instance().getAllTokens().getTokenRules(token);
                         if (tokenCR == null)
                             continue;
                         for (String type : tokenCR.getType().getCreatureTypes()) {

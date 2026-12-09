@@ -64,6 +64,20 @@ public class TokenDb implements ITokenDatabase {
         this.preferEraMatchedArt = flag;
     }
 
+    /**
+     * The rules of a token script, without picking a printing. {@link #getToken} picks a printing at random from
+     * the current thread's {@link forge.util.MyRandom} stream, so a caller that only needs the rules, and above
+     * all one that caches them across games, must ask here: otherwise filling its cache draws from whichever
+     * game is running, and later games depend on which games came before them.
+     */
+    public CardRules getTokenRules(String tokenName) {
+        CardRules rules = rulesByName.get(tokenName);
+        if (rules == null && ("w_2_2_spirit".equals(tokenName) || "w_3_3_spirit".equals(tokenName))) { // Hotfix for Endure Token
+            rules = rulesByName.get("w_x_x_spirit");
+        }
+        return rules;
+    }
+
     public boolean containsRule(String rule) {
         return this.rulesByName.containsKey(rule);
     }
@@ -96,12 +110,8 @@ public class TokenDb implements ITokenDatabase {
     }
 
     protected PaperToken addTokenInSet(CardEdition edition, String name, CardEdition.EditionEntry t) {
-        CardRules rules;
-        if (rulesByName.containsKey(name)) {
-            rules = rulesByName.get(name);
-        } else if ("w_2_2_spirit".equals(name) || "w_3_3_spirit".equals(name)) { // Hotfix for Endure Token
-            rules = rulesByName.get("w_x_x_spirit");
-        } else {
+        CardRules rules = getTokenRules(name);
+        if (rules == null) {
             throw new RuntimeException("wrong token name:" + name);
         }
         return new PaperToken(rules, edition, name, t.collectorNumber(), t.artistName());
