@@ -18,6 +18,9 @@ import forge.game.zone.ZoneType;
 import forge.gamesimulationtests.util.PlayerControllerForTests;
 import org.testng.annotations.Test;
 
+import java.util.List;
+import java.util.stream.Collectors;
+
 import static org.testng.Assert.assertEquals;
 import static org.testng.Assert.assertFalse;
 import static org.testng.Assert.assertNull;
@@ -484,5 +487,28 @@ public class ComputerUtilManaTest extends SimulationTest {
         // the Forest pays {G}, so the extra mana has to be blue
         assertTrue(canPay(p, "Voidslime"));
         payForReal(p, "G U U");
+    }
+
+    @Test
+    public void paymentPlanNamesEachActivationAndTheManaItMakes() {
+        Game game = initAndCreateGame();
+        final Player p = game.getPlayers().get(1);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, p);
+        addCard("Forest", p);
+        addCard("Gilded Lotus", p);
+        final SpellAbility sa = addCardToZone("Grizzly Bears", p, ZoneType.Hand).getFirstSpellAbility();
+        sa.setActivatingPlayer(p);
+
+        final ManaCostBeingPaid cost = new ManaCostBeingPaid(new ManaCost(new ManaCostParser("3 U")));
+        final List<ComputerUtilMana.PaymentStep> plan = ComputerUtilMana.getManaPaymentPlan(cost, sa, p, false);
+
+        // the Lotus makes {U}{U}{U} and pays the {U} and two of the generic; the Forest pays the rest
+        assertEquals(plan.size(), 2, "plan " + plan);
+        final ComputerUtilMana.PaymentStep lotus = plan.stream().filter(s -> s.ability().getHostCard().getName().equals("Gilded Lotus")).findFirst().orElseThrow();
+        assertEquals(lotus.produced(), "U U U");
+        assertEquals(new CardCollection(plan.stream().map(s -> s.ability().getHostCard()).collect(Collectors.toList())),
+                ComputerUtilMana.getManaSourcesToPayCost(new ManaCostBeingPaid(cost), sa, p, false));
+        assertEquals(cost.getConvertedManaCost(), 4, "the plan leaves the cost unpaid");
+        assertNull(ComputerUtilMana.getManaPaymentPlan(new ManaCostBeingPaid(new ManaCost(new ManaCostParser("5 U"))), sa, p, false));
     }
 }
