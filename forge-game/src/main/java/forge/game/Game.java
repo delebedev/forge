@@ -167,6 +167,7 @@ public class Game {
     private final Tracker tracker = new Tracker();
     // set while a batch of card views is rebuilt, see GameAction.checkStaticAbilities
     private List<Map.Entry<Card, StaticAbility>> blockRestrictionStatics;
+    private int blockRestrictionScans;
     private final UndoManager undoManager = new UndoManager();
 
     /**
@@ -422,12 +423,27 @@ public class Game {
         return tracker;
     }
 
-    /** The block restrictions collected for the card views being rebuilt, or null outside such a batch. */
+    /**
+     * The block restrictions a creature's ability text lists: the snapshot while a batch of card views is
+     * rebuilt, otherwise collected now.
+     */
     public List<Map.Entry<Card, StaticAbility>> getBlockRestrictionStatics() {
+        if (blockRestrictionStatics != null) {
+            return blockRestrictionStatics;
+        }
+        blockRestrictionScans++;
+        return Card.collectBlockRestrictionStatics(this);
+    }
+    /** The batch snapshot, or null outside a batch. */
+    List<Map.Entry<Card, StaticAbility>> getBlockRestrictionSnapshot() {
         return blockRestrictionStatics;
     }
     void setBlockRestrictionStatics(final List<Map.Entry<Card, StaticAbility>> statics) {
         blockRestrictionStatics = statics;
+    }
+    /** How many times ability text collected the restrictions outside a batch; for tests. */
+    int getBlockRestrictionScans() {
+        return blockRestrictionScans;
     }
 
     /**

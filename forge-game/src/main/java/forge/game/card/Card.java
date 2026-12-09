@@ -3089,10 +3089,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
 
         // CantBlockBy static abilities
         if (game != null && isCreature() && isInPlay()) {
-            List<Map.Entry<Card, StaticAbility>> restrictions = game.getBlockRestrictionStatics();
-            if (restrictions == null) {
-                restrictions = collectBlockRestrictionStatics(game);
-            }
+            final List<Map.Entry<Card, StaticAbility>> restrictions = game.getBlockRestrictionStatics();
             for (final Map.Entry<Card, StaticAbility> restriction : restrictions) {
                 if (equals(restriction.getKey())) {
                     continue;

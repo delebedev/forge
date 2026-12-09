@@ -39,7 +39,7 @@ public class BlockRestrictionTextTest extends AITest {
         Card entering = addCardToZone("Raging Goblin", controller, ZoneType.Hand);
         goblins.add(game.getAction().moveToPlay(entering, null, null));
 
-        assertNull(game.getBlockRestrictionStatics());
+        assertNull(game.getBlockRestrictionSnapshot());
         for (Card goblin : goblins) {
             String shown = goblin.getView().getCurrentState().getAbilityText();
             assertTrue(shown.contains(RESTRICTION), shown);
@@ -64,5 +64,23 @@ public class BlockRestrictionTextTest extends AITest {
         } finally {
             game.setBlockRestrictionStatics(null);
         }
+    }
+
+    @Test
+    public void aBatchCollectsTheRestrictionsOnce() {
+        Game game = initAndCreateGame();
+        Player controller = game.getPlayers().get(1);
+        addCard("Champion of Lambholt", controller);
+        addCard("Goblin Chieftain", controller);
+        addCards("Raging Goblin", 5, controller);
+        game.getAction().checkStaticAbilities();
+
+        // the entering goblin makes Goblin Chieftain update every goblin's keywords in one batch
+        Card entering = addCardToZone("Raging Goblin", controller, ZoneType.Hand);
+        int before = game.getBlockRestrictionScans();
+        game.getAction().moveToPlay(entering, null, null);
+        int scans = game.getBlockRestrictionScans() - before;
+        // collecting per creature would scan at least once for each of the six goblins
+        assertTrue(scans < 6, "ability text collected the restrictions " + scans + " times");
     }
 }
