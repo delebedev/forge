@@ -1,16 +1,17 @@
-package forge.game.card;
+package forge.game;
 
 import static org.testng.Assert.assertEquals;
 import static org.testng.Assert.assertFalse;
 import static org.testng.Assert.assertNull;
 import static org.testng.Assert.assertTrue;
 
+import java.util.Collections;
 import java.util.List;
 
 import org.testng.annotations.Test;
 
 import forge.ai.AITest;
-import forge.game.Game;
+import forge.game.card.Card;
 import forge.game.player.Player;
 import forge.game.zone.ZoneType;
 
@@ -45,5 +46,23 @@ public class BlockRestrictionTextTest extends AITest {
             assertEquals(shown, goblin.getAbilityText());
         }
         assertFalse(bear.getAbilityText().contains(RESTRICTION));
+    }
+
+    @Test
+    public void abilityTextReadsTheBatchSnapshot() {
+        Game game = initAndCreateGame();
+        Player controller = game.getPlayers().get(1);
+        addCard("Champion of Lambholt", controller);
+        Card goblin = addCard("Raging Goblin", controller);
+        game.getAction().checkStaticAbilities();
+        assertTrue(goblin.getAbilityText().contains(RESTRICTION));
+
+        // inside a batch the text comes from the snapshot, not from a fresh scan of the game
+        game.setBlockRestrictionStatics(Collections.emptyList());
+        try {
+            assertFalse(goblin.getAbilityText().contains(RESTRICTION));
+        } finally {
+            game.setBlockRestrictionStatics(null);
+        }
     }
 }

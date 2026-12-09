@@ -426,7 +426,7 @@ public class Game {
     public List<Map.Entry<Card, StaticAbility>> getBlockRestrictionStatics() {
         return blockRestrictionStatics;
     }
-    public void setBlockRestrictionStatics(final List<Map.Entry<Card, StaticAbility>> statics) {
+    void setBlockRestrictionStatics(final List<Map.Entry<Card, StaticAbility>> statics) {
         blockRestrictionStatics = statics;
     }
 
