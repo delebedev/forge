@@ -2838,6 +2838,29 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         return sbx.toString();
     }
 
+    /**
+     * The active CantBlockBy and MinMaxBlocker static abilities whose text a restricted creature shows, each with
+     * the card it was read from, in game order.
+     */
+    public static List<Map.Entry<Card, StaticAbility>> collectBlockRestrictionStatics(final Game game) {
+        final List<Map.Entry<Card, StaticAbility>> result = Lists.newArrayList();
+        for (final Card ca : game.getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)) {
+            for (final StaticAbility stAb : ca.getStaticAbilities()) {
+                final boolean shown;
+                if (stAb.checkMode(StaticAbilityMode.CantBlockBy)) {
+                    shown = stAb.hasParam("ValidAttacker")
+                            && !(stAb.hasParam("ValidBlocker") && stAb.getParam("ValidBlocker").equals("Creature.Self"));
+                } else {
+                    shown = stAb.checkMode(StaticAbilityMode.MinMaxBlocker);
+                }
+                if (shown && stAb.checkConditions()) {
+                    result.add(Maps.immutableEntry(ca, stAb));
+                }
+            }
+        }
+        return result;
+    }
+
     // get the text of the abilities of a card
     public String getAbilityText() {
         return getAbilityText(currentState);
@@ -3066,41 +3089,27 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
 
         // CantBlockBy static abilities
         if (game != null && isCreature() && isInPlay()) {
-            for (final Card ca : game.getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)) {
-                if (equals(ca)) {
+            List<Map.Entry<Card, StaticAbility>> restrictions = game.getBlockRestrictionStatics();
+            if (restrictions == null) {
+                restrictions = collectBlockRestrictionStatics(game);
+            }
+            for (final Map.Entry<Card, StaticAbility> restriction : restrictions) {
+                if (equals(restriction.getKey())) {
                     continue;
                 }
-                for (final StaticAbility stAb : ca.getStaticAbilities()) {
-                    if (!stAb.checkConditions()) {
-                        continue;
-                    }
+                final StaticAbility stAb = restriction.getValue();
+                final String valid = stAb.checkMode(StaticAbilityMode.CantBlockBy) ? "ValidAttacker" : "ValidCard";
+                if (stAb.matchesValidParam(valid, this)) {
+                    final Card host = stAb.getHostCard();
 
-                    boolean found = false;
-                    if (stAb.checkMode(StaticAbilityMode.CantBlockBy)) {
-                        if (!stAb.hasParam("ValidAttacker") || (stAb.hasParam("ValidBlocker") && stAb.getParam("ValidBlocker").equals("Creature.Self"))) {
-                            continue;
-                        }
-                        if (stAb.matchesValidParam("ValidAttacker", this)) {
-                            found = true;
-                        }
-                    } else if (stAb.checkMode(StaticAbilityMode.MinMaxBlocker)) {
-                        if (stAb.matchesValidParam("ValidCard", this)) {
-                            found = true;
-                        }
+                    String currentName = host.getName();
+                    String desc = TextUtil.fastReplace(stAb.toString(), "CARDNAME", currentName);
+                    desc = TextUtil.fastReplace(desc, "NICKNAME", Lang.getInstance().getNickName(currentName));
+                    if (host.getEffectSource() != null) {
+                        desc = TextUtil.fastReplace(desc, "EFFECTSOURCE", host.getEffectSource().getName());
                     }
-
-                    if (found) {
-                        final Card host = stAb.getHostCard();
-
-                        String currentName = host.getName();
-                        String desc = TextUtil.fastReplace(stAb.toString(), "CARDNAME", currentName);
-                        desc = TextUtil.fastReplace(desc, "NICKNAME", Lang.getInstance().getNickName(currentName));
-                        if (host.getEffectSource() != null) {
-                            desc = TextUtil.fastReplace(desc, "EFFECTSOURCE", host.getEffectSource().getName());
-                        }
-                        sb.append(desc);
-                        sb.append(linebreak);
-                    }
+                    sb.append(desc);
+                    sb.append(linebreak);
                 }
             }
         }

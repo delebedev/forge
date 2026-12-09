@@ -43,6 +43,7 @@ import forge.game.player.*;
 import forge.game.replacement.ReplacementHandler;
 import forge.game.spellability.SpellAbility;
 import forge.game.spellability.SpellAbilityStackInstance;
+import forge.game.staticability.StaticAbility;
 import forge.game.staticability.StaticAbilityCantChangeDayTime;
 import forge.game.trigger.TriggerHandler;
 import forge.game.trigger.TriggerType;
@@ -164,6 +165,8 @@ public class Game {
     private final Game maingame;
     private final GameView view;
     private final Tracker tracker = new Tracker();
+    // set while a batch of card views is rebuilt, see GameAction.checkStaticAbilities
+    private List<Map.Entry<Card, StaticAbility>> blockRestrictionStatics;
     private final UndoManager undoManager = new UndoManager();
 
     /**
@@ -417,6 +420,14 @@ public class Game {
 
     public Tracker getTracker() {
         return tracker;
+    }
+
+    /** The block restrictions collected for the card views being rebuilt, or null outside such a batch. */
+    public List<Map.Entry<Card, StaticAbility>> getBlockRestrictionStatics() {
+        return blockRestrictionStatics;
+    }
+    public void setBlockRestrictionStatics(final List<Map.Entry<Card, StaticAbility>> statics) {
+        blockRestrictionStatics = statics;
     }
 
     /**
