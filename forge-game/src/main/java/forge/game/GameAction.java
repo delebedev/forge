@@ -1335,7 +1335,16 @@ public class GameAction {
         }
         //*/
         affectedPT.forEach(Card::updatePTforView);
-        affectedKeywords.forEach(Card::updateKeywords);
+        // Each keyword update rebuilds the card's ability text, which lists the block restrictions in the game.
+        // The game does not change while the views are rebuilt, so collect them once for the batch:
+        // scanning every card per creature made a large token batch cubic in the board size.
+        final List<Map.Entry<Card, StaticAbility>> outerRestrictions = game.getBlockRestrictionSnapshot();
+        game.setBlockRestrictionStatics(affectedKeywords.size() > 1 ? Card.collectBlockRestrictionStatics(game) : null);
+        try {
+            affectedKeywords.forEach(Card::updateKeywords);
+        } finally {
+            game.setBlockRestrictionStatics(outerRestrictions);
+        }
 
         if (affectedPerLayer.containsKey(StaticAbilityLayer.RULES)) {
             affectedPerLayer.get(StaticAbilityLayer.RULES).forEach(Card::updateNonAbilityTextForView);
