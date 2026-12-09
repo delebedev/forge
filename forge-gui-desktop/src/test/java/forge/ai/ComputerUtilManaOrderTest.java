@@ -307,6 +307,27 @@ public class ComputerUtilManaOrderTest extends SimulationTest {
     }
 
     @Test
+    public void sourceThatCanAddNoManaIsNotTapped() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(1);
+
+        Card island1 = addCard("Island", p);
+        Card island2 = addCard("Island", p);
+        Card island3 = addCard("Island", p);
+        addCard("Sol Ring", p);
+        // with no commander there is no color identity to choose from
+        Card signet = addCard("Arcane Signet", p);
+        SpellAbility sa = castableFrom(game, p, "Sculpting Steel"); // {3}
+
+        AssertJUnit.assertTrue(ComputerUtilMana.payManaCost(sa.getPayCosts(), p, sa, false));
+
+        AssertJUnit.assertTrue(signet.isUntapped());
+        assertEquals(p.getManaPool().totalMana(), 0);
+        // Sol Ring and one Island pay
+        assertEquals(new CardCollection(List.of(island1, island2, island3)).stream().filter(Card::isTapped).count(), 1L);
+    }
+
+    @Test
     public void requiredMultiManaSourceKeepsTheOnlySourceOfAHeldColor() {
         Game game = initAndCreateGame();
         Player p = game.getPlayers().get(1);

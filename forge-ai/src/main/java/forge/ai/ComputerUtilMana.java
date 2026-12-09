@@ -2736,10 +2736,13 @@ public class ComputerUtilMana {
                     continue;
                 }
 
-                // a source that copies the colors of other permanents adds nothing while there are none (Mox Amber
-                // without a legend); counted as free mana, it made a Signet wait until nothing was left to pay for it
-                if (m.getApi() == ApiType.ManaReflected && !"Produced".equals(m.getParam("ReflectProperty"))
-                        && CardUtil.getReflectableManaColors(m).isEmpty()) {
+                // CR 106.7: an ability that could add no mana now pays for nothing (Mox Amber without a legend,
+                // Arcane Signet without a commander); counted as a source, it was tapped for a generic shard in
+                // place of one that pays, and made a Signet wait until nothing was left to pay for it.
+                // Abilities whose mana depends on other mana (ReflectProperty Produced, a pool doubler) stay.
+                final Set<String> produced = CardUtil.canProduce(6, m, new HashSet<>());
+                if (produced.isEmpty() && !isPoolDependentManaAbility(m)
+                        && !(m.getApi() == ApiType.ManaReflected && "Produced".equals(m.getParam("ReflectProperty")))) {
                     continue;
                 }
 
@@ -2758,7 +2761,7 @@ public class ComputerUtilMana {
 
                 manaMap.put(ManaAtom.GENERIC, m);
 
-                for (final String color : CardUtil.canProduce(6, m, new HashSet<>())) {
+                for (final String color : produced) {
                     manaMap.put((int) ManaAtom.fromName(color), m);
                 }
 
