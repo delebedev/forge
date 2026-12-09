@@ -307,6 +307,81 @@ public class ComputerUtilManaOrderTest extends SimulationTest {
     }
 
     @Test
+    public void painlessUtilityLandPaysGenericBeforeASelfDamagingSource() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(1);
+
+        Card mountain = addCard("Mountain", p);
+        Card generator = addCard("Terrain Generator", p);
+        Card tomb = addCard("Ancient Tomb", p);
+        SpellAbility sa = castableFrom(game, p, "Goblin Piker"); // {1}{R}
+
+        AssertJUnit.assertTrue(ComputerUtilMana.payManaCost(sa.getPayCosts(), p, sa, false));
+
+        // keeping a land's other ability open is not worth 2 life and a wasted mana
+        AssertJUnit.assertTrue(mountain.isTapped());
+        AssertJUnit.assertTrue(generator.isTapped());
+        AssertJUnit.assertTrue(tomb.isUntapped());
+        assertEquals(p.getLife(), 20);
+        assertEquals(p.getManaPool().totalMana(), 0);
+    }
+
+    @Test
+    public void painlessLandsPayAGenericCostBeforeASelfDamagingSource() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(1);
+
+        addCard("Mountain", p);
+        addCard("Forest", p);
+        addCard("Terrain Generator", p);
+        Card tomb = addCard("Ancient Tomb", p);
+        SpellAbility sa = castableFrom(game, p, "Dragon's Hoard"); // {3}
+
+        AssertJUnit.assertTrue(ComputerUtilMana.payManaCost(sa.getPayCosts(), p, sa, false));
+
+        AssertJUnit.assertTrue(tomb.isUntapped());
+        assertEquals(p.getLife(), 20);
+    }
+
+    @Test
+    public void painLandStillPaysTheColourASpellAsksFor() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(1);
+
+        Card mountain1 = addCard("Mountain", p);
+        Card mountain2 = addCard("Mountain", p);
+        Card reef = addCard("Shivan Reef", p);
+        Card island = addCard("Island", p);
+        SpellAbility sa = castableFrom(game, p, "Slaying Fire"); // {2}{R}, AIManaPref R, Adamant
+
+        AssertJUnit.assertTrue(ComputerUtilMana.payManaCost(sa.getPayCosts(), p, sa, false));
+
+        // three red for Adamant is worth the Reef's 1 damage
+        AssertJUnit.assertTrue(mountain1.isTapped());
+        AssertJUnit.assertTrue(mountain2.isTapped());
+        AssertJUnit.assertTrue(reef.isTapped());
+        AssertJUnit.assertTrue(island.isUntapped());
+    }
+
+    @Test
+    public void usedUpSourcePaysBeforeALandUnderManabarbs() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(1);
+
+        addCard("Manabarbs", game.getPlayers().get(0));
+        Card mountain = addCard("Mountain", p);
+        Card petal = addCard("Lotus Petal", p);
+        SpellAbility sa = castableFrom(game, p, "Sol Ring"); // {1}
+
+        AssertJUnit.assertTrue(ComputerUtilMana.payManaCost(sa.getPayCosts(), p, sa, false));
+
+        // under Manabarbs the land costs 1 life, the Petal none
+        AssertJUnit.assertTrue(mountain.isUntapped());
+        AssertJUnit.assertFalse(petal.isInPlay());
+        assertEquals(p.getLife(), 20);
+    }
+
+    @Test
     public void sourceThatCanAddNoManaIsNotTapped() {
         Game game = initAndCreateGame();
         Player p = game.getPlayers().get(1);

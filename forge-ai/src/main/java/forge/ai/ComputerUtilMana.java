@@ -53,6 +53,7 @@ import forge.util.TextUtil;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.*;
+import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
 import java.util.stream.Collectors;
 
@@ -876,8 +877,8 @@ public class ComputerUtilMana {
         final CardCollection reservedSacrifices = new CardCollection();
         List<SpellAbility> saExcludeList = new ArrayList<>();
         // the lands that cost life to tap (Manabarbs and its kin): none in nearly every game
-        final List<TapDamageSource> painSources = ai.canLoseLife() && !ai.cantLoseForZeroOrLessLife()
-                ? tapDamageSources(ai) : Collections.<TapDamageSource>emptyList();
+        final boolean lifeMatters = ai.canLoseLife() && !ai.cantLoseForZeroOrLessLife();
+        final List<TapDamageSource> painSources = lifeMatters ? tapDamageSources(ai) : Collections.<TapDamageSource>emptyList();
 
         // Loop over mana needed
         while (!cost.isPaid()) {
@@ -950,8 +951,13 @@ public class ComputerUtilMana {
             if (ordinaryOrder) {
                 saList = sparingSourcesFirst(saList, sourcesForShards, hand, cost, ai);
             }
-            // Manabarbs and its kin: life cost overrides the mana preferences
-            saList = painfulSourcesLast(saList, ai, painSources);
+            // in an ordinary payment the sources are sorted by life cost (the ability's own damage plus
+            // Manabarbs-type damage) whenever life matters; a spell with AIManaPref or converge keeps its
+            // colour order unless Manabarbs or its kin are in play, and then the full life cost, own damage
+            // included, decides
+            if (lifeMatters && (ordinaryOrder || !painSources.isEmpty())) {
+                saList = painfulSourcesLast(saList, ai, painSources);
+            }
             // a required multi-mana source hurts whichever other sources pay beside it, so it stays first;
             // the promotion is stable, so life cost still orders the required and the remaining sources
             if (ordinaryOrder && toPay == ManaCostShard.GENERIC) {
@@ -1381,14 +1387,17 @@ public class ComputerUtilMana {
     }
 
     /**
-     * Manabarbs and its kin: among the sources for a shard the ones that cost the least life come first (a creature or a
-     * rock costs none, a land under Manabarbs one, a nonbasic one under Burning Earth two). The sort is stable, so the
-     * scores of {@link #scoreManaProducingCard} still decide between sources that cost the same. Nothing changes
-     * without a permanent that damages the one who taps a land.
+     * Among the sources for a shard the ones that cost the least life come first: the damage the ability deals to its
+     * controller (Ancient Tomb, City of Brass, the coloured ability of a pain land) plus what Manabarbs and its kin deal
+     * to whoever taps a land (a creature or a rock costs none, a land under Manabarbs one, a nonbasic one under Burning
+     * Earth two). So keeping a land's other ability open never costs life. Without Manabarbs and its kin a source that
+     * is used up (a spirit guide, a Treasure) keeps its place: losing a card is weighed by the scores, not here. Under
+     * them it sorts with the rest, so a Lotus Petal pays before a land that would cost life. The sort is stable, so the
+     * scores of {@link #scoreManaProducingCard} still decide between sources that cost the same.
      */
     private static Collection<SpellAbility> painfulSourcesLast(final Collection<SpellAbility> candidates, final Player ai,
             final List<TapDamageSource> sources) {
-        if (sources.isEmpty() || candidates.size() < 2) {
+        if (candidates.size() < 2) {
             return candidates;
         }
         final Map<SpellAbility, Integer> damage = new IdentityHashMap<>();
@@ -1400,7 +1409,10 @@ public class ComputerUtilMana {
             return candidates;
         }
         final List<SpellAbility> list = new ArrayList<>(candidates);
-        list.sort(Comparator.comparingInt((SpellAbility ma) -> damage.get(ma)));
+        final Predicate<SpellAbility> keepsPlace = ma -> sources.isEmpty() && usesUpSource(ma);
+        final Iterator<SpellAbility> byDamage = list.stream().filter(keepsPlace.negate())
+                .sorted(Comparator.comparingInt((SpellAbility ma) -> damage.get(ma))).iterator();
+        list.replaceAll(ma -> keepsPlace.test(ma) ? ma : byDamage.next());
         return list;
     }
 
