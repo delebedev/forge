@@ -1152,6 +1152,7 @@ public class GameAction {
         checkStaticAbilities(runEvents, affectedCards, preList, null);
     }
     public final void checkStaticAbilities(final boolean runEvents, final Set<Card> affectedCards, final CardCollectionView preList, final Set<Card> enteringWith) {
+        game.getReplacementHandler().forgetCantHappenChecks();
         if (isCheckingStaticAbilitiesOnHold()) {
             return;
         }

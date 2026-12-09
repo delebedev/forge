@@ -2531,7 +2531,15 @@ public class ComputerUtilMana {
         return damage;
     }
 
+    private record AvailableManaSourcesKey(Player ai, boolean checkPlayable) { }
+
     public static CardCollection getAvailableManaSources(final Player ai, final boolean checkPlayable) {
+        // a batch of payability probes asks for the same sources on every probe
+        return new CardCollection(ai.getGame().getReplacementHandler().rememberWhileStable(
+                new AvailableManaSourcesKey(ai, checkPlayable), () -> computeAvailableManaSources(ai, checkPlayable)));
+    }
+
+    private static CardCollection computeAvailableManaSources(final Player ai, final boolean checkPlayable) {
         final CardCollectionView list = CardCollection.combine(ai.getCardsIn(ZoneType.Battlefield), ai.getCardsIn(ZoneType.Hand),
                 ai.getCardsIn(ZoneType.Command));
         final List<Card> manaSources = CardLists.filter(list, c -> {

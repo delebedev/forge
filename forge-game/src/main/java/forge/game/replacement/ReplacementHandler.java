@@ -18,11 +18,13 @@
 package forge.game.replacement;
 
 import java.util.*;
+import java.util.function.Supplier;
 
 import forge.game.card.*;
 import forge.game.phase.PhaseType;
 
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 
 import com.google.common.collect.Iterables;
 import com.google.common.collect.Lists;
@@ -137,12 +139,7 @@ public class ReplacementHandler {
             // canTap/canUntap run a cantHappenCheck per mana source per AI cost check, and
             // groupSourcesByManaColor runs a ProduceMana check per mana ability on top of that
             // (performance mode only, in case a custom card wants one active from elsewhere)
-            if (Spell.isPerformanceMode()
-                    && (event == ReplacementType.Tap || event == ReplacementType.Untap
-                    || event == ReplacementType.ProduceMana)
-                    && cardZone != null
-                    && cardZone.getZoneType() != ZoneType.Battlefield
-                    && cardZone.getZoneType() != ZoneType.Command) {
+            if (skipsManaEventZone(event, cardZone)) {
                 return true;
             }
 
@@ -226,7 +223,147 @@ public class ReplacementHandler {
     }
 
     public boolean cantHappenCheck(final ReplacementType event, final Map<AbilityKey, Object> runParams) {
-        return !getReplacementList(event, runParams, ReplacementLayer.CantHappen).isEmpty();
+        // Card.canTap passes Affected and IsCombat, Card.canUntap Affected and Player
+        if (stableOwner != Thread.currentThread() || !hasRun.isEmpty() || runParams.size() > 2
+                || (event != ReplacementType.Tap && event != ReplacementType.Untap)) {
+            return !getReplacementList(event, runParams, ReplacementLayer.CantHappen).isEmpty();
+        }
+        final int changes = forgetIfChanged();
+        final CantHappenKey key = new CantHappenKey(event, runParams.get(AbilityKey.Affected),
+                runParams.get(AbilityKey.IsCombat), runParams.get(AbilityKey.Player));
+        Boolean known = verdicts.get(key);
+        if (known == null) {
+            if (cantHappenEffects == null) {
+                cantHappenEffects = cantHappenEffects();
+            }
+            final List<ReplacementEffect> found = new ArrayList<>(1);
+            for (final Pair<ReplacementEffect, Zone> effect : cantHappenEffects) {
+                if (!collectReplacer(effect.getLeft(), event, runParams, ReplacementLayer.CantHappen, effect.getRight(), found)) {
+                    break;
+                }
+            }
+            known = !found.isEmpty();
+            if (gameChanges == changes) {
+                verdicts.put(key, known);
+            }
+        }
+        return known;
+    }
+
+    // The thread inside withStableCantHappenChecks, if any; only it reads or writes the verdicts.
+    private volatile Thread stableOwner = null;
+    // Bumped by forgetCantHappenChecks(), from any thread.
+    private volatile int gameChanges = 0;
+    // Tap and Untap "can't happen" verdicts, and rememberWhileStable answers, found while gameChanges was verdictsChanges.
+    private final Map<CantHappenKey, Boolean> verdicts = new HashMap<>();
+    private final Map<Object, Object> remembered = new HashMap<>();
+    private int verdictsChanges = -1;
+    // The CantHappen effects getReplacementList would try for a Tap or Untap event, with their card's zone.
+    private List<Pair<ReplacementEffect, Zone>> cantHappenEffects = null;
+
+    /** Forgets what was remembered if the game changed since; returns the gameChanges it is now valid for. */
+    private int forgetIfChanged() {
+        final int changes = gameChanges;
+        if (verdictsChanges != changes) {
+            verdicts.clear();
+            remembered.clear();
+            cantHappenEffects = null;
+            verdictsChanges = changes;
+        }
+        return changes;
+    }
+
+    /** Whether getReplacementList skips a card in this zone for this event: see the comment where it is called. */
+    private static boolean skipsManaEventZone(final ReplacementType event, final Zone cardZone) {
+        return Spell.isPerformanceMode()
+                && (event == ReplacementType.Tap || event == ReplacementType.Untap || event == ReplacementType.ProduceMana)
+                && cardZone != null
+                && cardZone.getZoneType() != ZoneType.Battlefield
+                && cardZone.getZoneType() != ZoneType.Command;
+    }
+
+    /** The CantHappen effects in the cards getReplacementList visits for a Tap or Untap event, in its order. */
+    private List<Pair<ReplacementEffect, Zone>> cantHappenEffects() {
+        final List<Pair<ReplacementEffect, Zone>> result = new ArrayList<>();
+        game.forEachCardInGame(c -> {
+            final FCollectionView<ReplacementEffect> effects = c.getReplacementEffects();
+            if (effects.isEmpty()) {
+                return true;
+            }
+            final Zone cardZone = game.getZoneOf(c);
+            if (skipsManaEventZone(ReplacementType.Tap, cardZone)) { // Tap and Untap share the rule
+                return true;
+            }
+            for (final ReplacementEffect re : effects) {
+                if (re.getLayer() == ReplacementLayer.CantHappen) {
+                    result.add(Pair.of(re, cardZone));
+                }
+            }
+            return true;
+        }, false);
+        return result;
+    }
+
+    /** The affected object by identity: an LKI copy shares its card's id, and so its equals. */
+    private record CantHappenKey(ReplacementType event, Object affected, Object isCombat, Object player) {
+        @Override
+        public boolean equals(final Object o) {
+            return o instanceof CantHappenKey k && event == k.event && affected == k.affected
+                    && Objects.equals(isCombat, k.isCombat) && Objects.equals(player, k.player);
+        }
+
+        @Override
+        public int hashCode() {
+            return System.identityHashCode(affected) * 31 + event.hashCode();
+        }
+    }
+
+    /**
+     * Runs {@code body} remembering the result of each Tap and Untap {@link #cantHappenCheck} on this thread, for
+     * callers that ask the same questions many times while the game does not change, such as a batch of payability
+     * probes: each probe asks whether every mana source of the player can become tapped. Any game event, static
+     * ability check or replacement run forgets what was remembered, so a probe that changes the game and restores it
+     * gets fresh answers. Each outermost call starts with nothing remembered. A nested call, or a call while another
+     * thread is inside, runs {@code body} as it is.
+     */
+    public <T> T withStableCantHappenChecks(final Supplier<T> body) {
+        if (stableOwner != null) {
+            return body.get();
+        }
+        // start from nothing: the game may have changed since the last scope without a game event
+        gameChanges++;
+        stableOwner = Thread.currentThread();
+        try {
+            return body.get();
+        } finally {
+            stableOwner = null;
+        }
+    }
+
+    /**
+     * Inside {@link #withStableCantHappenChecks}, on its thread, returns the answer remembered under {@code key}
+     * since the game last changed, computing it on first use; elsewhere computes it every time. For answers that
+     * depend only on the game, which the caller must not modify.
+     */
+    @SuppressWarnings("unchecked")
+    public <T> T rememberWhileStable(final Object key, final Supplier<T> compute) {
+        if (stableOwner != Thread.currentThread() || !hasRun.isEmpty()) {
+            return compute.get();
+        }
+        final int changes = forgetIfChanged();
+        T known = (T) remembered.get(key);
+        if (known == null) {
+            known = compute.get();
+            if (known != null && gameChanges == changes) {
+                remembered.put(key, known);
+            }
+        }
+        return known;
+    }
+
+    /** Forgets everything remembered in a stable scope; called whenever the game may have changed. */
+    public void forgetCantHappenChecks() {
+        gameChanges++;
     }
 
     /**
@@ -238,6 +375,7 @@ public class ReplacementHandler {
      * @return ReplacementResult, an enum that represents what happened to the replacement effect.
      */
     public ReplacementResult run(ReplacementType event, final Map<AbilityKey, Object> runParams) {
+        forgetCantHappenChecks();
         final Object affected = runParams.get(AbilityKey.Affected);
         Player decider = null;
 

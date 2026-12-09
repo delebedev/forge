@@ -17,6 +17,10 @@
  */
 package forge.game.staticability;
 
+import java.util.ArrayList;
+import java.util.List;
+
+import forge.game.Game;
 import forge.game.card.Card;
 import forge.game.zone.ZoneType;
 
@@ -27,18 +31,29 @@ import forge.game.zone.ZoneType;
 public class StaticAbilityActivateAbilityAsIfHaste {
 
     public static boolean canActivate(final Card card) {
-        for (final Card ca : card.getGame().getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)) {
-            for (final StaticAbility stAb : ca.getStaticAbilities()) {
-                if (!stAb.checkConditions(StaticAbilityMode.ActivateAbilityAsIfHaste)) {
-                    continue;
-                }
-
-                if (applyCanActivateAbility(stAb, card)) {
-                    return true;
-                }
+        for (final StaticAbility stAb : activeAbilities(card.getGame())) {
+            if (applyCanActivateAbility(stAb, card)) {
+                return true;
             }
         }
         return false;
+    }
+
+    private static final Object ACTIVE_ABILITIES = new Object();
+
+    // the same for every card asked about: a payability probe asks once per summoning-sick mana source
+    private static List<StaticAbility> activeAbilities(final Game game) {
+        return game.getReplacementHandler().rememberWhileStable(ACTIVE_ABILITIES, () -> {
+            final List<StaticAbility> result = new ArrayList<>();
+            for (final Card ca : game.getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)) {
+                for (final StaticAbility stAb : ca.getStaticAbilities()) {
+                    if (stAb.checkConditions(StaticAbilityMode.ActivateAbilityAsIfHaste)) {
+                        result.add(stAb);
+                    }
+                }
+            }
+            return result;
+        });
     }
 
     private static boolean applyCanActivateAbility(final StaticAbility stAb, final Card card) {

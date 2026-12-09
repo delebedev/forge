@@ -37,7 +37,7 @@ import java.util.TreeMap;
 /**
  * Rules / cache-coherence regression tests for the ANDROID-OPTIMIZE patch.
  *
- * IDEA: the patch caches CardState.getStaticAbilities()/getReplacementEffects(). Because the private
+ * IDEA: the patch caches CardState.getStaticAbilities()/getReplacementEffects()/getTriggers(). Because the private
  * build methods (buildStaticAbilities / buildReplacementEffects) are still the uncached ground truth,
  * every test can ask "does the cached answer equal the freshly built answer?" - after every kind of
  * mutation. That catches stale caches even for rules interactions.
@@ -89,11 +89,18 @@ public class PerfPatchRulesTest extends GameSimulationTest {
     private static void assertCoherent(CardState s, String ctx) throws Exception {
         Method buildStatic = privateMethod("buildStaticAbilities");
         Method buildRepl = privateMethod("buildReplacementEffects", boolean.class);
+        Method buildTriggers = privateMethod("buildTriggers");
 
         List<String> cachedStaticSig = sig(s.getStaticAbilities());
         if (buildStatic != null) {
             List<String> freshStatic = sig((Iterable<? extends CardTraitBase>) buildStatic.invoke(s));
             Assert.assertEquals(cachedStaticSig, freshStatic, "STALE static-ability cache: " + s.getCard() + "/" + s.getStateName() + " " + ctx);
+        }
+
+        List<String> cachedTriggerSig = sig(s.getTriggers());
+        if (buildTriggers != null) {
+            List<String> freshTriggers = sig((Iterable<? extends CardTraitBase>) buildTriggers.invoke(s));
+            Assert.assertEquals(cachedTriggerSig, freshTriggers, "STALE trigger cache: " + s.getCard() + "/" + s.getStateName() + " " + ctx);
         }
 
         for (boolean rulesHost : new boolean[]{true, false}) {
