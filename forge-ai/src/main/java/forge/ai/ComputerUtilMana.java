@@ -165,6 +165,26 @@ public class ComputerUtilMana {
         return new CardCollection(payment.stream().map(s -> s.getHostCard()));
     }
 
+    /**
+     * One activation in a payment plan: the mana ability and the mana it is predicted to make, as
+     * {@link #predictMana} spells it (such as "G" or "W W").
+     */
+    public record PaymentStep(SpellAbility ability, String produced) {
+    }
+
+    /**
+     * The mana abilities an automatic payment of {@code cost} would activate, in order, each with the
+     * mana it is predicted to make; null when the sources cannot pay it. This is the plan
+     * {@link #getManaSourcesToPayCost} reports by host card; {@code cost} is not changed.
+     */
+    public static List<PaymentStep> getManaPaymentPlan(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai, final boolean effect) {
+        final List<PaymentStep> steps = new ArrayList<>();
+        if (payManaCost(new ManaCostBeingPaid(cost), sa, ai, true, true, effect, Collections.emptyMap(), false, steps) == null) {
+            return null;
+        }
+        return steps;
+    }
+
     private static Integer scoreManaProducingCard(final Card card) {
         int score = 0;
 
@@ -814,6 +834,12 @@ public class ComputerUtilMana {
 
     private static List<SpellAbility> payManaCost(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai, final boolean test,
             boolean checkPlayable, boolean effect, final Map<Card, Integer> counterXCaps, final boolean trial) {
+        return payManaCost(cost, sa, ai, test, checkPlayable, effect, counterXCaps, trial, null);
+    }
+
+    /** As above; a test payment also records each activation and its predicted mana in {@code steps} when given. */
+    private static List<SpellAbility> payManaCost(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai, final boolean test,
+            boolean checkPlayable, boolean effect, final Map<Card, Integer> counterXCaps, final boolean trial, final List<PaymentStep> steps) {
         if ((sa.isOffering() && sa.getSacrificedAsOffering() == null) || (sa.isEmerge() && sa.getSacrificedAsEmerge() == null)) {
             // nothing was chosen
             return null;
@@ -1082,6 +1108,9 @@ public class ComputerUtilMana {
                 }
 
                 String manaProduced = predictMana(saPayment, ai, toPay, triggeredShard);
+                if (steps != null) {
+                    steps.add(new PaymentStep(saPayment, manaProduced));
+                }
                 if (manaCostToActivate > 0) {
                     lastProducedMana = manaProduced;
                 }

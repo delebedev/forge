@@ -36,6 +36,7 @@ accessors to mutable `Card` references require migration.
 - `Game.unsubscribeFromEvents()` — removes a subscriber from the game event bus so hosts can detach listeners from a running game
 - `AITimeoutTracker` — labels each AI session with its decision (attack, block, spell), logs one `AI_TIMEOUT decision=… elapsed_ms=… timeout_ms=… game=… player=…` line when a session ends past its deadline, and notifies an optional expiry listener
 - `DraftPickStrategy` — injectable booster-draft bot pick strategy
+- `ComputerUtilMana.getManaPaymentPlan()` — returns the automatic payment's test-mode plan as `PaymentStep`s, each mana ability it would activate with the mana `predictMana` says it makes, so a host can show the payment it is about to make; `getManaSourcesToPayCost()` reports the same plan by host card only. `ComputerUtilManaTest.paymentPlanNamesEachActivationAndTheManaItMakes`. Upstream candidate
 - `HumanCostDecision` sacrifice, discard, return, unattach, ordinary tap, untap, ordinary exile, enlist, forage, exert, gain-control, remove-counter, and hand-to-library selection — routes exact-count choices through `PlayerController.chooseCardsForCost()`, widened from `CostPartWithList` to `CostPart` for the remove-counter choice
 - `HumanCostDecision` reveal and behold selection — routes constrained reveal choices through `PlayerController.chooseCardsForRevealCost()`
 - `HumanCostDecision` collect-evidence selection — routes weighted mana-value choices through `PlayerController.chooseCardsForCollectEvidence()`
