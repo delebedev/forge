@@ -531,6 +531,18 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         return clStates.get(state);
     }
 
+    /**
+     * The LeftSplit or RightSplit state if the card has it, else null: hasState and getState with one clone lookup.
+     * Checks the cloned states first, because their get() creates a missing state.
+     */
+    public CardState getSplitState(final CardStateName state) {
+        CardCloneStates clStates = getLastClonedState();
+        if (clStates == null) {
+            return states.get(state);
+        }
+        return clStates.containsKey(state) ? clStates.get(state) : null;
+    }
+
     public boolean hasState(final CardStateName state) {
         if (state == CardStateName.FaceDown || state == CardStateName.EmptyRoom) {
             return true;
@@ -4761,7 +4773,15 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     public final void setTapped(boolean tapped0) {
         if (tapped == tapped0) { return; }
         tapped = tapped0;
+        forgetStableChecks();
         view.updateTapped(this);
+    }
+
+    // probes tap, or mark as used to pay, and restore cards without an event; a stable scope's answers may depend on it
+    private void forgetStableChecks() {
+        if (game != null && game.getReplacementHandler() != null) {
+            game.getReplacementHandler().forgetCantHappenChecks();
+        }
     }
 
     public final boolean canTap() {
@@ -6122,7 +6142,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         return usedToPayCost;
     }
     public final void setUsedToPay(final boolean b) {
+        if (usedToPayCost == b) { return; }
         usedToPayCost = b;
+        forgetStableChecks();
     }
 
     public CardDamageHistory getDamageHistory() {

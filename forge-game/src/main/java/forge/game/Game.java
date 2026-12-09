@@ -1169,6 +1169,7 @@ public class Game {
      * The events are sent to UI, log and sound system. Network listeners are under development.
      */
     public void fireEvent(final Event event) {
+        if (replacementHandler != null) { replacementHandler.forgetCantHappenChecks(); }
         events.post(event);
     }
     public void subscribeToEvents(final Object subscriber) {
