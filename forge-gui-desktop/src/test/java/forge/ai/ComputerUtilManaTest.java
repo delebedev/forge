@@ -627,10 +627,17 @@ public class ComputerUtilManaTest extends SimulationTest {
         final Player shortOfMana = krrikBoard("Swamp");
         assertFalse(payCost(shortOfMana, "1 B", true));
         assertEquals(shortOfMana.getLife(), 20);
-        // without the flag the {B} the Swamp can't also pay goes to life, as before
+        // new with payLifeWhereManaFallsShort: unflagged, the {B} goes to life so the Swamp pays {1} (upstream fails)
         final Player unflagged = krrikBoard("Swamp");
         assertTrue(payCost(unflagged, "1 B", false));
         assertEquals(unflagged.getLife(), 18);
+        // with no black source at all, the flagged {B} fails rather than taking life
+        final Player noSource = krrikBoard();
+        assertFalse(payCost(noSource, "B", true));
+        assertEquals(noSource.getLife(), 20);
+        final Player noSourceUnflagged = krrikBoard();
+        assertTrue(payCost(noSourceUnflagged, "B", false));
+        assertEquals(noSourceUnflagged.getLife(), 18);
     }
 
     @Test
@@ -639,6 +646,27 @@ public class ComputerUtilManaTest extends SimulationTest {
         assertFalse(payCost(p, "1 B/P B/P", true));
         assertEquals(p.getLife(), 20);
         assertTrue(payCost(phyrexianBoard(true, "Swamp", "Swamp"), "1 B/P B/P", false));
+        // with no black source at all, the flagged symbol fails rather than taking life
+        final Player noSource = phyrexianBoard(true);
+        assertFalse(payCost(noSource, "B/P", true));
+        assertEquals(noSource.getLife(), 20);
+        final Player noSourceUnflagged = phyrexianBoard(true);
+        assertTrue(payCost(noSourceUnflagged, "B/P", false));
+        assertEquals(noSourceUnflagged.getLife(), 18);
+    }
+
+    private boolean canPayAtLife(final Player p, final int life, final String spell) {
+        p.setLife(life, null);
+        return canPay(p, spell);
+    }
+
+    @Test
+    public void lifeForPhyrexianSymbolsIsCheckedInTotal() {
+        // Dismember with one Mountain needs both {B/P} paid with life: 4 in all
+        assertFalse(canPayAtLife(phyrexianBoard(false, "Mountain"), 4, "Dismember"));
+        assertTrue(canPayAtLife(phyrexianBoard(false, "Mountain"), 5, "Dismember"));
+        assertFalse(canPayAtLife(phyrexianBoard(true, "Mountain"), 3, "Dismember"));
+        assertTrue(canPayAtLife(phyrexianBoard(true, "Mountain"), 4, "Dismember"));
     }
 
     @Test
@@ -648,8 +676,8 @@ public class ComputerUtilManaTest extends SimulationTest {
         human.setLife(2, null);
         assertTrue(canPay(human, "Gut Shot"));
         assertEquals(payPhyrexianForReal(human, "Gut Shot"), 0);
-        final Player ai = phyrexianBoard(false);
-        ai.setLife(2, null);
-        assertFalse(canPay(ai, "Dismember"));
+        // Mutagenic Growth {G/P} has no AI policy and needs nothing but 2 life
+        assertFalse(canPayAtLife(phyrexianBoard(false), 2, "Mutagenic Growth"));
+        assertTrue(canPayAtLife(phyrexianBoard(false), 3, "Mutagenic Growth"));
     }
 }
