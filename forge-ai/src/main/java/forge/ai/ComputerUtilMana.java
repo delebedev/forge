@@ -3188,39 +3188,29 @@ public class ComputerUtilMana {
             // creature of its colour can spend a two-colour creature on the symbol a one-colour creature could pay,
             // and leave the other symbol unpaid.
             final List<ManaCostShard> shards = new ArrayList<>();
+            final List<Byte> requirements = new ArrayList<>();
             for (ManaCostShard toPay : cost) {
                 if (!toPay.isSnow() && !toPay.isColorless() && toPay.getColorMask() != 0) {
                     shards.add(toPay);
+                    requirements.add(toPay.getColorMask());
                 }
             }
-            final Map<Card, Integer> paidShard = new HashMap<>();
-            for (int i = 0; i < shards.size(); i++) {
-                assignConvokeShard(i, shards, list, paidShard, new HashSet<>());
+            final List<Card> creatureList = new ArrayList<>(list);
+            final List<Byte> creatureColors = new ArrayList<>();
+            for (final Card c : creatureList) {
+                creatureColors.add(c.getColor().getColor());
             }
-            for (final Map.Entry<Card, Integer> paid : paidShard.entrySet()) {
-                convoke.put(paid.getKey(), shards.get(paid.getValue()));
-                list.remove(paid.getKey());
+            final int[] paidShard = ManaSourceAllocation.assignColoredPips(requirements, creatureColors);
+            for (int i = 0; i < creatureList.size(); i++) {
+                if (paidShard[i] >= 0) {
+                    convoke.put(creatureList.get(i), shards.get(paidShard[i]));
+                    list.remove(creatureList.get(i));
+                }
             }
         }
         for (int i = 0; i < list.size() && i < cost.getGenericCost(); i++) {
             convoke.put(list.get(i), ManaCostShard.GENERIC);
         }
         return convoke;
-    }
-
-    /** Gives symbol {@code shard} a creature of its colour, moving the creatures already given symbols along when that frees one. */
-    private static boolean assignConvokeShard(final int shard, final List<ManaCostShard> shards, final List<Card> creatures,
-            final Map<Card, Integer> paidShard, final Set<Card> visited) {
-        for (final Card c : creatures) {
-            if ((c.getColor().getColor() & shards.get(shard).getColorMask()) == 0 || !visited.add(c)) {
-                continue;
-            }
-            final Integer other = paidShard.get(c);
-            if (other == null || assignConvokeShard(other, shards, creatures, paidShard, visited)) {
-                paidShard.put(c, shard);
-                return true;
-            }
-        }
-        return false;
     }
 }
