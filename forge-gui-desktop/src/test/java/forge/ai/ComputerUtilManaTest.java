@@ -641,6 +641,15 @@ public class ComputerUtilManaTest extends SimulationTest {
     }
 
     @Test
+    public void aHybridBlackSymbolIsPaidWithLifeUnderKrrik() {
+        // {W/B} has a black component, so PayLifeInsteadOf:B lets 2 life pay it and the Plains pays {1};
+        // mana-first, the Plains goes on {W/B} and leaves {1} unpaid
+        final Player p = krrikBoard("Plains");
+        assertTrue(payCost(p, "1 W/B", false));
+        assertEquals(p.getLife(), 18);
+    }
+
+    @Test
     public void aManaOnlyCostPaysNoPhyrexianSymbolWithLife() {
         final Player p = phyrexianBoard(true, "Swamp", "Swamp");
         assertFalse(payCost(p, "1 B/P B/P", true));
