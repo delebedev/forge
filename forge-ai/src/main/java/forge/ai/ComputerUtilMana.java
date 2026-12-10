@@ -87,13 +87,19 @@ public class ComputerUtilMana {
         return canPayManaCost(sa.getPayCosts(), sa, ai, extraMana, effect);
     }
 
+    /** Whether {@code payer} may pay {@code shard} with 2 life: Phyrexian mana, or a black symbol under PayLifeInsteadOf:B. */
+    private static boolean isPayableWithLife(final ManaCostShard shard, final Player payer) {
+        return shard.isPhyrexian() || (shard.isBlack() && payer.hasKeyword("PayLifeInsteadOf:B"));
+    }
+
     /**
      * Whether the AI may use life instead of a mana shard while paying a cost.
      * Keep the life-payment restrictions here so mana estimation and actual payment use the same rules.
      */
     public static boolean canPayLifeForManaShard(final Player ai, final SpellAbility sa, final int lifeAmount) {
+        // a human may pay life down to 0 (CR 119.4); the AI never pays itself out of the game
         if (ai == null || sa == null || !ai.canPayLife(lifeAmount, false, sa)
-                || (ai.getLife() <= lifeAmount && !ai.cantLoseForZeroOrLessLife())) {
+                || (ai.isAI() && ai.getLife() <= lifeAmount && !ai.cantLoseForZeroOrLessLife())) {
             return false;
         }
         // an activated ability can be used again and again, so, like a PayLife cost (ComputerUtilCost.checkLifeCost),
@@ -102,7 +108,8 @@ public class ComputerUtilMana {
                 && ai.getLife() - lifeAmount < ComputerUtilCost.lifeToKeep(sa, 4)) {
             return false;
         }
-        if (sa.hasParam("AIPhyrexianPayment")) {
+        // the card's AI policy is the AI's choice; a human payer may pay any Phyrexian symbol with life
+        if (ai.isAI() && sa.hasParam("AIPhyrexianPayment")) {
             final String policy = sa.getParam("AIPhyrexianPayment");
             if ("Never".equals(policy)) {
                 return false;
@@ -179,7 +186,12 @@ public class ComputerUtilMana {
      */
     public static List<PaymentStep> getManaPaymentPlan(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai, final boolean effect) {
         final List<PaymentStep> steps = new ArrayList<>();
-        if (payManaCost(new ManaCostBeingPaid(cost), sa, ai, true, true, effect, Collections.emptyMap(), false, steps) == null) {
+        // the plan leaves out the Phyrexian symbols the payment pays with life
+        final ManaCostBeingPaid toPay = new ManaCostBeingPaid(cost);
+        if (payLifeWhereManaFallsShort(toPay, sa, ai, true, true, effect)) {
+            toPay.setPayWithManaOnly(true);
+        }
+        if (payManaCost(toPay, sa, ai, true, true, effect, Collections.emptyMap(), false, steps) == null) {
             return null;
         }
         return steps;
@@ -807,6 +819,19 @@ public class ComputerUtilMana {
 
     // returns null if unpayable
     private static List<SpellAbility> payManaCost(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai, final boolean test, boolean checkPlayable, boolean effect) {
+        final boolean manaOnly = cost.isPayWithManaOnly();
+        if (payLifeWhereManaFallsShort(cost, sa, ai, test, checkPlayable, effect)) {
+            cost.setPayWithManaOnly(true);
+        }
+        try {
+            return payManaCostWithCounterCaps(cost, sa, ai, test, checkPlayable, effect);
+        } finally {
+            cost.setPayWithManaOnly(manaOnly);
+        }
+    }
+
+    private static List<SpellAbility> payManaCostWithCounterCaps(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai,
+            final boolean test, final boolean checkPlayable, final boolean effect) {
         // caps can't change a test's result, and trials reset a half-paid filter cost or an offering or emerge choice
         final Map<Card, Integer> caps = test || cost.isPaid() || sa.isManaAbility() || sa.isOffering() || sa.isEmerge()
                 ? Collections.emptyMap() : counterSources(ai);
@@ -830,6 +855,75 @@ public class ComputerUtilMana {
             }
         }
         return payManaCost(cost, sa, ai, test, checkPlayable, effect, caps, false);
+    }
+
+    /**
+     * A payment spends mana on a Phyrexian symbol whenever a source pays it, so a source the rest of the cost needs
+     * can go to it: Dismember ({1}{B/P}{B/P}) with two Swamps leaves {1} unpaid. When the cost can't be paid that
+     * way, this pays the fewest symbols with 2 life each that leaves the rest payable, and takes them off the cost
+     * (the life is paid for real unless {@code test}). A black symbol counts while the payer may pay life for {B}.
+     * Returns whether it took a split: the rest of the cost is then to be paid with mana alone.
+     */
+    private static boolean payLifeWhereManaFallsShort(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai,
+            final boolean test, final boolean checkPlayable, final boolean effect) {
+        if (cost.isPaid() || cost.isPayWithManaOnly() || sa.isOffering() || sa.isEmerge()) {
+            return false;
+        }
+        final List<ManaCostShard> shards = new ArrayList<>();
+        for (final ManaCostShard shard : cost.getDistinctShards()) {
+            if (isPayableWithLife(shard, ai)) {
+                shards.add(shard);
+            }
+        }
+        if (shards.isEmpty() || payManaCost(new ManaCostBeingPaid(cost), sa, ai, true, checkPlayable, effect, Collections.emptyMap(), true) != null) {
+            return false;
+        }
+        // every split of the symbols into life and mana, fewest paid with life first
+        final int[] counts = new int[shards.size()];
+        int[] best = null;
+        int bestLife = Integer.MAX_VALUE;
+        while (true) {
+            int i = 0;
+            while (i < counts.length && counts[i] == cost.getUnpaidShards(shards.get(i))) {
+                counts[i++] = 0;
+            }
+            if (i == counts.length) {
+                break;
+            }
+            counts[i]++;
+            int life = 0;
+            for (final int n : counts) {
+                life += 2 * n;
+            }
+            if (life >= bestLife || !canPayLifeForManaShard(ai, sa, life)) {
+                continue;
+            }
+            // the rest pays no further symbol with life, so the split's life is all the payment takes
+            final ManaCostBeingPaid rest = new ManaCostBeingPaid(cost);
+            rest.setPayWithManaOnly(true);
+            for (int k = 0; k < counts.length; k++) {
+                rest.decreaseShard(shards.get(k), counts[k]);
+            }
+            if (payManaCost(rest, sa, ai, true, checkPlayable, effect, Collections.emptyMap(), true) != null) {
+                best = counts.clone();
+                bestLife = life;
+            }
+        }
+        if (best == null) {
+            return false;
+        }
+        for (int k = 0; k < best.length; k++) {
+            cost.decreaseShard(shards.get(k), best[k]);
+            if (!test && shards.get(k).isPhyrexian()) {
+                for (int n = 0; n < best[k]; n++) {
+                    sa.setSpendPhyrexianMana(true);
+                }
+            }
+        }
+        if (!test) {
+            ai.payLife(bestLife, sa, false);
+        }
+        return true;
     }
 
     private static List<SpellAbility> payManaCost(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai, final boolean test,
@@ -1006,8 +1100,7 @@ public class ComputerUtilMana {
             }
 
             if (saPayment == null) {
-                boolean lifeInsteadOfBlack = toPay.isBlack() && ai.hasKeyword("PayLifeInsteadOf:B");
-                if ((!toPay.isPhyrexian() && !lifeInsteadOfBlack)
+                if (!isPayableWithLife(toPay, ai) || cost.isPayWithManaOnly()
                         || !canPayLifeForManaShard(ai, sa, phyLifeToPay)) {
                     // cannot pay
                     break;
@@ -1016,7 +1109,7 @@ public class ComputerUtilMana {
                     phyLifeToPay += 2;
                 }
 
-                if (sa.hasParam("AIPhyrexianPayment")) {
+                if (ai.isAI() && sa.hasParam("AIPhyrexianPayment")) {
                     if ("Never".equals(sa.getParam("AIPhyrexianPayment"))) {
                         break; // unwise to pay
                     } else if (sa.getParam("AIPhyrexianPayment").startsWith("OnFatalDamage.")) {
@@ -1032,8 +1125,8 @@ public class ComputerUtilMana {
                     if (!test) {
                         sa.setSpendPhyrexianMana(true);
                     }
-                } else if (lifeInsteadOfBlack) {
-                    cost.decreaseShard(ManaCostShard.BLACK, 1);
+                } else {
+                    cost.decreaseShard(toPay, 1);
                 }
 
                 if (!test) {
