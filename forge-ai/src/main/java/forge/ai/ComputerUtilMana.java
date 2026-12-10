@@ -1990,6 +1990,15 @@ public class ComputerUtilMana {
                         break;
                     }
                 }
+                // no prominent colour pays this shard: any colour that pays it beats paying nothing
+                if (colorChoice == 0) {
+                    for (byte c : MagicColor.WUBRG) {
+                        if (ai.getManaPool().canPayForShardWithColor(toPay, c)) {
+                            colorChoice = c;
+                            break;
+                        }
+                    }
+                }
             }
             m.setExpressChoice(MagicColor.toShortString(colorChoice));
         }

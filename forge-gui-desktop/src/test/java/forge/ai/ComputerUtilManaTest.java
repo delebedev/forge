@@ -316,6 +316,19 @@ public class ComputerUtilManaTest extends SimulationTest {
     }
 
     @Test
+    public void anyColorSourcePaysAHybridSymbolOutsideTheProminentColors() {
+        final Player p = initAndCreateGame().getPlayers().get(1);
+        p.getGame().getPhaseHandler().devModeSet(PhaseType.MAIN2, p);
+        addCard("Gilded Lotus", p);
+        // green is the most prominent color, and green pays no part of {R/W}
+        addCards("Grizzly Bears", 2, p);
+        addCardToZone("Llanowar Elves", p, ZoneType.Hand);
+
+        assertTrue(canPay(p, "Boros Recruit"));
+        payForReal(p, "R/W");
+    }
+
+    @Test
     public void failedTestPaymentClearsTheColorPickedForNykthos() {
         final Player p = initAndCreateGame().getPlayers().get(1);
         addCard("Plains", p);
