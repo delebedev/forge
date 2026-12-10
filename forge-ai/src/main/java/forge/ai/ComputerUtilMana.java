@@ -1680,6 +1680,18 @@ public class ComputerUtilMana {
                 // the shards of the rest of the cost that only this source can still pay
                 long needed = 0;
                 for (final ManaCostShard other : remaining.getDistinctShards()) {
+                    if (other.isOr2Generic()) {
+                        // {2/R} costs one red or two of any: spending the red source here makes it cost one more
+                        final byte color = other.getColorMask();
+                        if ((producedColors(m, ai) & color) == 0) {
+                            continue;
+                        }
+                        final long others = sourcesForShards.get(other).stream()
+                                .filter(s -> (producedColors(s, ai) & color) != 0).map(SpellAbility::getHostCard)
+                                .filter(c -> !c.equals(host) && !c.equals(filterHost)).distinct().count();
+                        needed += Math.max(0, remaining.getUnpaidShards(other) - others);
+                        continue;
+                    }
                     if (other.isGeneric() || other == ManaCostShard.X) {
                         continue;
                     }

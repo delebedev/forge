@@ -84,6 +84,40 @@ public class ComputerUtilManaFilterTest extends AITest {
     }
 
     @Test
+    public void signetCostDoesNotTakeTheOnlySourceOfATwoGenericHybridColor() {
+        Game game = initAndCreateGame();
+        Player ai = game.getPlayers().get(1);
+
+        addCard("Orzhov Signet", ai);
+        addCard("Swamp", ai);
+        addCard("Plains", ai);
+        Card mountain = addCard("Mountain", ai);
+        addCard("Island", ai);
+        Card javelin = addCardToZone("Flame Javelin", ai, ZoneType.Hand); // {2/R}{2/R}{2/R}
+
+        // the Mountain's red pays a {2/R} for one mana; paying the Signet with it leaves the cost a mana short
+        AssertJUnit.assertTrue(payForReal(javelin, ai));
+        AssertJUnit.assertTrue(mountain.isTapped());
+    }
+
+    @Test
+    public void signetCostLeavesTheTwoGenericHybridColorForTheSpell() {
+        Game game = initAndCreateGame();
+        Player ai = game.getPlayers().get(1);
+
+        addCard("Orzhov Signet", ai);
+        addCard("Swamp", ai);
+        addCard("Plains", ai);
+        addCard("Mountain", ai);
+        addCard("Island", ai);
+        Card procession = addCardToZone("Spectral Procession", ai, ZoneType.Hand); // {2/W}{2/W}{2/W}
+
+        // the Plains and the Signet's white pay two {2/W}, two more mana the third, and one land the Signet: four taps
+        AssertJUnit.assertTrue(payForReal(procession, ai));
+        AssertJUnit.assertEquals(4, ai.getCardsIn(ZoneType.Battlefield).stream().filter(Card::isTapped).count());
+    }
+
+    @Test
     public void filterLandPaysForBothColors() {
         Game game = initAndCreateGame();
         Player ai = game.getPlayers().get(1);
