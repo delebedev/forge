@@ -92,8 +92,9 @@ public class ComputerUtilMana {
      * Keep the life-payment restrictions here so mana estimation and actual payment use the same rules.
      */
     public static boolean canPayLifeForManaShard(final Player ai, final SpellAbility sa, final int lifeAmount) {
+        // a human may pay life down to 0 (CR 119.4); the AI never pays itself out of the game
         if (ai == null || sa == null || !ai.canPayLife(lifeAmount, false, sa)
-                || (ai.getLife() <= lifeAmount && !ai.cantLoseForZeroOrLessLife())) {
+                || (ai.isAI() && ai.getLife() <= lifeAmount && !ai.cantLoseForZeroOrLessLife())) {
             return false;
         }
         // an activated ability can be used again and again, so, like a PayLife cost (ComputerUtilCost.checkLifeCost),
@@ -845,7 +846,7 @@ public class ComputerUtilMana {
      */
     private static void payLifeWhereManaFallsShort(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai,
             final boolean test, final boolean checkPlayable, final boolean effect) {
-        if (cost.isPaid() || sa.isOffering() || sa.isEmerge()) {
+        if (cost.isPaid() || cost.isPayWithManaOnly() || sa.isOffering() || sa.isEmerge()) {
             return;
         }
         final List<ManaCostShard> shards = new ArrayList<>();
@@ -1077,7 +1078,7 @@ public class ComputerUtilMana {
 
             if (saPayment == null) {
                 boolean lifeInsteadOfBlack = toPay.isBlack() && ai.hasKeyword("PayLifeInsteadOf:B");
-                if ((!toPay.isPhyrexian() && !lifeInsteadOfBlack)
+                if ((!toPay.isPhyrexian() && !lifeInsteadOfBlack) || cost.isPayWithManaOnly()
                         || !canPayLifeForManaShard(ai, sa, phyLifeToPay)) {
                     // cannot pay
                     break;

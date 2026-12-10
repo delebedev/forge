@@ -120,6 +120,7 @@ public class ManaCostBeingPaid {
     private Map<String, Integer> xManaCostPaidByColor;
     private byte sunburstMap = 0;
     private int cntX = 0;
+    private boolean payWithManaOnly = false;
 
     /**
      * Copy constructor
@@ -134,6 +135,7 @@ public class ManaCostBeingPaid {
         }
         sunburstMap = manaCostBeingPaid.sunburstMap;
         cntX = manaCostBeingPaid.cntX;
+        payWithManaOnly = manaCostBeingPaid.payWithManaOnly;
     }
 
     public ManaCostBeingPaid(ManaCost manaCost) {
@@ -167,6 +169,18 @@ public class ManaCostBeingPaid {
             }
         }
         return false;
+    }
+
+    /**
+     * Whether automatic payment must pay every symbol with mana: no Phyrexian symbol, and no {B} under
+     * PayLifeInsteadOf:B, is paid with life. Off by default; a caller sets it when the player chose mana for those symbols.
+     */
+    public final boolean isPayWithManaOnly() {
+        return payWithManaOnly;
+    }
+
+    public final void setPayWithManaOnly(final boolean manaOnly) {
+        payWithManaOnly = manaOnly;
     }
 
     public final boolean containsOnlyPhyrexianMana() {

@@ -601,4 +601,55 @@ public class ComputerUtilManaTest extends SimulationTest {
         assertEquals(payPhyrexianForReal(phyrexianBoard(true, "Forest", "Forest", "Forest"), "Birthing Pod"), 18);
         assertFalse(canPay(phyrexianBoard(true, "Forest", "Forest"), "Birthing Pod"));
     }
+
+    /** Pays {@code manaCost} for real for a vanilla spell and returns whether it was paid; the cost may be mana-only. */
+    private boolean payCost(final Player p, final String manaCost, final boolean manaOnly) {
+        final SpellAbility sa = addCardToZone("Grizzly Bears", p, ZoneType.Hand).getFirstSpellAbility();
+        sa.setActivatingPlayer(p);
+        final ManaCostBeingPaid cost = new ManaCostBeingPaid(new ManaCost(new ManaCostParser(manaCost)));
+        cost.setPayWithManaOnly(manaOnly);
+        return ComputerUtilMana.payManaCost(cost, sa, p, false) && cost.isPaid();
+    }
+
+    private Player krrikBoard(final String... lands) {
+        final Player p = phyrexianBoard(true, lands);
+        addCard("K'rrik, Son of Yawgmoth", p);
+        p.getGame().getAction().checkStaticAbilities();
+        assertTrue(p.hasKeyword("PayLifeInsteadOf:B"));
+        return p;
+    }
+
+    @Test
+    public void aManaOnlyCostPaysBlackUnderKrrikWithManaOrNotAtAll() {
+        final Player paid = krrikBoard("Swamp");
+        assertTrue(payCost(paid, "B", true));
+        assertEquals(paid.getLife(), 20);
+        final Player shortOfMana = krrikBoard("Swamp");
+        assertFalse(payCost(shortOfMana, "1 B", true));
+        assertEquals(shortOfMana.getLife(), 20);
+        // without the flag the {B} the Swamp can't also pay goes to life, as before
+        final Player unflagged = krrikBoard("Swamp");
+        assertTrue(payCost(unflagged, "1 B", false));
+        assertEquals(unflagged.getLife(), 18);
+    }
+
+    @Test
+    public void aManaOnlyCostPaysNoPhyrexianSymbolWithLife() {
+        final Player p = phyrexianBoard(true, "Swamp", "Swamp");
+        assertFalse(payCost(p, "1 B/P B/P", true));
+        assertEquals(p.getLife(), 20);
+        assertTrue(payCost(phyrexianBoard(true, "Swamp", "Swamp"), "1 B/P B/P", false));
+    }
+
+    @Test
+    public void humanPaysPhyrexianLifeDownToZeroButTheAiDoesNot() {
+        // CR 119.4: a player may pay life equal to their life total
+        final Player human = phyrexianBoard(true);
+        human.setLife(2, null);
+        assertTrue(canPay(human, "Gut Shot"));
+        assertEquals(payPhyrexianForReal(human, "Gut Shot"), 0);
+        final Player ai = phyrexianBoard(false);
+        ai.setLife(2, null);
+        assertFalse(canPay(ai, "Dismember"));
+    }
 }
