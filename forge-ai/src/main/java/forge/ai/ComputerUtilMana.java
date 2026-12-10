@@ -3182,30 +3182,45 @@ public class ComputerUtilMana {
      */
     public static Map<Card, ManaCostShard> getConvokeOrImproviseFromList(final ManaCost cost, List<Card> list, boolean artifacts, boolean creatures) {
         final Map<Card, ManaCostShard> convoke = new HashMap<>();
-        Card convoked = null;
         if (creatures && !artifacts) {
-            // Run for convoke but not improvise or waterbending
+            // Run for convoke but not improvise or waterbending.
+            // Pay as many coloured symbols as the creatures can (a maximum matching): giving each symbol the first
+            // creature of its colour can spend a two-colour creature on the symbol a one-colour creature could pay,
+            // and leave the other symbol unpaid.
+            final List<ManaCostShard> shards = new ArrayList<>();
             for (ManaCostShard toPay : cost) {
-                if (toPay.isSnow() || toPay.isColorless()) {
-                    continue;
+                if (!toPay.isSnow() && !toPay.isColorless() && toPay.getColorMask() != 0) {
+                    shards.add(toPay);
                 }
-                for (Card c : list) {
-                    final int mask = c.getColor().getColor() & toPay.getColorMask();
-                    if (mask != 0) {
-                        convoked = c;
-                        convoke.put(c, toPay);
-                        break;
-                    }
-                }
-                if (convoked != null) {
-                    list.remove(convoked);
-                }
-                convoked = null;
+            }
+            final Map<Card, Integer> paidShard = new HashMap<>();
+            for (int i = 0; i < shards.size(); i++) {
+                assignConvokeShard(i, shards, list, paidShard, new HashSet<>());
+            }
+            for (final Map.Entry<Card, Integer> paid : paidShard.entrySet()) {
+                convoke.put(paid.getKey(), shards.get(paid.getValue()));
+                list.remove(paid.getKey());
             }
         }
         for (int i = 0; i < list.size() && i < cost.getGenericCost(); i++) {
             convoke.put(list.get(i), ManaCostShard.GENERIC);
         }
         return convoke;
+    }
+
+    /** Gives symbol {@code shard} a creature of its colour, moving the creatures already given symbols along when that frees one. */
+    private static boolean assignConvokeShard(final int shard, final List<ManaCostShard> shards, final List<Card> creatures,
+            final Map<Card, Integer> paidShard, final Set<Card> visited) {
+        for (final Card c : creatures) {
+            if ((c.getColor().getColor() & shards.get(shard).getColorMask()) == 0 || !visited.add(c)) {
+                continue;
+            }
+            final Integer other = paidShard.get(c);
+            if (other == null || assignConvokeShard(other, shards, creatures, paidShard, visited)) {
+                paidShard.put(c, shard);
+                return true;
+            }
+        }
+        return false;
     }
 }
