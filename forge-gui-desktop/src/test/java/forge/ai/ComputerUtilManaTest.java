@@ -552,4 +552,53 @@ public class ComputerUtilManaTest extends SimulationTest {
         assertEquals(cost.getConvertedManaCost(), 4, "the plan leaves the cost unpaid");
         assertNull(ComputerUtilMana.getManaPaymentPlan(new ManaCostBeingPaid(new ManaCost(new ManaCostParser("5 U"))), sa, p, false));
     }
+
+    private Player phyrexianBoard(final boolean human, final String... lands) {
+        final Player p = sacrificeBoard(0, lands);
+        if (human) {
+            p.dangerouslySetController(new PlayerControllerForTests(p.getGame(), p, p.getLobbyPlayer()));
+        }
+        return p;
+    }
+
+    /** Pays the spell's mana cost for real and returns the life the payer is left with. */
+    private int payPhyrexianForReal(final Player p, final String spell) {
+        final SpellAbility sa = addCardToZone(spell, p, ZoneType.Hand).getFirstSpellAbility();
+        sa.setActivatingPlayer(p);
+        assertTrue(ComputerUtilMana.payManaCost(sa.getPayCosts(), p, sa, false));
+        return p.getLife();
+    }
+
+    @Test
+    public void humanPaysAPhyrexianSymbolTheCardsAiPolicyRefusesWithLife() {
+        // Gitaxian Probe {U/P}: AIPhyrexianPayment$ Never; Gut Shot {R/P}: only to finish a player at 1 life
+        assertTrue(canPay(phyrexianBoard(true, "Swamp"), "Gitaxian Probe"));
+        assertTrue(canPay(phyrexianBoard(true), "Gut Shot"));
+        assertEquals(payPhyrexianForReal(phyrexianBoard(true, "Swamp"), "Gitaxian Probe"), 18);
+    }
+
+    @Test
+    public void aiKeepsTheCardsPhyrexianPolicy() {
+        assertFalse(canPay(phyrexianBoard(false, "Swamp"), "Gitaxian Probe"));
+        assertFalse(canPay(phyrexianBoard(false), "Gut Shot"));
+    }
+
+    @Test
+    public void phyrexianSymbolsArePaidWithLifeWhenTheirManaIsNeededForTheRest() {
+        // Dismember {1}{B/P}{B/P}: two Swamps pay {1} and one symbol, 2 life the other
+        for (final boolean human : new boolean[] {true, false}) {
+            assertTrue(canPay(phyrexianBoard(human, "Swamp", "Swamp"), "Dismember"));
+            assertEquals(payPhyrexianForReal(phyrexianBoard(human, "Swamp", "Swamp"), "Dismember"), 18);
+            assertEquals(payPhyrexianForReal(phyrexianBoard(human, "Swamp"), "Dismember"), 16);
+            assertEquals(payPhyrexianForReal(phyrexianBoard(human, "Swamp", "Swamp", "Swamp"), "Dismember"), 20);
+        }
+        // the plan names the sources that payment taps, leaving a symbol to life
+        final Player planner = phyrexianBoard(true, "Swamp", "Swamp");
+        final SpellAbility dismember = addCardToZone("Dismember", planner, ZoneType.Hand).getFirstSpellAbility();
+        dismember.setActivatingPlayer(planner);
+        assertEquals(ComputerUtilMana.getManaPaymentPlan(new ManaCostBeingPaid(dismember.getPayCosts().getTotalMana()), dismember, planner, false).size(), 2);
+        // Birthing Pod {3}{G/P}
+        assertEquals(payPhyrexianForReal(phyrexianBoard(true, "Forest", "Forest", "Forest"), "Birthing Pod"), 18);
+        assertFalse(canPay(phyrexianBoard(true, "Forest", "Forest"), "Birthing Pod"));
+    }
 }
