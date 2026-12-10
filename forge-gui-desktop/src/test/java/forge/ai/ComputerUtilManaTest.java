@@ -10,6 +10,7 @@ import forge.game.ability.AbilityFactory;
 import forge.game.ability.ApiType;
 import forge.game.card.Card;
 import forge.game.card.CardCollection;
+import forge.game.card.CardCollectionView;
 import forge.game.card.CounterEnumType;
 import forge.game.mana.ManaCostBeingPaid;
 import forge.game.phase.PhaseType;
@@ -19,6 +20,7 @@ import forge.game.zone.ZoneType;
 import forge.gamesimulationtests.util.PlayerControllerForTests;
 import org.testng.annotations.Test;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -609,6 +611,36 @@ public class ComputerUtilManaTest extends SimulationTest {
         final ManaCostBeingPaid cost = new ManaCostBeingPaid(new ManaCost(new ManaCostParser(manaCost)));
         cost.setPayWithManaOnly(manaOnly);
         return ComputerUtilMana.payManaCost(cost, sa, p, false) && cost.isPaid();
+    }
+
+    /** A payer that taps every untapped candidate for Convoke or Improvise, mana creatures and mana rocks included. */
+    private Player convokesEverything(final String... permanents) {
+        final Player p = sacrificeBoard(0, permanents);
+        p.dangerouslySetController(new PlayerControllerForTests(p.getGame(), p, p.getLobbyPlayer()) {
+            @Override
+            public Map<Card, ManaCostShard> chooseCardsForConvokeOrImprovise(final SpellAbility sa, final ManaCost manaCost,
+                    final CardCollectionView untappedCards, final boolean artifacts, final boolean creatures, final Integer maxReduction) {
+                return ComputerUtilMana.getConvokeOrImproviseFromList(manaCost, new ArrayList<>(untappedCards), artifacts, creatures);
+            }
+        });
+        for (final Card c : p.getCardsIn(ZoneType.Battlefield)) {
+            c.setSickness(false);
+        }
+        return p;
+    }
+
+    @Test
+    public void aCreatureTappedForConvokeDoesNotAlsoPayWithItsMana() {
+        // the Elves convoke {1} of Venerated Loxodon's {4}{W}; three Plains leave {1}, which the tapped Elves can't pay
+        assertFalse(canPay(convokesEverything("Llanowar Elves", "Plains", "Plains", "Plains"), "Venerated Loxodon"));
+        assertTrue(canPay(convokesEverything("Llanowar Elves", "Plains", "Plains", "Plains", "Plains"), "Venerated Loxodon"));
+    }
+
+    @Test
+    public void anArtifactTappedForImproviseDoesNotAlsoPayWithItsMana() {
+        // Mind Stone improvises {1} of Reverse Engineer's {3}{U}{U}; three Islands leave {1}
+        assertFalse(canPay(convokesEverything("Mind Stone", "Island", "Island", "Island"), "Reverse Engineer"));
+        assertTrue(canPay(convokesEverything("Mind Stone", "Island", "Island", "Island", "Island"), "Reverse Engineer"));
     }
 
     private Player krrikBoard(final String... lands) {
