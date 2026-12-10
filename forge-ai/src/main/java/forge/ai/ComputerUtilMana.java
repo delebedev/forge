@@ -56,7 +56,6 @@ import java.util.*;
 import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 public class ComputerUtilMana {
     private final static boolean DEBUG_MANA_PAYMENT = false;
@@ -159,7 +158,7 @@ public class ComputerUtilMana {
         final CardCollectionView battlefield = ai.getCardsIn(ZoneType.Battlefield);
         for (final Card c : battlefield) {
             for (final SpellAbility ma : c.getManaAbilities()) {
-                if (sacrificeParts(ma).anyMatch(p -> !p.payCostFromSource())) {
+                if (ManaSacrifice.isSacrificeMana(ma)) {
                     return false;
                 }
             }
@@ -174,13 +173,14 @@ public class ComputerUtilMana {
         final List<Card> selfSacrificing = new ArrayList<>();
         int others = 0;
         for (final Card c : victims) {
-            if (c.getManaAbilities().anyMatch(ComputerUtilMana::sacrificesItself)) {
+            // only a source that could pay now competes with the sacrifice; a tapped Treasure is free to sacrifice
+            if (c.getManaAbilities().anyMatch(ma -> sacrificesItself(ma) && canActivateNow(ma, ai))) {
                 selfSacrificing.add(c);
             } else {
                 others++;
             }
         }
-        selfSacrificing.sort(Comparator.comparing(ComputerUtilMana::makesColoredMana));
+        selfSacrificing.sort(Comparator.comparing(c -> makesColoredMana(c, ai)));
         for (int x = maxX; x >= 1; x--) {
             final SpellAbility probe = sa.copy(sa.getHostCard(), ai, true);
             probe.setXManaCostPaid(x);
@@ -201,20 +201,13 @@ public class ComputerUtilMana {
         return false;
     }
 
-    private static Stream<CostSacrifice> sacrificeParts(final SpellAbility ability) {
-        final Cost cost = ability.getPayCosts();
-        return cost == null ? Stream.empty()
-                : cost.getCostParts().stream().filter(CostSacrifice.class::isInstance).map(CostSacrifice.class::cast);
+    private static boolean canActivateNow(final SpellAbility ma, final Player ai) {
+        ma.setActivatingPlayer(ai);
+        return ma.canPlay();
     }
 
-    private static boolean makesColoredMana(final Card c) {
-        for (final SpellAbility ma : c.getManaAbilities()) {
-            final AbilityManaPart mp = ma.getManaPart();
-            if (mp != null && (mp.isAnyMana() || mp.isComboMana() || StringUtils.containsAny(mp.getOrigProduced(), "WUBRG"))) {
-                return true;
-            }
-        }
-        return false;
+    private static boolean makesColoredMana(final Card c, final Player ai) {
+        return c.getManaAbilities().anyMatch(ma -> producedColors(ma, ai) != 0);
     }
 
     public static boolean payManaCost(ManaCostBeingPaid cost, final SpellAbility sa, final Player ai, final boolean effect) {

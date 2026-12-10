@@ -85,6 +85,15 @@ public class ComputerUtilManaSacrificeXTest extends AITest {
     }
 
     @Test
+    public void aTappedTreasureIsSacrificedBeforeAnUntappedOne() {
+        Player player = board();
+        addCards("Island", 4, player);
+        addTokens("c_a_treasure_sac", 1, player);
+        addTokens("c_a_treasure_sac", 1, player).get(0).setTapped(true);
+        AssertJUnit.assertTrue(canPayAtSomeX(player, DARGO));
+    }
+
+    @Test
     public void anAltarCouldSpendASacrificeTheCostNeeds() {
         Player player = board();
         addCard("Mountain", player);
