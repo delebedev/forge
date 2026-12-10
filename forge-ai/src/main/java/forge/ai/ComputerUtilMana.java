@@ -3182,25 +3182,30 @@ public class ComputerUtilMana {
      */
     public static Map<Card, ManaCostShard> getConvokeOrImproviseFromList(final ManaCost cost, List<Card> list, boolean artifacts, boolean creatures) {
         final Map<Card, ManaCostShard> convoke = new HashMap<>();
-        Card convoked = null;
         if (creatures && !artifacts) {
-            // Run for convoke but not improvise or waterbending
+            // Run for convoke but not improvise or waterbending.
+            // Pay as many coloured symbols as the creatures can (a maximum matching): giving each symbol the first
+            // creature of its colour can spend a two-colour creature on the symbol a one-colour creature could pay,
+            // and leave the other symbol unpaid.
+            final List<ManaCostShard> shards = new ArrayList<>();
+            final List<Byte> requirements = new ArrayList<>();
             for (ManaCostShard toPay : cost) {
-                if (toPay.isSnow() || toPay.isColorless()) {
-                    continue;
+                if (!toPay.isSnow() && !toPay.isColorless() && toPay.getColorMask() != 0) {
+                    shards.add(toPay);
+                    requirements.add(toPay.getColorMask());
                 }
-                for (Card c : list) {
-                    final int mask = c.getColor().getColor() & toPay.getColorMask();
-                    if (mask != 0) {
-                        convoked = c;
-                        convoke.put(c, toPay);
-                        break;
-                    }
+            }
+            final List<Card> creatureList = new ArrayList<>(list);
+            final List<Byte> creatureColors = new ArrayList<>();
+            for (final Card c : creatureList) {
+                creatureColors.add(c.getColor().getColor());
+            }
+            final int[] paidShard = ManaSourceAllocation.assignColoredPips(requirements, creatureColors);
+            for (int i = 0; i < creatureList.size(); i++) {
+                if (paidShard[i] >= 0) {
+                    convoke.put(creatureList.get(i), shards.get(paidShard[i]));
+                    list.remove(creatureList.get(i));
                 }
-                if (convoked != null) {
-                    list.remove(convoked);
-                }
-                convoked = null;
             }
         }
         for (int i = 0; i < list.size() && i < cost.getGenericCost(); i++) {

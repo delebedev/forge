@@ -88,6 +88,20 @@ public final class ManaSourceAllocation {
         return matched;
     }
 
+    /**
+     * Matches as many required colour masks as possible, each to a different source, trying earlier sources first.
+     * Returns, for each source, the index of the requirement it pays, or -1 when it pays none.
+     */
+    public static int[] assignColoredPips(final List<Byte> requirements, final List<Byte> sourceColors) {
+        final int[] assigned = new int[sourceColors.size()];
+        Arrays.fill(assigned, -1);
+        final int[] visited = new int[sourceColors.size()];
+        for (int i = 0; i < requirements.size(); i++) {
+            assign(i, requirements, sourceColors, assigned, visited, i + 1);
+        }
+        return assigned;
+    }
+
     private static boolean assign(final int requirement, final List<Byte> requirements, final List<Byte> sourceColors,
                                   final int[] assigned, final int[] visited, final int visit) {
         final byte wanted = requirements.get(requirement);
