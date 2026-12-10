@@ -1847,6 +1847,12 @@ public class ComputerUtilMana {
             final boolean hasConverge) {
         // arrange all mana abilities by color produced.
         final ListMultimap<Integer, SpellAbility> manaAbilityMap = groupSourcesByManaColor(ai, checkPlayable);
+        // a card a test payment chose to tap for Convoke or Improvise is still untapped, but can't pay {T} again
+        final Set<Card> tappedToReduce = cost.getTappedToReduce();
+        if (!tappedToReduce.isEmpty()) {
+            manaAbilityMap.values().removeIf(m -> tappedToReduce.contains(m.getHostCard())
+                    && m.getPayCosts() != null && m.getPayCosts().hasTapCost());
+        }
         if (manaAbilityMap.isEmpty()) {
             // no mana abilities, bailing out
             return null;
