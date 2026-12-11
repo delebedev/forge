@@ -133,6 +133,83 @@ public class ComputerUtilMana {
         return payManaCost(cost, sa, ai, true, extraMana, true, effect);
     }
 
+    /**
+     * Whether the mana of a spell whose X is announced only for an X-sized sacrifice, such as "sacrifice any
+     * number" with a cost reduction per sacrifice, can be paid at some X the sacrifice can pay. Tries each X
+     * from the largest {@link Cost#getMaxForNonManaX} allows down to 1 on a copy, so the reduction is counted;
+     * {@code sa} keeps X unannounced.
+     * <p>
+     * Mana is paid before the sacrifice, so a permanent the sacrifice takes may still tap for mana, but one
+     * whose mana ability sacrifices itself (a Treasure) cannot both pay and be sacrificed. At each X the other
+     * permanents are sacrificed first, then self-sacrificing ones that make only colourless mana, and those
+     * still needed are marked used to pay for the test. A mana ability that sacrifices another permanent
+     * (Ashnod's Altar) could spend one the cost needs, so with one on the battlefield this answers false.
+     */
+    public static boolean canPayManaCostAtSomeSacrificeX(final SpellAbility sa, final Player ai, final int extraMana, final boolean effect) {
+        final Cost cost = sa.getPayCosts();
+        if (cost == null || sa.getXManaCostPaid() != null || sa.costHasManaX() || !cost.hasXInAnyCostPart()
+                || !"Count$xPaid".equals(sa.getSVar("X"))) {
+            return false;
+        }
+        final Integer maxX = cost.getMaxForNonManaX(sa, ai, effect);
+        if (maxX == null || maxX <= 0) {
+            return false;
+        }
+        final CardCollectionView battlefield = ai.getCardsIn(ZoneType.Battlefield);
+        for (final Card c : battlefield) {
+            for (final SpellAbility ma : c.getManaAbilities()) {
+                if (ManaSacrifice.isSacrificeMana(ma)) {
+                    return false;
+                }
+            }
+        }
+        final Set<Card> victims = new LinkedHashSet<>();
+        for (final CostPart part : cost.getCostParts()) {
+            if (part instanceof CostSacrifice && "X".equals(part.getAmount()) && !part.payCostFromSource()) {
+                victims.addAll(CardLists.filter(CardLists.getValidCards(battlefield, part.getType().split(";"), ai, sa.getHostCard(), sa),
+                        CardPredicates.canBeSacrificedBy(sa, effect)));
+            }
+        }
+        final List<Card> selfSacrificing = new ArrayList<>();
+        int others = 0;
+        for (final Card c : victims) {
+            // only a source that could pay now competes with the sacrifice; a tapped Treasure is free to sacrifice
+            if (c.getManaAbilities().anyMatch(ma -> sacrificesItself(ma) && canActivateNow(ma, ai))) {
+                selfSacrificing.add(c);
+            } else {
+                others++;
+            }
+        }
+        selfSacrificing.sort(Comparator.comparing(c -> makesColoredMana(c, ai)));
+        for (int x = maxX; x >= 1; x--) {
+            final SpellAbility probe = sa.copy(sa.getHostCard(), ai, true);
+            probe.setXManaCostPaid(x);
+            final List<Card> reserved = selfSacrificing.subList(0, Math.min(selfSacrificing.size(), Math.max(0, x - others)));
+            final Map<Card, Boolean> wasUsed = new HashMap<>();
+            for (final Card c : reserved) {
+                wasUsed.put(c, c.isUsedToPay());
+                c.setUsedToPay(true);
+            }
+            try {
+                if (canPayManaCost(probe, ai, extraMana, effect)) {
+                    return true;
+                }
+            } finally {
+                wasUsed.forEach(Card::setUsedToPay);
+            }
+        }
+        return false;
+    }
+
+    private static boolean canActivateNow(final SpellAbility ma, final Player ai) {
+        ma.setActivatingPlayer(ai);
+        return ma.canPlay();
+    }
+
+    private static boolean makesColoredMana(final Card c, final Player ai) {
+        return c.getManaAbilities().anyMatch(ma -> producedColors(ma, ai) != 0);
+    }
+
     public static boolean payManaCost(ManaCostBeingPaid cost, final SpellAbility sa, final Player ai, final boolean effect) {
         return payManaCost(cost, sa, ai, false, true, effect) != null;
     }
