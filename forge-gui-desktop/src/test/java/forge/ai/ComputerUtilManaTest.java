@@ -92,6 +92,57 @@ public class ComputerUtilManaTest extends SimulationTest {
         assertFalse(canPay(p, "Hill Giant"), "{3}{R} would count Blood Pet twice");
     }
 
+    @Test
+    public void zeroCostLimitedManaPaysForDivinationOnce() {
+        final Player p = sacrificeBoard(0);
+        final Card vivi = addCard("Vivi Ornitier", p);
+        vivi.setCounters(CounterEnumType.P1P1, 2);
+        final SpellAbility mana = vivi.getManaAbilities().get(0);
+        mana.setActivatingPlayer(p);
+        final Card island = addCard("Island", p);
+        final SpellAbility divination = addCardToZone("Divination", p, ZoneType.Hand).getFirstSpellAbility();
+        divination.setActivatingPlayer(p);
+        final ManaCostBeingPaid cost = new ManaCostBeingPaid(divination.getPayCosts().getTotalMana());
+
+        assertTrue(ComputerUtilMana.canPayManaCost(divination, p, 0, false));
+        final List<ComputerUtilMana.PaymentStep> plan = ComputerUtilMana.getManaPaymentPlan(cost, divination, p, false);
+        assertEquals(plan.size(), 2);
+        final List<ComputerUtilMana.PaymentStep> viviPayments = plan.stream()
+                .filter(step -> step.ability().getHostCard().equals(vivi)).collect(Collectors.toList());
+        assertEquals(viviPayments.size(), 1);
+        assertTrue(viviPayments.get(0).produced().matches("[UR] [UR]"));
+        assertEquals(mana.getActivationsThisTurn(), 0);
+        assertEquals(p.getManaPool().totalMana(), 0);
+        assertFalse(island.isTapped());
+        assertFalse(canPay(p, "Dismiss"), "the estimate cannot use Vivi twice");
+
+        assertTrue(ComputerUtilMana.payManaCost(cost, divination, p, false) && cost.isPaid());
+        assertEquals(mana.getActivationsThisTurn(), 1);
+        assertFalse(mana.canPlay());
+        assertFalse(vivi.isTapped());
+        assertTrue(island.isTapped());
+        assertEquals(p.getManaPool().totalMana(), 0);
+        assertFalse(canPay(p, "Opt"), "Vivi is spent and the Island is tapped");
+    }
+
+    @Test
+    public void zeroPowerOrOffTurnLimitedManaDoesNotPay() {
+        final Player p = sacrificeBoard(0, "Island");
+        final Card vivi = addCard("Vivi Ornitier", p);
+        assertFalse(canPay(p, "Divination"), "Vivi has no power");
+        vivi.setCounters(CounterEnumType.P1P1, 2);
+        p.getGame().getPhaseHandler().devModeSet(PhaseType.MAIN2, p.getGame().getPlayers().get(0));
+        assertFalse(canPay(p, "Counterspell"), "Vivi cannot activate on another player's turn");
+    }
+
+    @Test
+    public void unlimitedZeroCostManaStaysOutOfPaymentPlanning() {
+        final Player p = sacrificeBoard(0);
+        final Card source = addCard("Grizzly Bears", p);
+        source.addSpellAbility(AbilityFactory.getAbility("AB$ Mana | Cost$ 0 | Produced$ U", source));
+        assertFalse(canPay(p, "Counterspell"));
+    }
+
     private CardCollection sourcesToPay(final Player p, final String cost) {
         // applies the static abilities that grant the mana abilities
         p.getGame().getAction().checkStateEffects(true);

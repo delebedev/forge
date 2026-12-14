@@ -3164,9 +3164,11 @@ public class ComputerUtilMana {
             if (api != ApiType.Mana && api != ApiType.ManaReflected && api != ApiType.ChooseColor && api != ApiType.ChoosePlayer) {
                 continue;
             }
-            // a paid mana ability only counts when it is a filter or a fundable pool doubler
+            // An explicit {0} is a mana cost. A free ability with a turn limit can pay without startup mana.
             final Cost cost = a.getPayCosts();
-            if (cost.hasManaCost() && !isFilterManaAbility(a)
+            final boolean freeWithTurnLimit = a.getRestrictions() != null
+                    && a.getRestrictions().getLimitToCheck() != null && cost.isFree();
+            if (cost.hasManaCost() && !freeWithTurnLimit && !isFilterManaAbility(a)
                     && !(isPoolDependentManaAbility(a) && canFundManaAbility(a))) {
                 continue;
             }
