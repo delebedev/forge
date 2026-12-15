@@ -23,6 +23,7 @@ import forge.game.spellability.TargetChoices;
 import forge.game.staticability.StaticAbility;
 import forge.game.staticability.StaticAbilityMode;
 import forge.game.trigger.TriggerType;
+import forge.game.zone.CostPaymentStack;
 import forge.game.zone.Zone;
 import forge.game.zone.ZoneType;
 import org.apache.commons.lang3.StringUtils;
@@ -178,6 +179,33 @@ public class CostAdjustment {
             return true;
         }
 
+        final CostPaymentStack payments = payer.getGame().costPaymentStack;
+        if (test && sa.isActivatedAbility() && !sa.isCopied() && !isPayingFor(payments, sa)) {
+            // During payment, ThisTurnActivated includes the activation currently being paid for.
+            // Give the preview the same context without recording an activation or paying a cost.
+            final Cost abilityCost = sa.getPayCosts();
+            final CostPartMana mana = abilityCost == null ? null : abilityCost.getCostMana();
+            payments.push(mana == null ? new CostPartMana(ManaCost.ZERO, null) : mana, new CostPayment(abilityCost, sa));
+            try {
+                return adjustManaCost(cost, sa, payer, cardsToDelveOut, test);
+            } finally {
+                payments.pop();
+            }
+        }
+        return adjustManaCost(cost, sa, payer, cardsToDelveOut, test);
+    }
+
+    private static boolean isPayingFor(final CostPaymentStack payments, final SpellAbility sa) {
+        for (final CostPaymentStack.Entry entry : payments) {
+            if (sa.equals(entry.payment().getAbility())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean adjustManaCost(ManaCostBeingPaid cost, final SpellAbility sa, final Player payer,
+                                          CardCollection cardsToDelveOut, boolean test) {
         final Player activator = sa.getActivatingPlayer();
         final Game game = activator.getGame();
         final Card host = sa.getHostCard();
