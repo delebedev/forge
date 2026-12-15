@@ -268,7 +268,7 @@ public class ComputerUtilMana {
         if (payLifeWhereManaFallsShort(toPay, sa, ai, true, true, effect)) {
             toPay.setPayWithManaOnly(true);
         }
-        if (payManaCost(toPay, sa, ai, true, true, effect, Collections.emptyMap(), false, steps) == null) {
+        if (payManaCost(toPay, sa, ai, true, true, effect, Collections.emptyMap(), false, steps, Collections.emptyMap()) == null) {
             return null;
         }
         return steps;
@@ -931,7 +931,32 @@ public class ComputerUtilMana {
                 }
             }
         }
-        return payManaCost(cost, sa, ai, test, checkPlayable, effect, caps, false);
+        final Map<SpellAbility, Integer> sacrificeUses = test ? Collections.emptyMap()
+                : planRepeatableSacrificeUses(cost, sa, ai, checkPlayable, effect, caps);
+        return payManaCost(cost, sa, ai, test, checkPlayable, effect, caps, false, null, sacrificeUses);
+    }
+
+    /** Keep an outlet alive only when the complete payment plan needs another activation from it. */
+    private static Map<SpellAbility, Integer> planRepeatableSacrificeUses(final ManaCostBeingPaid cost, final SpellAbility sa,
+            final Player ai, final boolean checkPlayable, final boolean effect, final Map<Card, Integer> caps) {
+        if (cost.getConvertedManaCost() < 2 || sa.isManaAbility() || sa.isOffering() || sa.isEmerge()
+                || ai.getCardsIn(ZoneType.Battlefield).stream().flatMap(card -> card.getManaAbilities().stream())
+                    .noneMatch(ability -> ManaSacrifice.isSacrificeMana(ability) && hasRepeatableSacrificeCost(ability))) {
+            return Collections.emptyMap();
+        }
+
+        final List<PaymentStep> steps = new ArrayList<>();
+        if (payManaCost(new ManaCostBeingPaid(cost), sa, ai, true, checkPlayable, effect, caps, true,
+                steps, Collections.emptyMap()) == null) {
+            return Collections.emptyMap();
+        }
+        final Map<SpellAbility, Integer> uses = new HashMap<>();
+        for (final PaymentStep step : steps) {
+            if (ManaSacrifice.isSacrificeMana(step.ability()) && hasRepeatableSacrificeCost(step.ability())) {
+                uses.merge(step.ability(), 1, Integer::sum);
+            }
+        }
+        return uses;
     }
 
     /**
@@ -1005,12 +1030,13 @@ public class ComputerUtilMana {
 
     private static List<SpellAbility> payManaCost(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai, final boolean test,
             boolean checkPlayable, boolean effect, final Map<Card, Integer> counterXCaps, final boolean trial) {
-        return payManaCost(cost, sa, ai, test, checkPlayable, effect, counterXCaps, trial, null);
+        return payManaCost(cost, sa, ai, test, checkPlayable, effect, counterXCaps, trial, null, Collections.emptyMap());
     }
 
     /** As above; a test payment also records each activation and its predicted mana in {@code steps} when given. */
     private static List<SpellAbility> payManaCost(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai, final boolean test,
-            boolean checkPlayable, boolean effect, final Map<Card, Integer> counterXCaps, final boolean trial, final List<PaymentStep> steps) {
+            boolean checkPlayable, boolean effect, final Map<Card, Integer> counterXCaps, final boolean trial,
+            final List<PaymentStep> steps, final Map<SpellAbility, Integer> sacrificeUses) {
         if ((sa.isOffering() && sa.getSacrificedAsOffering() == null) || (sa.isEmerge() && sa.getSacrificedAsEmerge() == null)) {
             // nothing was chosen
             return null;
@@ -1309,13 +1335,17 @@ public class ComputerUtilMana {
                 floatingManaToReserve = minimumActivationMana(sourcesForShards, manapool);
             } else {
                 final CostPayment pay = new CostPayment(saPayment.getPayCosts(), saPayment);
-                if (!pay.payComputerCosts(new AiCostDecision(ai, saPayment, effect, true))) {
+                final boolean preserveSource = sacrificeUses.getOrDefault(saPayment, 0) > 1;
+                if (!pay.payComputerCosts(new AiCostDecision(ai, saPayment, effect, true, preserveSource))) {
                     saPayment.setXManaCostPaid(null);
                     // saList can be a reordered copy, so exclude through the list that is applied on every pass
                     saExcludeList.add(saPayment);
                     continue;
                 }
 
+                if (preserveSource) {
+                    sacrificeUses.computeIfPresent(saPayment, (ability, uses) -> uses - 1);
+                }
                 if (ai.getController() instanceof PlayerControllerAi aic) {
                     aic.runPayingShard(triggeredShard, () -> ai.getGame().getStack().addAndUnfreeze(saPayment));
                 } else {
