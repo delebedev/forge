@@ -60,6 +60,8 @@ The `HumanCostDecision` entries already use upstream's `chooseCardsForCost()` wh
 - `SpellAbilityChoicesIterator` and `GameAction` — use JDK combination iteration and dependency-cycle handling so headless runtimes do not require general-purpose math and graph libraries; `forge-ai` and `forge-game` drop commons-math3 and jgrapht, and `forge-lda`, which still uses commons-math3, declares it directly
 
 ## Fixes
+
+- `ComputerUtil.targetPlayableSpellCard()` — tracks original abilities in the current thread's replay probes. When two copies of Flashback are in the graveyard, the second candidate can lead back to the first through fresh ability copies and overflow the stack. The AI keeps the original ability's skip flag intact, so Arcane Heist can still choose a spell skipped by an earlier cast attempt. `ReplaySpellTargetTest` covers both Flashback positions and the free replay. Upstream candidate.
 - `TokenDb.getTokenRules()` — looks up a token script's rules without picking a printing. `getToken()` picks a printing at random from the current thread's `MyRandom` stream, so the process-wide `DeckHints` token-rules cache drew from whichever seeded game filled it, and a seeded game played differently depending on the games before it in the same process. `DeckHints.rulesWithTokens()` and `ComputerUtilCard`'s token evaluation now ask `getTokenRules()`, and the `DeckHints` cache is gone (a map lookup needs none). Only map lookups: safe for TeaVM builds. `TokenRulesLookupTest`. Upstream candidate
 - `PlaySpellAbility` — declined or incomplete card selections leave resolution costs unpaid
 - `DeckFormat` — rejects a lone Background commander while preserving legal Choose a Background pairs
