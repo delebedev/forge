@@ -25,6 +25,7 @@ accessors to mutable `Card` references require migration.
 - `GameEventShuffle` — enriched with the resolving source ability
 
 ## Seams
+- `StaticAbilityNumLoyaltyAct.remainingActivations()` — exposes the remaining per-ability loyalty allowance using the same limit calculation as legality, including effects that grant extra activations or let loyalty abilities activate twice. `StaticAbilityNumLoyaltyActTest`.
 - `GameState.beforeStateEffects()` — lets specialized imports finish state restoration before the single settling state check
 - `PhaseHandler` main-loop and combat-mutation completion hooks — transient UI-neutral lifecycle callbacks
 - `SpellAbility`, `Trigger`, and `StaticAbility` definition IDs — stable identity retained across runtime copy chains; spell and source-trigger identity exposed through `SpellAbilityView`
