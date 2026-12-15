@@ -72,6 +72,39 @@ public class ComputerUtilManaTest extends SimulationTest {
     }
 
     @Test
+    public void autoPaymentKeepsOutletForTheSecondSacrifice() {
+        payWithProspector("Goblin Instigator", true);
+    }
+
+    @Test
+    public void autoPaymentKeepsPreferenceWhenTheOutletIsOnlyUsedOnce() {
+        payWithProspector("Raging Goblin", false);
+    }
+
+    private void payWithProspector(final String spellName, final boolean usesPiker) {
+        final Player p = sacrificeBoard(0, "Skirk Prospector", "Goblin Piker");
+        final Card prospector = p.getCardsIn(ZoneType.Battlefield).get(0);
+        final Card piker = p.getCardsIn(ZoneType.Battlefield).get(1);
+        final SpellAbility spell = addCardToZone(spellName, p, ZoneType.Hand).getFirstSpellAbility();
+        spell.setActivatingPlayer(p);
+        p.dangerouslySetController(new PlayerControllerForTests(p.getGame(), p, p.getLobbyPlayer()));
+
+        p.runWithController(() -> {
+            assertFalse(p.isAI());
+            final ManaCostBeingPaid cost = new ManaCostBeingPaid(spell.getPayCosts().getTotalMana());
+            final List<ComputerUtilMana.PaymentStep> plan = ComputerUtilMana.getManaPaymentPlan(cost, spell, p, false);
+            assertEquals(plan.size(), usesPiker ? 2 : 1);
+            assertTrue(plan.stream().allMatch(step -> step.ability().getHostCard().equals(prospector)));
+            assertTrue(ComputerUtilMana.payManaCost(cost, spell, p, false));
+            assertTrue(cost.isPaid());
+        }, new PlayerControllerAi(p.getGame(), p, p.getLobbyPlayer()));
+        assertTrue(p.getCardsIn(ZoneType.Graveyard).contains(prospector));
+        assertEquals(p.getCardsIn(ZoneType.Graveyard).contains(piker), usesPiker);
+        assertEquals(p.getCardsIn(ZoneType.Battlefield).contains(piker), !usesPiker);
+        assertEquals(p.getManaPool().totalMana(), 0);
+    }
+
+    @Test
     public void sacrificeSourceNeedsFodderForEachUse() {
         assertFalse(canPay(sacrificeBoard(2, "Phyrexian Altar"), "Centaur Courser"), "{2}{G} needs a third token");
     }

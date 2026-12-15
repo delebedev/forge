@@ -29,6 +29,7 @@ import static forge.ai.ComputerUtilCard.getWorstCreatureAI;
 public class AiCostDecision extends CostDecisionMakerBase {
     private final CardCollection discarded;
     private final CardCollection tapped;
+    private final boolean preserveManaSource;
     /** What the sacrifice parts decided so far have chosen: a permanent can be sacrificed for one of them only. */
     private final CardCollection sacrificed = new CardCollection();
 
@@ -36,8 +37,13 @@ public class AiCostDecision extends CostDecisionMakerBase {
         this(ai0, sa, effect, false);
     }
     public AiCostDecision(Player ai0, SpellAbility sa, final boolean effect, final boolean payMana) {
+        this(ai0, sa, effect, payMana, false);
+    }
+
+    AiCostDecision(Player ai0, SpellAbility sa, final boolean effect, final boolean payMana, final boolean preserveManaSource) {
         super(ai0, effect, sa, sa.getHostCard());
 
+        this.preserveManaSource = preserveManaSource;
         discarded = new CardCollection();
         tapped = new CardCollection();
         Set<Card> tappedForMana = AiCardMemory.getMemorySet(ai0, MemorySet.PAYS_TAP_COST);
@@ -525,7 +531,15 @@ public class AiCostDecision extends CostDecisionMakerBase {
         if (ability.getParamOrDefault("AILogic", "").startsWith("AristocratCounters")) {
             exclude.add(source);
         }
-        CardCollectionView list = aic.chooseSacrificeType(cost.getType(), ability, isEffect(), c, exclude);
+        CardCollectionView list = null;
+        if (preserveManaSource) {
+            final CardCollection withoutSource = new CardCollection(exclude);
+            withoutSource.add(source);
+            list = aic.chooseSacrificeType(cost.getType(), ability, isEffect(), c, withoutSource);
+        }
+        if (list == null) {
+            list = aic.chooseSacrificeType(cost.getType(), ability, isEffect(), c, exclude);
+        }
         if (list == null) {
             return null;
         }
