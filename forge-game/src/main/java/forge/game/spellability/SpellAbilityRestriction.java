@@ -442,15 +442,8 @@ public class SpellAbilityRestriction extends SpellAbilityVariables implements IH
         }
 
         if (sa.isPwAbility()) {
-            int numActivates = c.getPlaneswalkerAbilityActivated();
-            int limit = StaticAbilityNumLoyaltyAct.limitIncrease(c) ? 2 : 1;
-
-            if (numActivates >= limit) {
-                // increased limit only counts if it's been used already
-                limit += StaticAbilityNumLoyaltyAct.additionalActivations(c, sa) - (limit == 1 || c.planeswalkerActivationLimitUsed() ? 0 : 1);
-                if (numActivates >= limit) {
-                    return false;
-                }
+            if (!StaticAbilityNumLoyaltyAct.hasRemainingActivation(c, sa)) {
+                return false;
             }
         } else if (sa.isBoast()) {
             if (sa.getActivationsThisTurn() >= StaticAbilityAdditionalActivations.getLimit(c, sa, activator)) {
