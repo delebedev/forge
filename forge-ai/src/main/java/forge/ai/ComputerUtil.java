@@ -3232,7 +3232,9 @@ public class ComputerUtil {
                 // at this point, we're assuming that card will be castable from whichever zone it's in by the AI player.
                 abTest.setActivatingPlayer(ai);
                 abTest.getRestrictions().setZone(c.getZone().getZoneType());
-                if (AiPlayDecision.WillPlay == aic.canPlaySa(abTest) && ComputerUtilCost.canPayCost(abTest, ai, false)) {
+                // Guard the original ability because a recursive replay probe creates a fresh copy.
+                if (protectRecursion(ab, () -> AiPlayDecision.WillPlay == aic.canPlaySa(abTest)
+                        && ComputerUtilCost.canPayCost(abTest, ai, false), false)) {
                     targets.add(c);
                 }
             }
