@@ -3207,6 +3207,9 @@ public class ComputerUtil {
         return false;
     }
 
+    private static final ThreadLocal<Set<SpellAbility>> REPLAY_PROBES =
+            ThreadLocal.withInitial(() -> Collections.newSetFromMap(new IdentityHashMap<>()));
+
     public static boolean targetPlayableSpellCard(final Player ai, Iterable<Card> options, final SpellAbility sa, final boolean withoutPayingManaCost, boolean mandatory) {
         // determine and target a card with a SA that the AI can afford and will play
         AiController aic = ((PlayerControllerAi) ai.getController()).getAi();
@@ -3232,9 +3235,8 @@ public class ComputerUtil {
                 // at this point, we're assuming that card will be castable from whichever zone it's in by the AI player.
                 abTest.setActivatingPlayer(ai);
                 abTest.getRestrictions().setZone(c.getZone().getZoneType());
-                // Guard the original ability because a recursive replay probe creates a fresh copy.
-                if (protectRecursion(ab, () -> AiPlayDecision.WillPlay == aic.canPlaySa(abTest)
-                        && ComputerUtilCost.canPayCost(abTest, ai, false), false)) {
+                if (withReplayProbe(ab, () -> AiPlayDecision.WillPlay == aic.canPlaySa(abTest)
+                        && ComputerUtilCost.canPayCost(abTest, ai, false))) {
                     targets.add(c);
                 }
             }
@@ -3250,6 +3252,22 @@ public class ComputerUtil {
 
         sa.getTargets().add(ComputerUtilCard.getBestAI(targets));
         return true;
+    }
+
+    private static boolean withReplayProbe(final SpellAbility original, final Supplier<Boolean> evaluate) {
+        // Recursive replay checks create fresh copies of the same original ability.
+        final Set<SpellAbility> activeProbes = REPLAY_PROBES.get();
+        if (!activeProbes.add(original)) {
+            return false;
+        }
+        try {
+            return evaluate.get();
+        } finally {
+            activeProbes.remove(original);
+            if (activeProbes.isEmpty()) {
+                REPLAY_PROBES.remove();
+            }
+        }
     }
 
     public static int countUsefulCreatures(Player p) {

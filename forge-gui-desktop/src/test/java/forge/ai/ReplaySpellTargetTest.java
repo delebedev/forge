@@ -23,6 +23,24 @@ public class ReplaySpellTargetTest extends AITest {
         checkFlashbackChoice(false);
     }
 
+    @Test
+    public void arcaneHeistChoosesASkippedSpellForFree() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        addCards("Island", 4, ai);
+        final Card timeWarp = addCardToZone("Time Warp", game.getPlayers().get(0), ZoneType.Graveyard);
+        final SpellAbility printedAbility = timeWarp.getFirstSpellAbility();
+        printedAbility.setSkip(true);
+        final Card heist = addCardToZone("Arcane Heist", ai, ZoneType.Hand);
+        final SpellAbility spell = heist.getFirstSpellAbility();
+        spell.setActivatingPlayer(ai);
+
+        final AiController controller = ((PlayerControllerAi) ai.getController()).getAi();
+        Assert.assertEquals(controller.canPlaySa(spell), AiPlayDecision.WillPlay);
+        Assert.assertSame(spell.getTargets().getFirstTargetedCard(), timeWarp);
+        Assert.assertTrue(printedAbility.isSkip());
+    }
+
     private void checkFlashbackChoice(boolean anotherCopy) {
         final Game game = initAndCreateGame();
         final Player ai = game.getPlayers().get(1);
