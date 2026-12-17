@@ -4,6 +4,7 @@ import com.google.common.collect.Lists;
 import forge.ai.simulation.SimulationTest;
 import forge.card.mana.ManaCost;
 import forge.card.mana.ManaCostParser;
+import forge.card.mana.ManaCostShard;
 import forge.game.Game;
 import forge.game.ability.AbilityFactory;
 import forge.game.ability.ApiType;
@@ -18,6 +19,9 @@ import forge.game.zone.ZoneType;
 import forge.gamesimulationtests.util.PlayerControllerForTests;
 import org.mockito.MockedStatic;
 import org.testng.annotations.Test;
+
+import java.util.List;
+import java.util.Map;
 
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mockStatic;
@@ -332,6 +336,33 @@ public class ComputerUtilManaTest extends SimulationTest {
         addCards("Merfolk of the Pearl Trident", 3, p);
 
         payForReal(p, "G G G");
+    }
+
+    @Test
+    private Map<Card, ManaCostShard> convoke(final String cost, final Card... creatures) {
+        // as CostAdjustment passes it: the cost being paid lists its symbols in colour order, white first
+        final ManaCost toPay = new ManaCostBeingPaid(new ManaCost(new ManaCostParser(cost))).toManaCost();
+        return ComputerUtilMana.getConvokeOrImproviseFromList(toPay, Lists.newArrayList(creatures), false, true);
+    }
+
+    @Test
+    public void convokePaysEveryColoredSymbolTheCreaturesCan() {
+        final Player p = initAndCreateGame().getPlayers().get(1);
+        // {W} comes first and so does the green-white creature, but only it pays {G}: Savannah Lions takes {W}
+        final Card pridemage = addCard("Qasali Pridemage", p);
+        final Card lions = addCard("Savannah Lions", p);
+
+        assertEquals(convoke("1 G W", pridemage, lions), Map.of(pridemage, ManaCostShard.GREEN, lions, ManaCostShard.WHITE));
+    }
+
+    @Test
+    public void convokePaysHybridSymbols() {
+        final Player p = initAndCreateGame().getPlayers().get(1);
+        final List<Card> corpses = addCards("Walking Corpse", 3, p);
+
+        final Map<Card, ManaCostShard> chosen = convoke("1 B/G B/G", corpses.toArray(new Card[0]));
+        assertEquals(chosen.size(), 3);
+        assertEquals(chosen.values().stream().filter(s -> s == ManaCostShard.BG).count(), 2L);
     }
 
     @Test
