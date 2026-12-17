@@ -2781,9 +2781,12 @@ public class ComputerUtilMana {
             if (api != ApiType.Mana && api != ApiType.ManaReflected && api != ApiType.ChooseColor && api != ApiType.ChoosePlayer) {
                 continue;
             }
-            // a mana ability that itself costs mana is only usable if it's a filter
+            // a mana ability that itself costs mana is only usable if it's a filter; an explicit {0} is a mana cost,
+            // but a free ability with a turn limit (Vivi Ornitier) can pay without startup mana
             final Cost cost = a.getPayCosts();
-            if (cost.hasManaCost() && !isFilterManaAbility(a)) {
+            final boolean freeWithTurnLimit = a.getRestrictions() != null
+                    && a.getRestrictions().getLimitToCheck() != null && cost.isFree();
+            if (cost.hasManaCost() && !freeWithTurnLimit && !isFilterManaAbility(a)) {
                 continue;
             }
 
