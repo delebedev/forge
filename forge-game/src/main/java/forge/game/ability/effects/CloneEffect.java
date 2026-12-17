@@ -119,7 +119,10 @@ public class CloneEffect extends SpellAbilityEffect {
         } else if (sa.usesTargeting()) {
             cardToCopy = sa.getTargetCard();
         } else if (sa.hasParam("CopyFromChosenName")) {
-            String name = host.getNamedCard();
+            String name = ChooseCardNameEffect.nameToCopy(sa, host, activator);
+            if (name.trim().isEmpty()) {
+                return;
+            }
             cardToCopy = Card.fromPaperCard(StaticData.instance().getCommonCards().getUniqueByName(name), activator);
         }
         if (cardToCopy == null) {

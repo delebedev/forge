@@ -11,6 +11,7 @@ import forge.card.CardRules;
 import forge.card.CardSplitType;
 import forge.card.ICardFace;
 import forge.game.ability.AbilityUtils;
+import forge.game.ability.ApiType;
 import forge.game.GameLogEntryType;
 import forge.game.ability.SpellAbilityEffect;
 import forge.game.card.Card;
@@ -23,6 +24,20 @@ import forge.util.*;
 import org.apache.commons.lang3.StringUtils;
 
 public class ChooseCardNameEffect extends SpellAbilityEffect {
+
+    /**
+     * The name a CopyFromChosenName effect copies. Right after a name was chosen, it is the name
+     * chosen as that ability resolved, which is none when nothing was left to choose (Garth One-Eye
+     * after all six names): the host's last name comes from an earlier resolution. Otherwise the
+     * host's last name, or the chooser's when the host has none.
+     */
+    public static String nameToCopy(final SpellAbility sa, final Card host, final Player chooser) {
+        final SpellAbility parent = sa.getParent();
+        if (parent != null && parent.getApi() == ApiType.NameCard && !parent.hasParam("AtRandom")) {
+            return chooser.getNamedCard();
+        }
+        return host.hasNamedCard() ? host.getNamedCard() : chooser.getNamedCard();
+    }
 
     @Override
     protected String getStackDescription(SpellAbility sa) {
