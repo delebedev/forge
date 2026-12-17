@@ -1818,11 +1818,9 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
                 runParams.putAll(params);
             }
             // each counter is its own CounterAdded event, so the cost of this loop grows with addAmount;
-            // skip it when no trigger can see these counters. Counters a permanent enters with keep the loop:
-            // triggers of permanents entering at the same time are not active yet.
+            // skip it when no trigger can see these counters
             runParams.remove(AbilityKey.CounterAmount);
-            if ((params != null && params.containsKey(AbilityKey.Destination))
-                    || getGame().getTriggerHandler().hasTriggerFor(TriggerType.CounterAdded, runParams)) {
+            if (getGame().getTriggerHandler().hasTriggerFor(TriggerType.CounterAdded, runParams)) {
                 for (int i = 0; i < addAmount; i++) {
                     runParams.put(AbilityKey.CounterAmount, oldValue + i + 1);
                     getGame().getTriggerHandler().runTrigger(

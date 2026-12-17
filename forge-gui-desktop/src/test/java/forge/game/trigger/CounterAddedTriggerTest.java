@@ -3,6 +3,7 @@ package forge.game.trigger;
 import forge.ai.AITest;
 import forge.game.Game;
 import forge.game.ability.AbilityFactory;
+import forge.game.ability.AbilityKey;
 import forge.game.ability.AbilityUtils;
 import forge.game.card.Card;
 import forge.game.card.CounterEnumType;
@@ -10,6 +11,7 @@ import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
 import forge.game.spellability.SpellAbilityStackInstance;
+import forge.game.zone.ZoneType;
 import org.testng.AssertJUnit;
 import org.testng.annotations.Test;
 
@@ -79,6 +81,44 @@ public class CounterAddedTriggerTest extends AITest {
         putCounters(game, shangChi, shangChi, 5);
         AssertJUnit.assertEquals(14, shangChi.getCounters(CounterEnumType.P1P1));
         AssertJUnit.assertEquals(1, triggersFrom(game, "Shang-Chi and the Ten Rings"));
+    }
+
+    @Test
+    public void sagaEnteringWithItsLoreCounterTriggersChapterOne() {
+        Game game = setUp();
+        Player p = game.getPlayers().get(0);
+        // the chapter trigger is not active until the Saga is on the battlefield
+        Card saga = addCardToZone("The Eldest Reborn", p, ZoneType.Hand);
+        game.getAction().checkStateEffects(true);
+
+        game.getAction().moveToPlay(saga, null, AbilityKey.newMap());
+        game.getAction().checkStateEffects(true);
+        game.getStack().addAllTriggeredAbilitiesToStack();
+
+        Card onBattlefield = game.getCardState(saga);
+        AssertJUnit.assertEquals(1, onBattlefield.getCounters(CounterEnumType.LORE));
+        AssertJUnit.assertEquals(1, triggersFrom(game, "The Eldest Reborn"));
+    }
+
+    @Test
+    public void triggerEnteringAlongsideSeesCountersAnotherPermanentEntersWith() {
+        Game game = setUp();
+        Player p = game.getPlayers().get(0);
+        // neither trigger is active before both enter together
+        addCardToZone("Hardened Bonds", p, ZoneType.Graveyard);
+        addCardToZone("Spike Feeder", p, ZoneType.Graveyard);
+        Card host = addCard("Forest", p);
+        game.getAction().checkStateEffects(true);
+
+        SpellAbility sa = AbilityFactory.getAbility("DB$ ChangeZoneAll | ChangeType$ Card.YouOwn | Origin$ Graveyard | Destination$ Battlefield", host);
+        sa.setActivatingPlayer(p);
+        game.getStack().freezeStack(null);
+        AbilityUtils.resolve(sa);
+        game.getStack().unfreezeStack();
+        game.getAction().checkStateEffects(true);
+        game.getStack().addAllTriggeredAbilitiesToStack();
+
+        AssertJUnit.assertEquals(1, triggersFrom(game, "Hardened Bonds"));
     }
 
     @Test
