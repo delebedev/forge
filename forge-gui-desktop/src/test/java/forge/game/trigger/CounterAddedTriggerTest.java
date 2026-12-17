@@ -101,12 +101,24 @@ public class CounterAddedTriggerTest extends AITest {
     }
 
     @Test
-    public void triggerEnteringAlongsideSeesCountersAnotherPermanentEntersWith() {
+    public void triggerEnteringAfterSeesCountersAnEarlierPermanentEntersWith() {
+        enterTogether(true);
+    }
+
+    @Test
+    public void triggerEnteringBeforeSeesCountersALaterPermanentEntersWith() {
+        enterTogether(false);
+    }
+
+    /** Returns Hardened Bonds and Spike Feeder to the battlefield together, in graveyard order. */
+    private void enterTogether(boolean feederFirst) {
         Game game = setUp();
         Player p = game.getPlayers().get(0);
-        // neither trigger is active before both enter together
-        addCardToZone("Hardened Bonds", p, ZoneType.Graveyard);
-        addCardToZone("Spike Feeder", p, ZoneType.Graveyard);
+        // the trigger is not active before it enters
+        String[] order = feederFirst ? new String[] {"Spike Feeder", "Hardened Bonds"} : new String[] {"Hardened Bonds", "Spike Feeder"};
+        for (String name : order) {
+            addCardToZone(name, p, ZoneType.Graveyard);
+        }
         Card host = addCard("Forest", p);
         game.getAction().checkStateEffects(true);
 
