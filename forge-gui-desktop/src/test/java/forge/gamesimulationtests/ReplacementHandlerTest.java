@@ -3,6 +3,7 @@ package forge.gamesimulationtests;
 import com.google.common.collect.Lists;
 import forge.ai.simulation.SimulationTest;
 import forge.game.Game;
+import forge.game.ability.AbilityUtils;
 import forge.game.card.Card;
 import forge.game.card.CardTraitChanges;
 import forge.game.card.perpetual.PerpetualAbilities;
@@ -10,6 +11,7 @@ import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.replacement.ReplacementEffect;
 import forge.game.replacement.ReplacementHandler;
+import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
 import org.testng.annotations.Test;
 
@@ -19,6 +21,41 @@ import static org.testng.Assert.*;
  * Tests for ReplacementHandler, particularly around perpetual replacement effects.
  */
 public class ReplacementHandlerTest extends SimulationTest {
+
+    @Test
+    public void oppositionAgentExilesACardTutoredToTheTopOfTheLibrary() {
+        Game game = initAndCreateGame();
+        Player agentController = game.getPlayers().get(0);
+        Player searcher = game.getPlayers().get(1);
+        addCard("Opposition Agent", agentController);
+        Card bear = createCard("Runeclaw Bear", searcher);
+        searcher.getZone(ZoneType.Library).add(bear);
+        Card tutor = addCardToZone("Vampiric Tutor", searcher, ZoneType.Hand);
+        game.getAction().checkStaticAbilities();
+
+        SpellAbility sa = tutor.getFirstSpellAbility();
+        sa.setActivatingPlayer(searcher);
+        AbilityUtils.resolve(sa);
+
+        // Opposition Agent: while an opponent is searching their library, they exile each card they find
+        assertEquals(searcher.getCardsIn(ZoneType.Exile).size(), 1);
+        assertEquals(searcher.getCardsIn(ZoneType.Exile).getFirst().getName(), "Runeclaw Bear");
+    }
+
+    @Test
+    public void ordinaryLibraryReorderDoesNotDispatchMoveReplacements() {
+        Game game = initAndCreateGame();
+        Player owner = game.getPlayers().get(0);
+        Card card = createCard("Runeclaw Bear", owner);
+        owner.getZone(ZoneType.Library).add(card);
+        card.setSVar("MoveExile", "DB$ ChangeZone | Defined$ ReplacedCard | Origin$ All | Destination$ Exile");
+        card.addReplacementEffect(ReplacementHandler.parseReplacement(
+                "Event$ Moved | ActiveZones$ Library | ValidCard$ Card.Self | Origin$ Library | ReplaceWith$ MoveExile", card, true));
+
+        game.getAction().moveToLibrary(card, 0, null);
+
+        assertTrue(card.isInZone(ZoneType.Library));
+    }
 
     /**
      * Tests that a card with a perpetual "enters tapped" replacement effect
