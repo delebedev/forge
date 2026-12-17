@@ -285,6 +285,22 @@ public class TriggerHandler {
         }
     }
 
+    /**
+     * Whether an active or delayed trigger of this mode could match an event with these run parameters.
+     * A conservative filter, so a caller can skip events no trigger can see.
+     */
+    public final boolean hasTriggerFor(final TriggerType mode, final Map<AbilityKey, Object> runParams) {
+        if (isTriggerSuppressed(mode)) {
+            return false;
+        }
+        for (final Trigger t : Iterables.concat(activeTriggers, delayedTriggers)) {
+            if (t.getMode() == mode && t.performTest(runParams)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private void runStateTrigger(final Map<AbilityKey, Object> runParams) {
         final TriggerWaiting wt = new TriggerWaiting(TriggerType.Always, runParams);
         for (final Trigger t : getActiveTriggersSnapshot()) {
