@@ -554,4 +554,29 @@ public class ComputerUtilManaOrderTest extends SimulationTest {
         assertFalse(steamVents.isTapped(), "did not expect to pay with Steam Vents");
         assertTrue(shelldock.isTapped(), "expected to pay with Shelldock Isle");
     }
+
+    @Test
+    public void sourceThatCanAddNoManaIsNotTapped() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(1);
+
+        Card island1 = addCard("Island", p);
+        Card island2 = addCard("Island", p);
+        Card island3 = addCard("Island", p);
+        addCard("Sol Ring", p);
+        // with no commander there is no color identity to choose from
+        Card signet = addCard("Arcane Signet", p);
+        Card steel = addCardToZone("Sculpting Steel", p, ZoneType.Hand); // {3}
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, p);
+        game.getAction().checkStateEffects(true);
+        SpellAbility sa = steel.getFirstSpellAbility();
+        sa.setActivatingPlayer(p);
+
+        AssertJUnit.assertTrue(ComputerUtilMana.payManaCost(sa.getPayCosts(), p, sa, false));
+
+        AssertJUnit.assertTrue(signet.isUntapped());
+        assertEquals(p.getManaPool().totalMana(), 0);
+        // Sol Ring and one Island pay
+        assertEquals(new CardCollection(List.of(island1, island2, island3)).stream().filter(Card::isTapped).count(), 1L);
+    }
 }
