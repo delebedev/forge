@@ -4,11 +4,13 @@ import com.google.common.collect.Lists;
 import forge.ai.simulation.SimulationTest;
 import forge.card.mana.ManaCost;
 import forge.card.mana.ManaCostParser;
+import forge.card.mana.ManaCostShard;
 import forge.game.Game;
 import forge.game.ability.AbilityFactory;
 import forge.game.ability.ApiType;
 import forge.game.card.Card;
 import forge.game.card.CardCollection;
+import forge.game.card.CardCollectionView;
 import forge.game.card.CounterEnumType;
 import forge.game.mana.ManaCostBeingPaid;
 import forge.game.phase.PhaseType;
@@ -18,6 +20,9 @@ import forge.game.zone.ZoneType;
 import forge.gamesimulationtests.util.PlayerControllerForTests;
 import org.mockito.MockedStatic;
 import org.testng.annotations.Test;
+
+import java.util.ArrayList;
+import java.util.Map;
 
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mockStatic;
@@ -506,5 +511,35 @@ public class ComputerUtilManaTest extends SimulationTest {
         // the Forest pays {G}, so the extra mana has to be blue
         assertTrue(canPay(p, "Voidslime"));
         payForReal(p, "G U U");
+    }
+
+    /** A payer that taps every untapped candidate for Convoke or Improvise, mana creatures and mana rocks included. */
+    private Player convokesEverything(final String... permanents) {
+        final Player p = sacrificeBoard(0, permanents);
+        p.dangerouslySetController(new PlayerControllerForTests(p.getGame(), p, p.getLobbyPlayer()) {
+            @Override
+            public Map<Card, ManaCostShard> chooseCardsForConvokeOrImprovise(final SpellAbility sa, final ManaCost manaCost,
+                    final CardCollectionView untappedCards, final boolean artifacts, final boolean creatures, final Integer maxReduction) {
+                return ComputerUtilMana.getConvokeOrImproviseFromList(manaCost, new ArrayList<>(untappedCards), artifacts, creatures);
+            }
+        });
+        for (final Card c : p.getCardsIn(ZoneType.Battlefield)) {
+            c.setSickness(false);
+        }
+        return p;
+    }
+
+    @Test
+    public void aCreatureTappedForConvokeDoesNotAlsoPayWithItsMana() {
+        // the Elves convoke {1} of Venerated Loxodon's {4}{W}; three Plains leave {1}, which the tapped Elves can't pay
+        assertFalse(canPay(convokesEverything("Llanowar Elves", "Plains", "Plains", "Plains"), "Venerated Loxodon"));
+        assertTrue(canPay(convokesEverything("Llanowar Elves", "Plains", "Plains", "Plains", "Plains"), "Venerated Loxodon"));
+    }
+
+    @Test
+    public void anArtifactTappedForImproviseDoesNotAlsoPayWithItsMana() {
+        // Mind Stone improvises {1} of Reverse Engineer's {3}{U}{U}; three Islands leave {1}
+        assertFalse(canPay(convokesEverything("Mind Stone", "Island", "Island", "Island"), "Reverse Engineer"));
+        assertTrue(canPay(convokesEverything("Mind Stone", "Island", "Island", "Island", "Island"), "Reverse Engineer"));
     }
 }

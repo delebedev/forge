@@ -26,6 +26,7 @@ import forge.card.mana.IParserManaCost;
 import forge.card.mana.ManaAtom;
 import forge.card.mana.ManaCost;
 import forge.card.mana.ManaCostShard;
+import forge.game.card.Card;
 import forge.util.IterableUtil;
 import org.apache.commons.lang3.StringUtils;
 
@@ -120,6 +121,7 @@ public class ManaCostBeingPaid {
     private Map<String, Integer> xManaCostPaidByColor;
     private byte sunburstMap = 0;
     private int cntX = 0;
+    private Set<Card> tappedToReduce;
 
     /**
      * Copy constructor
@@ -134,6 +136,9 @@ public class ManaCostBeingPaid {
         }
         sunburstMap = manaCostBeingPaid.sunburstMap;
         cntX = manaCostBeingPaid.cntX;
+        if (manaCostBeingPaid.tappedToReduce != null) {
+            tappedToReduce = new HashSet<>(manaCostBeingPaid.tappedToReduce);
+        }
     }
 
     public ManaCostBeingPaid(ManaCost manaCost) {
@@ -167,6 +172,21 @@ public class ManaCostBeingPaid {
             }
         }
         return false;
+    }
+
+    /**
+     * The cards a test payment chose to tap for Convoke, Improvise or Waterbend. A test doesn't tap them, so
+     * automatic payment uses none of their abilities that cost {T}: a real payment would find them tapped.
+     */
+    public final Set<Card> getTappedToReduce() {
+        return tappedToReduce == null ? Collections.emptySet() : Collections.unmodifiableSet(tappedToReduce);
+    }
+
+    public final void addTappedToReduce(final Card card) {
+        if (tappedToReduce == null) {
+            tappedToReduce = new HashSet<>();
+        }
+        tappedToReduce.add(card);
     }
 
     public final boolean containsOnlyPhyrexianMana() {
