@@ -23,6 +23,25 @@ import java.util.Map;
 
 public class CopySpellAbilityAi extends SpellAbilityAi {
 
+    /**
+     * Set while the AI weighs a copy of the spell on top of the stack. That copy's own AI can come back here: a ritual
+     * mode tests every spell in hand (this copy spell too), a charm mode can copy the top of the stack. Asked again
+     * while weighing, the copy is not worth it, or the questions never end.
+     */
+    private static final ThreadLocal<Boolean> WEIGHING_COPY = new ThreadLocal<>();
+
+    private static AiPlayDecision weighCopy(final Player aiPlayer, final Spell topCopy) {
+        if (Boolean.TRUE.equals(WEIGHING_COPY.get())) {
+            return AiPlayDecision.CantPlayAi;
+        }
+        WEIGHING_COPY.set(true);
+        try {
+            return ((PlayerControllerAi) aiPlayer.getController()).getAi().canPlayFromEffectAI(topCopy, false, true);
+        } finally {
+            WEIGHING_COPY.remove();
+        }
+    }
+
     @Override
     protected AiAbilityDecision checkApiLogic(Player aiPlayer, SpellAbility sa) {
         Game game = aiPlayer.getGame();
@@ -95,7 +114,7 @@ public class CopySpellAbilityAi extends SpellAbilityAi {
             if (top.canBeTargetedBy(sa)) {
                 AiPlayDecision decision = AiPlayDecision.CantPlaySa;
                 if (top instanceof Spell) {
-                    decision = ((PlayerControllerAi) aiPlayer.getController()).getAi().canPlayFromEffectAI((Spell) topCopy, false, true);
+                    decision = weighCopy(aiPlayer, (Spell) topCopy);
                 } else if (top.isActivatedAbility() && top.getActivatingPlayer().equals(aiPlayer)
                         && logic.contains("CopyActivatedAbilities")) {
                     decision = AiPlayDecision.WillPlay; // FIXME: we activated it once, why not again? Or bad idea?
