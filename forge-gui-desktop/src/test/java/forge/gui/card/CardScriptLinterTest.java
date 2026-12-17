@@ -255,6 +255,24 @@ public class CardScriptLinterTest {
     }
 
     /**
+     * The fourth field of an Equip keyword names the recipient: it follows "Equip" in the ability's label, and the
+     * target prompt adds " you control" itself, so the field never says it ("Equip Wizard {1}").
+     */
+    @Test
+    public void equipRecipientsLeaveYouControlToThePrompt() throws IOException {
+        List<String> doubled = new ArrayList<>();
+        for (Path p : scripts(locateRoot())) {
+            for (String line : Files.readAllLines(p, StandardCharsets.UTF_8)) {
+                String[] k = line.split(":");
+                if (line.startsWith("K:Equip:") && k.length > 4 && k[4].trim().endsWith("you control")) {
+                    doubled.add(p.getFileName() + ": " + line);
+                }
+            }
+        }
+        assertEquals(doubled, List.of());
+    }
+
+    /**
      * Checks the scripts in -Dcardscript.path, a folder or file relative to the repo or absolute: prints every
      * finding, and fails if any is an ERROR.
      */
