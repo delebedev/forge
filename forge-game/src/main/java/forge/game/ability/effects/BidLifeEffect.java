@@ -55,7 +55,9 @@ public class BidLifeEffect extends SpellAbilityEffect {
                         Localizer.getInstance().getMessage("lblDoYouWantTopBid") + bid, bid, winner);
                 willBid |= result;
                 if (result) { // a different choose number
-                    bid += p.getController().chooseNumber(sa, Localizer.getInstance().getMessage("lblBidLife") + ":", 1, 9);
+                    // A raise tops the high bid by any amount; the sum saturates instead of overflowing.
+                    int raise = p.getController().chooseNumber(sa, Localizer.getInstance().getMessage("lblBidLife") + ":", 1, Integer.MAX_VALUE);
+                    bid = (int) Math.min((long) bid + raise, Integer.MAX_VALUE);
                     winner = p;
                     host.getGame().getAction().notifyOfValue(sa, p,  Localizer.getInstance().getMessage("lblTopBidWithValueLife", bid), p);
                 }
