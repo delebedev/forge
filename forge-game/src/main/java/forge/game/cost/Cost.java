@@ -1099,7 +1099,10 @@ public class Cost implements Serializable {
             }
         }
 
-        return true;
+        // the parts are checked with an unannounced X as 0, but X can't be less than its minimum
+        // ("Remove one or more +1/+1 counters" with none to remove)
+        final Integer maxX = getMaxForNonManaX(sa, payer, effect);
+        return maxX == null || !hasManaCost() || maxX >= getCostMana().getXMin();
     }
 
     public boolean hasXInAnyCostPart() {
@@ -1126,10 +1129,6 @@ public class Cost implements Serializable {
             }
 
             val = ObjectUtils.min(val, p.getMaxAmountX(ability, payer, effect));
-        }
-        // extra 0 check
-        if (val != null && val <= 0 && hasManaCost() && getCostMana().getXMin() > 0) {
-            val = null;
         }
         return val;
     }
