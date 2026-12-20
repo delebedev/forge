@@ -10,6 +10,7 @@ Changes on top of upstream Card-Forge/forge. Update this file when adding or rem
 - `GameEventTokenCreated` — enriched with `List<Card>` token refs
 - `GameEventCardDestroyed` — immutable affected/source views plus stable source ability context
 - `GameEventCardDamaged` and `GameEventPlayerDamaged` — enriched with structural damage source kind (combat, spell/ability, or fight)
+- `GameEventCardDamaged` — also fired for damage to planeswalkers (`LoyaltyLoss`) and battles, not only creatures, so event listeners see every damaged permanent and its source (CR 120.3c, CR 120.3h). Upstream candidate: upstream's game log already formats `LoyaltyLoss` but nothing fires it
 - `GameEventCardSacrificed` — enriched with stable source ability and cost-payment context
 - `GameEventSpellAbilityCast` — enriched with mana payment source, color, producing ability definition, and stable source ability context
 - `GameEventSpellResolved` — enriched with stable source ability context
