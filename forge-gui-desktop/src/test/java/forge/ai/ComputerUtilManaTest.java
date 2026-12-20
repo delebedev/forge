@@ -805,4 +805,47 @@ public class ComputerUtilManaTest extends SimulationTest {
         assertFalse(canPayAtLife(phyrexianBoard(false), 2, "Mutagenic Growth"));
         assertTrue(canPayAtLife(phyrexianBoard(false), 3, "Mutagenic Growth"));
     }
+
+    /** The ability of {@code name} on {@code p}'s battlefield with this API, activated by {@code p}. */
+    private SpellAbility ability(final Player p, final String name, final ApiType api) {
+        final Card c = p.getCardsIn(ZoneType.Battlefield).stream().filter(card -> card.getName().equals(name)).findFirst().orElseThrow();
+        final SpellAbility sa = c.getSpellAbilities().stream().filter(a -> a.getApi() == api).findFirst().orElseThrow();
+        sa.setActivatingPlayer(p);
+        return sa;
+    }
+
+    @Test
+    public void playerPaysAnAbilityWithTheCardsOwnMana() {
+        // Cactus Preserve's {3} animation has no {T}, so the Preserve taps for one of the three
+        final Player p = phyrexianBoard(true, "Cactus Preserve", "Forest", "Forest");
+        final SpellAbility animate = ability(p, "Cactus Preserve", ApiType.Animate);
+        assertTrue(ComputerUtilMana.canPayManaCost(animate, p, 0, false));
+        assertTrue(ComputerUtilMana.payManaCost(animate.getPayCosts(), p, animate, false));
+        assertTrue(p.getCardsIn(ZoneType.Battlefield).stream().allMatch(Card::isTapped));
+        // the AI does not animate a land by tapping it
+        final Player ai = phyrexianBoard(false, "Cactus Preserve", "Forest", "Forest");
+        assertFalse(ComputerUtilMana.canPayManaCost(ability(ai, "Cactus Preserve", ApiType.Animate), ai, 0, false));
+    }
+
+    @Test
+    public void cardNeverPaysAnAbilityThatTapsItWithItsOwnMana() {
+        // Kher Keep's {1}{R}, {T}: its {T}: Add {C} can't pay for it
+        for (final boolean human : new boolean[] {true, false}) {
+            final Player p = phyrexianBoard(human, "Kher Keep", "Mountain");
+            assertFalse(ComputerUtilMana.canPayManaCost(ability(p, "Kher Keep", ApiType.Token), p, 0, false));
+            final Player two = phyrexianBoard(human, "Kher Keep", "Mountain", "Mountain");
+            assertTrue(ComputerUtilMana.canPayManaCost(ability(two, "Kher Keep", ApiType.Token), two, 0, false));
+        }
+    }
+
+    @Test
+    public void playerPaysWithASourceWhoseRiderTheAiDeclines() {
+        // Astrolabe ({1}, {T}, Sacrifice: Add two mana of any one color, draw a card next upkeep) funded by a Forest
+        // pays {1}{G}. The AI weighs the delayed draw and declines it with an empty library; a player's payment does not.
+        final Player p = phyrexianBoard(true, "Astrolabe", "Forest");
+        assertTrue(canPay(p, "Grizzly Bears"));
+        assertEquals(payPhyrexianForReal(p, "Grizzly Bears"), 20);
+        assertTrue(p.getCardsIn(ZoneType.Graveyard).stream().anyMatch(c -> c.getName().equals("Astrolabe")));
+        assertFalse(canPay(phyrexianBoard(false, "Astrolabe", "Forest"), "Grizzly Bears"));
+    }
 }

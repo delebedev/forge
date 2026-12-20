@@ -576,8 +576,8 @@ public class ComputerUtilMana {
         }
 
         for (final SpellAbility ma : maList) {
-            // this rarely seems like a good idea
-            if (ma.getHostCard() == saHost) {
+            // the AI rarely gains from it (a land animated with its own mana is tapped), but a player may do it
+            if (ma.getHostCard() == saHost && (ai.isAI() || !canPayOwnAbility(ma, sa))) {
                 continue;
             }
 
@@ -2919,7 +2919,8 @@ public class ComputerUtilMana {
                 AbilitySub sub = m.getSubAbility();
                 // We really shouldn't be hardcoding names here. ChkDrawback should just return true for them
                 if (sub != null && !card.getName().equals("Pristine Talisman") && !card.getName().equals("Zhur-Taa Druid")) {
-                    if (!SpellApiToAi.Converter.get(sub).chkDrawbackWithSubs(ai, sub).willingToPlay()) {
+                    // whether the rest of the ability is worth it is the AI's judgement; a player may still pay with it
+                    if (ai.isAI() && !SpellApiToAi.Converter.get(sub).chkDrawbackWithSubs(ai, sub).willingToPlay()) {
                         continue;
                     }
                     needsLimitedResources = true; // TODO: check for good drawbacks (gainLife)
@@ -3023,7 +3024,7 @@ public class ComputerUtilMana {
                 // don't use abilities with dangerous drawbacks
                 // TODO this has already been checked earlier
                 AbilitySub sub = m.getSubAbility();
-                if (sub != null && !SpellApiToAi.Converter.get(sub).chkDrawbackWithSubs(ai, sub).willingToPlay()) {
+                if (sub != null && ai.isAI() && !SpellApiToAi.Converter.get(sub).chkDrawbackWithSubs(ai, sub).willingToPlay()) {
                     continue;
                 }
 
@@ -3304,6 +3305,31 @@ public class ComputerUtilMana {
             }
         }
         return StringUtils.join(mana, ' ');
+    }
+
+    /**
+     * Whether a mana ability can pay toward an ability of its own card, as Cactus Preserve's {T}: Add pays for its {3}.
+     * Not for a spell, which leaves its zone before its cost is paid, nor when the mana ability does more to the card
+     * than tap it, nor when another part of the cost uses the card before the mana is paid (its own {T}).
+     */
+    private static boolean canPayOwnAbility(final SpellAbility ma, final SpellAbility sa) {
+        final Cost cost = sa.getPayCosts();
+        if (sa.isSpell() || cost == null || ma.getPayCosts() == null) {
+            return false;
+        }
+        for (final CostPart part : ma.getPayCosts().getCostParts()) {
+            if (!(part instanceof CostPartMana) && !(part instanceof CostTap)) {
+                return false;
+            }
+        }
+        final CostPartMana mana = cost.getCostMana();
+        final int manaOrder = mana == null ? 0 : mana.paymentOrder();
+        for (final CostPart part : cost.getCostParts()) {
+            if (part != mana && (part instanceof CostTap || part.payCostFromSource()) && part.paymentOrder() <= manaOrder) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
