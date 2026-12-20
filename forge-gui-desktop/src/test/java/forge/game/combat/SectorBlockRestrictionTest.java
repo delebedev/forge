@@ -13,6 +13,7 @@ import forge.game.card.Card;
 import forge.game.card.CounterEnumType;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
+import forge.game.zone.ZoneType;
 
 /**
  * Space Beleren's +1 ("Creatures in each sector can be blocked this turn only by creatures in the
@@ -120,6 +121,20 @@ public class SectorBlockRestrictionTest extends AITest {
         game.getAction().checkStateEffects(true);
 
         assertTrue(attacker.hasSector());
+    }
+
+    @Test
+    public void sectorsAreLostWhenOnlyASpaceSculptorSpellIsOnTheStack() {
+        setUpWithSectorRestriction();
+        Card attacker = addCreature("Raging Goblin", controller, "Alpha");
+        SpellAbility cast = addCardToZone("Space Beleren", controller, ZoneType.Hand).getFirstSpellAbility();
+        cast.setActivatingPlayer(controller);
+        game.getStack().add(cast);
+        game.getAction().moveToGraveyard(beleren, null);
+        game.getAction().checkStateEffects(true);
+
+        assertTrue(cast.isSpell() && !game.getStack().isEmpty());
+        assertFalse(attacker.hasSector());
     }
 
     @Test

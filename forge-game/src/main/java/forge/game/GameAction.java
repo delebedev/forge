@@ -1643,9 +1643,10 @@ public class GameAction {
             for (Player p : spaceSculptors) {
                 checkAgain |= stateBasedAction704_5u(p);
             }
-            // 702.158b: a sector designation lasts only while a player controls a permanent or an ability whose source has space sculptor
+            // 702.158b: a sector designation lasts only while a player controls a permanent or an ability (not a
+            // spell) whose source has space sculptor
             if (spaceSculptors.isEmpty()
-                    && Iterables.all(game.getStack(), si -> !si.getSourceCard().hasKeyword(Keyword.SPACE_SCULPTOR))) {
+                    && Iterables.all(game.getStack(), si -> si.isSpell() || !si.getSourceCard().hasKeyword(Keyword.SPACE_SCULPTOR))) {
                 for (final Card c : game.getCardsIn(ZoneType.Battlefield)) {
                     if (c.hasSector()) {
                         c.assignSector(null);
