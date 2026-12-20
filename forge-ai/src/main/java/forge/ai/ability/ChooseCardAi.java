@@ -2,11 +2,10 @@ package forge.ai.ability;
 
 import com.google.common.collect.Lists;
 import forge.ai.*;
+import forge.ai.simulation.ActivationGuard;
 import forge.game.Game;
-import forge.game.ability.AbilityUtils;
 import forge.game.card.*;
 import forge.game.combat.Combat;
-import forge.game.cost.CostPutCounter;
 import forge.game.keyword.Keyword;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
@@ -53,36 +52,12 @@ public class ChooseCardAi extends SpellAbilityAi {
 
             sa.getTargets().add(oppList.get(0));
         } else if (sa.isActivatedAbility() && sa.getRootAbility() == sa && !sa.hasParam("AILogic")
-                && !sa.getPayCosts().hasSpecificCostType(CostPutCounter.class) && nothingToChoose(sa)) {
-            // what follows acts on the chosen cards, so choosing from nothing does nothing (Akiri, Fearless Voyager
-            // with no equipped creature); a cost that adds counters, such as a loyalty gain, is worth paying anyway
+                && !ActivationGuard.gainsLoyalty(sa) && ActivationGuard.choosesFromNothing(ai, sa)) {
+            // choosing from nothing does nothing (Akiri, Fearless Voyager with no equipped creature), the same idle
+            // choice the simulation AI declines; a loyalty gain is worth activating anyway
             return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
         }
         return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
-    }
-
-    /** Whether no chooser could choose any card, read as {@link forge.game.ability.effects.ChooseCardEffect} reads its choices. */
-    private static boolean nothingToChoose(final SpellAbility sa) {
-        if (sa.hasParam("AllCards") || sa.hasParam("IncludeSpellsOnStack")) {
-            return false;
-        }
-        final Card host = sa.getHostCard();
-        CardCollectionView choices;
-        if (sa.hasParam("DefinedCards")) {
-            choices = AbilityUtils.getDefinedCards(host, sa.getParam("DefinedCards"), sa);
-        } else {
-            final List<ZoneType> zones = sa.hasParam("ChoiceZone")
-                    ? ZoneType.listValueOf(sa.getParam("ChoiceZone")) : Lists.newArrayList(ZoneType.Battlefield);
-            choices = host.getGame().getCardsIn(zones);
-            if (sa.hasParam("Choices")) {
-                choices = CardLists.getValidCards(choices, sa.getParam("Choices"), sa.getActivatingPlayer(), host, sa);
-            }
-        }
-        if ("Chooser".equals(sa.getParam("ControlledByPlayer"))) {
-            final List<Player> choosers = AbilityUtils.getDefinedPlayers(host, sa.getParamOrDefault("Defined", "You"), sa);
-            choices = CardLists.filter(choices, c -> choosers.contains(c.getController()));
-        }
-        return choices.isEmpty();
     }
 
     /**

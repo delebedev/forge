@@ -52,6 +52,18 @@ public class ChooseCardAiTest extends AITest {
     }
 
     @Test
+    public void akiriWithAnEquippedCreatureIsStillPlayable() {
+        setUp(PhaseType.MAIN2);
+        final Card akiri = addCard("Akiri, Fearless Voyager", ai);
+        final Card bear = addCard("Grizzly Bears", ai);
+        addCard("Short Sword", ai).attachToEntity(bear, null);
+        addCards("Plains", 3, ai);
+        game.getAction().checkStateEffects(true);
+
+        AssertJUnit.assertNotSame(AiPlayDecision.CantPlayAi, decision(akiri));
+    }
+
+    @Test
     public void aLoyaltyGainIsWorthItWithNothingToChoose() {
         // Garruk, Wrath of the Wilds' +1 chooses a creature card in hand; with none it still gains loyalty
         setUp(PhaseType.MAIN2);
