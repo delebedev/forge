@@ -326,6 +326,26 @@ public class AITimeoutTrackerTest {
     }
 
     @Test
+    public void workOutsideTheJournalLeavesItsNumbersAndCuts() {
+        final java.util.List<Long> cuts = new java.util.ArrayList<>();
+        AITimeoutTracker.journalCuts(cuts::add);
+        final Object t = AITimeoutTracker.arm(AITimeoutTracker.nanoTime() - 1, false);
+        try {
+            final long advice = AITimeoutTracker.outsideJournal(() -> {
+                Assert.assertThrows(AITimeoutTracker.Expired.class, AITimeoutTracker::check); // cut by the clock alone
+                return 7L;
+            });
+            Assert.assertEquals(advice, 7L);
+            Assert.assertTrue(cuts.isEmpty(), "work outside the journal records no cut");
+            Assert.assertThrows(AITimeoutTracker.Expired.class, AITimeoutTracker::check);
+            Assert.assertEquals(cuts, java.util.List.of(1L), "the game's next check is still number 1");
+        } finally {
+            AITimeoutTracker.disarm(t);
+            AITimeoutTracker.stopJournal();
+        }
+    }
+
+    @Test
     public void workThatOutlivedItsWaitMarksTheReplay() {
         final java.util.List<Long> cuts = new java.util.ArrayList<>();
         AITimeoutTracker.journalCuts(cuts::add);

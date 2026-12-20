@@ -406,6 +406,21 @@ public final class AITimeoutTracker {
         }
     }
 
+    /**
+     * Runs AI work the game does not play, such as advice for a player, outside the cut journal: its checks are not
+     * numbered and the clock alone cuts them, so the game's numbers and cuts stay as they would be without it. Call it
+     * while the game's own AI is not running.
+     */
+    public static <T> T outsideJournal(final java.util.function.Supplier<T> work) {
+        final CutJournal journal = cutJournal;
+        cutJournal = null;
+        try {
+            return work.get();
+        } finally {
+            cutJournal = journal;
+        }
+    }
+
     /** Stops numbering checks; the clock alone cuts again. */
     public static void stopJournal() {
         cutJournal = null;
