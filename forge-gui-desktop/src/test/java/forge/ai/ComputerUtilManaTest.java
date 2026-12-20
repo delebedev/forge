@@ -2,6 +2,7 @@ package forge.ai;
 
 import com.google.common.collect.Lists;
 import forge.ai.simulation.SimulationTest;
+import forge.card.mana.ManaAtom;
 import forge.card.mana.ManaCost;
 import forge.card.mana.ManaCostParser;
 import forge.card.mana.ManaCostShard;
@@ -12,6 +13,7 @@ import forge.game.card.Card;
 import forge.game.card.CardCollection;
 import forge.game.card.CardCollectionView;
 import forge.game.card.CounterEnumType;
+import forge.game.mana.Mana;
 import forge.game.mana.ManaCostBeingPaid;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
@@ -856,5 +858,99 @@ public class ComputerUtilManaTest extends SimulationTest {
         assertEquals(payPhyrexianForReal(p, "Grizzly Bears"), 20);
         assertTrue(p.getCardsIn(ZoneType.Graveyard).stream().anyMatch(c -> c.getName().equals("Astrolabe")));
         assertFalse(canPay(phyrexianBoard(false, "Astrolabe", "Forest"), "Grizzly Bears"));
+    }
+
+    /** Adds this many mana of one type to the player's pool, made by a card outside the battlefield. */
+    private void floatMana(final Player p, final byte atom, final int amount) {
+        final Card source = addCardToZone("Wastes", p, ZoneType.Exile);
+        for (int i = 0; i < amount; i++) {
+            p.getManaPool().addMana(new Mana(atom, source, null, p));
+        }
+    }
+
+    private SpellAbility vanilla(final Player p) {
+        final SpellAbility sa = addCardToZone("Grizzly Bears", p, ZoneType.Hand).getFirstSpellAbility();
+        sa.setActivatingPlayer(p);
+        return sa;
+    }
+
+    private static ManaCostBeingPaid cost(final String manaCost) {
+        return new ManaCostBeingPaid(new ManaCost(new ManaCostParser(manaCost)));
+    }
+
+    @Test
+    public void aFilterIsActivatedFirstWhenTheFreeModesLackItsColor() {
+        // Swamp, Graven Cairns and Wastes have three free mana for {1}{B}{B} but one {B}: the Swamp must fund the Cairns
+        for (final boolean human : new boolean[] {true, false}) {
+            estimateAndPaymentAgree(phyrexianBoard(human, "Swamp", "Graven Cairns", "Wastes"), "Hypnotic Specter");
+        }
+    }
+
+    @Test
+    public void floatingManaIsNotHeldForASourceThatCannotPayTheSpell() {
+        // Cormela's mana is for instants and sorceries, so the floating {C} pays Grizzly Bears' {1}
+        for (final boolean human : new boolean[] {true, false}) {
+            final Player p = phyrexianBoard(human, "Forest", "Cormela, Glamour Thief");
+            floatMana(p, (byte) ManaAtom.COLORLESS, 1);
+            estimateAndPaymentAgree(p, "Grizzly Bears");
+        }
+    }
+
+    @Test
+    public void restrictedManaDoesNotFundAnotherSource() {
+        // Cormela's {U}{B}{R} can't pay Selesnya Signet's {1}: the estimate must not plan Wastes, Cormela, Signet
+        for (final boolean human : new boolean[] {true, false}) {
+            final boolean estimate = canPay(phyrexianBoard(human, "Cormela, Glamour Thief", "Selesnya Signet", "Wastes"), "Abrupt Decay");
+            final Player p = phyrexianBoard(human, "Cormela, Glamour Thief", "Selesnya Signet", "Wastes");
+            final SpellAbility sa = addCardToZone("Abrupt Decay", p, ZoneType.Hand).getFirstSpellAbility();
+            sa.setActivatingPlayer(p);
+            assertEquals(estimate, ComputerUtilMana.payManaCost(sa.getPayCosts(), p, sa, false));
+        }
+    }
+
+    @Test
+    public void aSacrificeLeavesTheVictimThatIsAlsoAManaSource() {
+        // Phyrexian Tower sacrifices the token for {B}{B} and Generator Servant sacrifices itself for {C}{C}
+        for (final boolean human : new boolean[] {true, false}) {
+            final Player p = sacrificeBoard(1, "Phyrexian Tower", "Generator Servant");
+            p.getCardsIn(ZoneType.Battlefield).forEach(c -> c.setSickness(false));
+            if (human) {
+                p.dangerouslySetController(new PlayerControllerForTests(p.getGame(), p, p.getLobbyPlayer()));
+            }
+            assertTrue(ComputerUtilMana.canPayManaCost(cost("B B C"), vanilla(p), p, false));
+        }
+    }
+
+    @Test
+    public void aPoolDoublerIsRecordedAmongThePayingAbilities() {
+        // the refund reverses the activations on this list; Doubling Cube's output is spent from the pool
+        final Player p = phyrexianBoard(true, "Doubling Cube");
+        floatMana(p, (byte) ManaAtom.COLORLESS, 7);
+        final SpellAbility sa = vanilla(p);
+        final ManaCostBeingPaid eight = cost("8");
+        assertTrue(ComputerUtilMana.payManaCost(eight, sa, p, false) && eight.isPaid());
+        assertTrue(sa.getPayingManaAbilities().stream().anyMatch(m -> m.getHostCard().getName().equals("Doubling Cube")));
+    }
+
+    @Test
+    public void floatingManaPaysWhenTheFilterItWasHeldForIsReserved() {
+        // the AI keeps Izzet Signet for its next spell: the floating {R} and the Island pay {R}{U}
+        final Player p = phyrexianBoard(false, "Island", "Izzet Signet");
+        floatMana(p, (byte) ManaAtom.RED, 1);
+        AiCardMemory.rememberCard(p, p.getCardsIn(ZoneType.Battlefield).stream()
+                .filter(c -> c.getName().equals("Izzet Signet")).findFirst().orElseThrow(),
+                AiCardMemory.MemorySet.HELD_MANA_SOURCES_FOR_NEXT_SPELL);
+        final ManaCostBeingPaid ru = cost("R U");
+        assertTrue(ComputerUtilMana.payManaCost(ru, vanilla(p), p, false) && ru.isPaid());
+    }
+
+    @Test
+    public void theEstimateCountsADoublerThePoolFunds() {
+        // seven floating mana pay Doubling Cube's {3} and double the four left
+        for (final boolean human : new boolean[] {true, false}) {
+            final Player p = phyrexianBoard(human, "Doubling Cube");
+            floatMana(p, (byte) ManaAtom.COLORLESS, 7);
+            assertEquals(ComputerUtilMana.getAvailableManaEstimate(p), 8);
+        }
     }
 }

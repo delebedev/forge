@@ -315,6 +315,15 @@ public class ComputerUtilMana {
                 .mapToInt(abilities -> abilities.stream().mapToInt(ComputerUtilMana::mostManaGenerated).max().orElse(0)).sum();
     }
 
+    /** Mana the cards add for the shards without mana to activate, counting each card's best such mode once. */
+    private static int freeMana(final List<Card> cards, final List<ManaCostShard> shards,
+            final Multimap<ManaCostShard, SpellAbility> sourcesForShards) {
+        return cards.stream().map(ComputerUtilMana::getAIPlayableMana)
+                .mapToInt(abilities -> abilities.stream().filter(m -> getManaToActivate(m) == 0
+                                && shards.stream().anyMatch(shard -> sourcesForShards.get(shard).contains(m)))
+                        .mapToInt(ComputerUtilMana::mostManaGenerated).max().orElse(0)).sum();
+    }
+
     private static CardCollection otherCardsInHand(final Player ai, final SpellAbility sa) {
         final CardCollection hand = new CardCollection(ai.getCardsIn(ZoneType.Hand));
         hand.remove(sa.getHostCard());
@@ -392,13 +401,13 @@ public class ComputerUtilMana {
         // Filter abilities need another source to pay for them, so they're the worse pick
         // while ordinary sources can cover the cost on their own. Once they can't, the filters have to be
         // activated first, while there are still sources left to pay for them. Each card contributes only
-        // its best free mode for the requested shards, not modes useful only for funding a filter.
+        // its best free mode for the requested shards, not modes useful only for funding a filter. The free modes
+        // must also cover each colored shard: Swamp, Graven Cairns and Wastes have three free mana for {1}{B}{B},
+        // but only one {B}, so the Cairns has to be activated while the Swamp can still pay for it.
         final List<ManaCostShard> requiredShards = Lists.newArrayList(cost.getDistinctShards());
-        final int freeMana = orderedCards.stream().map(ComputerUtilMana::getAIPlayableMana)
-                .mapToInt(abilities -> abilities.stream().filter(m -> getManaToActivate(m) == 0
-                                && requiredShards.stream().anyMatch(shard -> sourcesForShards.get(shard).contains(m)))
-                        .mapToInt(ComputerUtilMana::mostManaGenerated).max().orElse(0)).sum();
-        final boolean filtersFirst = freeMana < cost.getConvertedManaCost();
+        final boolean filtersFirst = freeMana(orderedCards, requiredShards, sourcesForShards) < cost.getConvertedManaCost()
+                || requiredShards.stream().anyMatch(shard -> !shard.isGeneric()
+                        && freeMana(orderedCards, List.of(shard), sourcesForShards) < cost.getUnpaidShards(shard));
 
         for (final ManaCostShard shard : sourcesForShards.keySet()) {
             final List<SpellAbility> newAbilities = new ArrayList<>(sourcesForShards.get(shard));
@@ -1203,6 +1212,12 @@ public class ComputerUtilMana {
             }
 
             if (saPayment == null) {
+                // no source pays the shard, so the floating mana held back to activate one pays instead: a reserved
+                // Izzet Signet in the red bucket must not strand a floating {R}
+                if (floatingManaToReserve > 0 && manapool.totalMana() > 0) {
+                    floatingManaToReserve = 0;
+                    continue;
+                }
                 if (!isPayableWithLife(toPay, ai) || cost.isPayWithManaOnly()
                         || !canPayLifeForManaShard(ai, sa, phyLifeToPay)) {
                     // cannot pay
@@ -1256,6 +1271,7 @@ public class ComputerUtilMana {
                     // A chain of filters is only executable when the earlier one paid for the next
                     if (getManaToActivate(previous) > 0
                             && !(isNetPositiveFilter(previous) && isNetPositiveFilter(saPayment)
+                                    && activeManaPart(previous).getManaPart().meetsManaRestrictions(saPayment)
                                     && producedCoversActivation(lastProducedMana, getManaCostToActivate(saPayment)))) {
                         saExcludeList.add(saPayment);
                         continue;
@@ -1497,7 +1513,11 @@ public class ComputerUtilMana {
                             sacrifice.getType().split(";"), player, host, ability);
             choices = CardLists.filter(choices, c -> !reserved.contains(c) && !selected.contains(c) &&
                     c.canBeSacrificedBy(ability, effect));
-            // Preserve the activator while other payment resources remain.
+            // Preserve mana sources, then the activator, while other payment resources remain: Phyrexian Tower
+            // sacrifices the token and keeps Generator Servant to pay {C}{C}.
+            final CardCollection manaSources = CardLists.filter(choices, c -> !c.getManaAbilities().isEmpty());
+            choices.removeAll(manaSources);
+            choices.addAll(manaSources);
             if (choices.remove(host)) {
                 choices.add(host);
             }
@@ -1535,7 +1555,8 @@ public class ComputerUtilMana {
                 }
             }
         }
-        if (used) {
+        // a pool doubler's mana is not in its last produced mana: the pool loop spends it, so the refund must reverse it
+        if (used || isPoolDependentManaAbility(payment)) {
             paidFor.getPayingManaAbilities().add(payment);
         }
     }
@@ -1970,6 +1991,10 @@ public class ComputerUtilMana {
 
         // select which abilities may be used for each shard
         Multimap<ManaCostShard, SpellAbility> sourcesForShards = groupAndOrderToPayShards(ai, manaAbilityMap, cost);
+        // a source whose mana this payment may not spend (Cormela's is for instants and sorceries) can't pay it, and
+        // floating mana held back to activate it is stranded
+        sourcesForShards.values().removeIf(ma -> activeManaPart(ma).getManaPart() != null
+                && !activeManaPart(ma).getManaPart().meetsManaRestrictions(sa));
         if (hasConverge) {
             // add extra colors for paying converge
             final int unpaidColors = cost.getUnpaidColors() + cost.getColorsPaid() ^ ManaCostShard.COLORS_SUPERPOSITION;
@@ -2561,7 +2586,8 @@ public class ComputerUtilMana {
                         lifeSpentByAbility = lifeCost * uses;
                     }
 
-                    if (costsToActivate > 0) {
+                    // a pool doubler's net output already counts only the activations the pool can fund
+                    if (costsToActivate > 0 && !isPoolDependentManaAbility(ma)) {
                         producedWithCost += producedTotal;
                     } else if (!hasSourcesWithNoManaCost) {
                         hasSourcesWithNoManaCost = true;

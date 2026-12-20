@@ -9,6 +9,7 @@ import forge.deck.DeckRecognizer.TokenType;
 import org.testng.annotations.Test;
 
 import java.io.IOException;
+import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
@@ -16,10 +17,38 @@ import java.util.Collections;
 import static org.testng.Assert.assertEquals;
 import static org.testng.Assert.assertFalse;
 import static org.testng.Assert.assertNotNull;
+import static org.testng.Assert.assertSame;
 
 public class DeckRecognizerLazyLoadingTest {
     @Test
     public void importsExactPrintingBeforeCardIsLoaded() throws IOException {
+        // StaticData's constructor makes the lazy fixture the JVM-wide instance; later tests must get theirs back
+        final StaticData previous = StaticData.instance();
+        try {
+            importExactPrinting();
+        } finally {
+            setStaticDataInstance(previous);
+        }
+    }
+
+    @Test
+    public void leavesTheSharedDatabaseAsItFound() throws IOException {
+        final StaticData previous = StaticData.instance();
+        importsExactPrintingBeforeCardIsLoaded();
+        assertSame(StaticData.instance(), previous);
+    }
+
+    private static void setStaticDataInstance(final StaticData data) {
+        try {
+            final Field instance = StaticData.class.getDeclaredField("lastInstance");
+            instance.setAccessible(true);
+            instance.set(null, data);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private void importExactPrinting() throws IOException {
         final Path resources = Path.of("../forge-gui/res").toAbsolutePath().normalize();
         // StaticData reads token scripts through the localizer while it is constructed
         Localizer.getInstance().initialize(
