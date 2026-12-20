@@ -1396,7 +1396,10 @@ public class ComputerUtilMana {
                         continue;
                     }
                 }
-                if (test && !hasFreeSourceForActivationCost(saPayment, sourcesForShards)) {
+                // a filter an earlier filter or floating mana pays for needs no other free source
+                final boolean fundedBefore = !paymentList.isEmpty() && getManaToActivate(paymentList.get(paymentList.size() - 1)) > 0
+                        || ai.getManaPool().totalMana() >= manaCostToActivate;
+                if (test && !fundedBefore && !hasFreeSourceForActivationCost(saPayment, sourcesForShards)) {
                     saExcludeList.add(saPayment);
                     continue;
                 }
