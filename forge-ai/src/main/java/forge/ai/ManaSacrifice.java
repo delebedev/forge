@@ -174,8 +174,8 @@ public final class ManaSacrifice {
         if (AiCardMemory.getMemorySet(ai, MemorySet.PAYS_SAC_COST) != null) {
             exclude.addAll(AiCardMemory.getMemorySet(ai, MemorySet.PAYS_SAC_COST));
         }
-        return keepingIfPossible(exclude, keep, ex -> ComputerUtil.chooseSacrificeType(ai, part.getType(), ma,
-                ma.getTargetCard(), false, part.getAbilityAmount(ma), ex));
+        return chooseInOrder(exclude, ma.getHostCard(), keep, ex -> ComputerUtil.chooseSacrificeType(ai, part.getType(),
+                ma, ma.getTargetCard(), false, part.getAbilityAmount(ma), ex));
     }
 
     /**
@@ -234,10 +234,24 @@ public final class ManaSacrifice {
     }
 
     /**
-     * The victims {@code choose} picks with {@code keep} set aside too, or, when that leaves too few, without: the test
-     * payment's plan, the payment and {@link #worthIt} give up the same permanents.
+     * The victims {@code choose} picks besides {@code exclude}, in the test payment's plan's order: {@code host} last
+     * (the outlet used again: Krark-Clan Ironworks gives up Seat of the Synod before itself), then {@code keep}. The
+     * plan, the payment, {@link #worthIt} and the AI's reservation give up the same permanents.
      */
-    public static <T extends CardCollectionView> T keepingIfPossible(final CardCollectionView exclude,
+    public static <T extends CardCollectionView> T chooseInOrder(final CardCollectionView exclude, final Card host,
+            final CardCollectionView keep, final Function<CardCollectionView, T> choose) {
+        if (host != null) {
+            final CardCollection withoutHost = new CardCollection(exclude);
+            withoutHost.add(host);
+            final T chosen = keepingIfPossible(withoutHost, keep, choose);
+            if (chosen != null && !chosen.isEmpty()) {
+                return chosen;
+            }
+        }
+        return keepingIfPossible(exclude, keep, choose);
+    }
+
+    private static <T extends CardCollectionView> T keepingIfPossible(final CardCollectionView exclude,
             final CardCollectionView keep, final Function<CardCollectionView, T> choose) {
         if (!keep.isEmpty()) {
             final CardCollection both = new CardCollection(exclude);

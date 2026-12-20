@@ -1000,6 +1000,17 @@ public class ComputerUtilManaTest extends SimulationTest {
     }
 
     @Test
+    public void anAiPaysWithAnOutletThatSacrificesItselfLast() {
+        // an AI casting Thought-Knot Seer with Krark-Clan Ironworks and Seat of the Synod: Seat taps for {U}, then
+        // Ironworks sacrifices Seat and then itself
+        final Player p = sacrificeBoard(0, "Krark-Clan Ironworks", "Seat of the Synod");
+        final SpellAbility seer = addCardToZone("Thought-Knot Seer", p, ZoneType.Hand).getFirstSpellAbility();
+        seer.setActivatingPlayer(p);
+        final ManaCostBeingPaid paid = cost("3 C");
+        assertTrue(ComputerUtilMana.payManaCost(paid, seer, p, false) && paid.isPaid());
+    }
+
+    @Test
     public void theWorthCheckJudgesTheVictimThePaymentTakes() {
         // {1}{B}{G} still needs the Elves' {G} after the Tower's {B}{B}, so the Tower would take Craterhoof Behemoth:
         // worth giving up Llanowar Elves for Serra Angel, but not Craterhoof

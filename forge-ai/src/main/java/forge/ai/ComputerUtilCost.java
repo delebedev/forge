@@ -408,7 +408,7 @@ public class ComputerUtilCost {
                 } else {
                     int c = part.getAbilityAmount(sourceAbility);
                     final AiController aic = ((PlayerControllerAi)ai.getController()).getAi();
-                    CardCollectionView choices = ManaSacrifice.keepingIfPossible(exclude, keep,
+                    CardCollectionView choices = ManaSacrifice.chooseInOrder(exclude, sourceAbility.getHostCard(), keep,
                             ex -> aic.chooseSacrificeType(part.getType(), sourceAbility, effect, c, ex));
                     if (choices != null) {
                         list.addAll(choices);
