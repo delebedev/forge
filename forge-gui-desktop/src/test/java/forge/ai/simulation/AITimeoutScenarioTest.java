@@ -181,9 +181,11 @@ public class AITimeoutScenarioTest extends SimulationTest {
         Assert.assertTrue(none.isEmpty(), "setup: nothing cut the fast decision");
         AITimeoutTracker.replayCuts(c -> Assert.fail("a replay records no cuts"), new long[0]);
         Assert.assertEquals(castBears(true), fast, "a slow replay of the fast game waits for the eval thread");
+        Assert.assertFalse(AITimeoutTracker.replayReadUnjournaledClock(), "the slow replay repeated the fast game");
 
-        // recorded on a slow machine, the eval wait gives up either before the eval thread starts (only the wait can
-        // record that cut) or after (the thread's own check records one too); several recordings meet both
+        // recorded on a slow machine, the eval wait gives up before the eval thread starts (only the wait can record
+        // that cut) or after (the thread's own check records one too); which, is a thread race, so several recordings
+        // usually meet both. AITimeoutTrackerTest covers each shape on its own.
         for (int i = 0; i < 10; i++) {
             final List<Long> cuts = new ArrayList<>();
             AITimeoutTracker.journalCuts(cuts::add);
@@ -192,8 +194,8 @@ public class AITimeoutScenarioTest extends SimulationTest {
             AITimeoutTracker.replayCuts(c -> Assert.fail("a replay records no cuts"),
                     cuts.stream().mapToLong(Long::longValue).toArray());
             Assert.assertEquals(castBears(false), slow, "a fast replay of the slow game, cut at " + cuts);
+            Assert.assertFalse(AITimeoutTracker.replayReadUnjournaledClock(), "the replay repeated the game cut at " + cuts);
         }
-        Assert.assertFalse(AITimeoutTracker.replayReadUnjournaledClock(), "every replay repeated its recorded game");
     }
 
     /** The AI's second main phase with Grizzly Bears in hand and two Forests: what it casts and how far the stream moved. */

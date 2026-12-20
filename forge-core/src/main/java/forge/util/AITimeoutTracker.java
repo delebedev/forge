@@ -340,7 +340,12 @@ public final class AITimeoutTracker {
         return nanoTime();
     }
 
-    /** Whether the current replay read the clock for a choice its cuts do not record: see {@link #unjournaledNanoTime()}. */
+    /**
+     * Whether the current replay may not be the recorded game, so the host must end it: it read
+     * {@link #unjournaledNanoTime()}, a replayed {@link Wait} gave up at its hang bound ({@link Wait#timedOut()}), or it
+     * reached work the recording marked as outliving its wait ({@link Wait#start()}). The mark outlasts
+     * {@link #liveCuts()} for the host to read.
+     */
     public static boolean replayReadUnjournaledClock() {
         final CutJournal journal = cutJournal;
         return journal != null && journal.unjournaledRead;
@@ -373,8 +378,10 @@ public final class AITimeoutTracker {
     /**
      * Numbers every armed {@link #check()} from 1 and tells {@code recorder} the number of each check the clock cuts
      * off. Given the same game, seed and inputs, the AI reaches the same checks in the same order, so these numbers
-     * are all a replay needs to cut where this game did. The numbers only reproduce when the AI's checks run on one
-     * thread at a time, as in a single-threaded runtime.
+     * are all a replay needs to cut where this game did. The recorder also gets the numbers of {@link Wait}s that gave
+     * up, and {@code -(n)} for work that outlived its wait; a host stores every number and passes them back to
+     * {@link #replayCuts} unchanged. The numbers only reproduce when the AI's checks run on one thread at a time, as in
+     * a single-threaded runtime.
      */
     public static void journalCuts(final java.util.function.LongConsumer recorder) {
         cutJournal = new CutJournal(recorder, null);
@@ -407,7 +414,8 @@ public final class AITimeoutTracker {
     /**
      * A timed wait for AI work on another thread (an eval thread, a pool task), numbered the way {@link #check()}
      * numbers checks, so a replay gives up where the recorded game's wait did. Make it on the waiting thread before
-     * the work is handed over. It takes two numbers: the wait gave up before the work started, or after.
+     * the work is handed over. It takes two numbers, n and n + 1: the wait gave up before the work started, or after.
+     * A third record, {@code -(n + 1)}, says the work outlived its wait ({@link #outlived()}).
      */
     public static final class Wait {
         private static final int NEW = 0;
