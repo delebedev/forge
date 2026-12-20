@@ -120,9 +120,9 @@ public class ManaSacrificeTest extends FlatMcTestBase {
         final Card angel = put("Serra Angel", ai, ZoneType.Battlefield);
         final Card bears = put("Grizzly Bears", ai, ZoneType.Battlefield);
         final Card finks = put("Kitchen Finks", ai, ZoneType.Battlefield);
-        assertSame(ManaSacrifice.chooseFodder(ai, collection(angel, bears, finks)), finks, "it comes back");
-        assertSame(ManaSacrifice.chooseFodder(ai, collection(angel, bears)), bears);
-        assertNull(ManaSacrifice.chooseFodder(ai, new CardCollection()));
+        assertSame(ManaSacrifice.chooseFodder(ai, collection(angel, bears, finks), null), finks, "it comes back");
+        assertSame(ManaSacrifice.chooseFodder(ai, collection(angel, bears), null), bears);
+        assertNull(ManaSacrifice.chooseFodder(ai, new CardCollection(), null));
     }
 
     // ===================================================================================== what it buys

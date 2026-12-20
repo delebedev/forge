@@ -3,6 +3,7 @@ package forge.deck;
 import forge.CardStorageReader;
 import forge.ImageKeys;
 import forge.StaticData;
+import forge.card.CardMockTestCase;
 import forge.util.Localizer;
 import forge.deck.DeckRecognizer.Token;
 import forge.deck.DeckRecognizer.TokenType;
@@ -16,10 +17,22 @@ import java.util.Collections;
 import static org.testng.Assert.assertEquals;
 import static org.testng.Assert.assertFalse;
 import static org.testng.Assert.assertNotNull;
+import static org.testng.Assert.assertSame;
 
 public class DeckRecognizerLazyLoadingTest {
     @Test
     public void importsExactPrintingBeforeCardIsLoaded() throws IOException {
+        // StaticData's constructor makes the lazy fixture the JVM-wide instance; later tests must get theirs back
+        final StaticData previous = StaticData.instance();
+        try {
+            importExactPrinting();
+        } finally {
+            CardMockTestCase.setStaticDataInstance(previous);
+        }
+        assertSame(StaticData.instance(), previous);
+    }
+
+    private void importExactPrinting() throws IOException {
         final Path resources = Path.of("../forge-gui/res").toAbsolutePath().normalize();
         // StaticData reads token scripts through the localizer while it is constructed
         Localizer.getInstance().initialize(

@@ -201,18 +201,27 @@ public final class ManaSacrifice {
         return (int) Math.round(value);
     }
 
-    /** Which permanent to give up out of these: the one the AI would miss least (see {@link #sacrificeValue}). */
-    public static Card chooseFodder(final Player ai, final CardCollectionView candidates) {
+    /**
+     * Which permanent to give up out of these to pay for {@code ability}: one that is not another mana source able to pay
+     * now while such a choice remains (the payment may still need its mana), and among those the one the AI would miss least (see
+     * {@link #sacrificeValue}). A test payment plans its sacrifices with the same choice.
+     */
+    public static Card chooseFodder(final Player ai, final CardCollectionView candidates, final Card host) {
         Card best = null;
-        int bestValue = Integer.MAX_VALUE;
+        long bestRank = Long.MAX_VALUE;
         for (final Card c : candidates) {
-            final int v = sacrificeValue(ai, c);
-            if (v < bestValue) {
-                bestValue = v;
+            final long rank = (c.equals(host) || !makesManaNow(ai, c) ? 0L : 1L << 32) + sacrificeValue(ai, c);
+            if (rank < bestRank) {
+                bestRank = rank;
                 best = c;
             }
         }
         return best;
+    }
+
+    /** Whether a mana ability of this card can pay its costs now: a tapped or summoning-sick creature's {T} can't. */
+    static boolean makesManaNow(final Player ai, final Card c) {
+        return c.getManaAbilities().stream().anyMatch(ma -> ma.getPayCosts() == null || ma.getPayCosts().canPay(ma, ai, false));
     }
 
     /**
