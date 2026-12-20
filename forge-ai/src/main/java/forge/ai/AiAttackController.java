@@ -1619,7 +1619,11 @@ public class AiAttackController {
             started.add(() -> wait.start() ? task.call() : null);
         }
         try {
-            final List<Future<T>> futures = executor.invokeAll(started, timeoutNanos, TimeUnit.NANOSECONDS);
+            long waitNanos = timeoutNanos;
+            for (final AITimeoutTracker.Wait wait : waits) {
+                waitNanos = Math.min(waitNanos, wait.nanos(timeoutNanos)); // a replay's hang bound, if any
+            }
+            final List<Future<T>> futures = executor.invokeAll(started, waitNanos, TimeUnit.NANOSECONDS);
             for (int i = 0; i < futures.size(); i++) {
                 final Future<T> future = futures.get(i);
                 if (future.isCancelled()) {

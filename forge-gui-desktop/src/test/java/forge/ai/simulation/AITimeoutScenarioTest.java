@@ -22,6 +22,7 @@ import forge.game.card.Card;
 import forge.game.combat.Combat;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
+import forge.game.spellability.SpellAbility;
 import forge.util.AITimeoutTracker;
 import forge.util.MyRandom;
 
@@ -170,6 +171,65 @@ public class AITimeoutScenarioTest extends SimulationTest {
     }
 
     private record Decision(List<String> blocks, long draws) { }
+
+    @Test
+    public void replayedSpellsFollowTheRecordedEvalWaitNotTheClock() throws InterruptedException {
+        final List<Long> none = new ArrayList<>();
+        AITimeoutTracker.journalCuts(none::add);
+        final Decision fast = castBears(false);
+        Assert.assertEquals(fast.blocks, List.of("Grizzly Bears"), "setup: the uncut decision casts the bears");
+        Assert.assertTrue(none.isEmpty(), "setup: nothing cut the fast decision");
+        AITimeoutTracker.replayCuts(c -> Assert.fail("a replay records no cuts"), new long[0]);
+        Assert.assertEquals(castBears(true), fast, "a slow replay of the fast game waits for the eval thread");
+
+        // recorded on a slow machine, the eval wait gives up either before the eval thread starts (only the wait can
+        // record that cut) or after (the thread's own check records one too); several recordings meet both
+        for (int i = 0; i < 10; i++) {
+            final List<Long> cuts = new ArrayList<>();
+            AITimeoutTracker.journalCuts(cuts::add);
+            final Decision slow = castBears(true);
+            Assert.assertTrue(slow.blocks.isEmpty(), "setup: the cut decision casts nothing");
+            AITimeoutTracker.replayCuts(c -> Assert.fail("a replay records no cuts"),
+                    cuts.stream().mapToLong(Long::longValue).toArray());
+            Assert.assertEquals(castBears(false), slow, "a fast replay of the slow game, cut at " + cuts);
+        }
+        Assert.assertFalse(AITimeoutTracker.replayReadUnjournaledClock(), "every replay repeated its recorded game");
+    }
+
+    /** The AI's second main phase with Grizzly Bears in hand and two Forests: what it casts and how far the stream moved. */
+    private Decision castBears(final boolean expired) throws InterruptedException {
+        final Game game = initAndCreateGame();
+        final Player ai = aiPlayer(game, 0);
+        addCard("Forest", ai);
+        addCard("Forest", ai);
+        addCardToZone("Grizzly Bears", ai, ZoneType.Hand);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, ai);
+        game.getAction().checkStateEffects(true);
+        MyRandom.setRandom(new Random(7));
+        final long before = MyRandom.callCount();
+        final long key = AITimeoutTracker.key(game.getId(), ai.getId());
+        AITimeoutTracker.scaleClock(expired ? 1_000_000 : 1);
+        AITimeoutTracker.begin(key, TimeUnit.SECONDS.toNanos(15));
+        final List<SpellAbility> chosen;
+        try {
+            if (expired) {
+                // well past the limit on this clock before the AI starts: the eval wait gives up at once, almost
+                // always before the eval thread runs, which is the cut only the wait itself can record
+                Thread.sleep(2);
+            }
+            chosen = ((PlayerControllerAi) ai.getController()).chooseSpellAbilityToPlay();
+        } finally {
+            AITimeoutTracker.end(key);
+            AITimeoutTracker.scaleClock(1);
+        }
+        final List<String> cast = new ArrayList<>();
+        if (chosen != null) {
+            for (final SpellAbility sa : chosen) {
+                cast.add(sa.getHostCard().getName());
+            }
+        }
+        return new Decision(cast, MyRandom.callCount() - before);
+    }
 
     /**
      * A 3/3 that can kill an attacking 2/2 and survive, and a 2/2 that can only trade with a second one, which the AI

@@ -410,8 +410,17 @@ public final class AITimeoutTracker {
      * the work is handed over. It takes two numbers: the wait gave up before the work started, or after.
      */
     public static final class Wait {
+        private static final int NEW = 0;
+        private static final int STARTED = 1;
+        private static final int ABANDONED = 2;
+        /**
+         * How long a replay waits for work the recorded wait gave up on after it started: that work stops at its own
+         * scripted cut, so only work stuck where no check runs ever reaches this, and then the replay is marked.
+         */
+        private static final long REPLAY_HANG_NANOS = TimeUnit.SECONDS.toNanos(60);
+
         private final long ordinal;
-        private volatile boolean started;
+        private final java.util.concurrent.atomic.AtomicInteger state = new java.util.concurrent.atomic.AtomicInteger(NEW);
 
         public Wait() {
             final CutJournal journal = cutJournal;
@@ -423,23 +432,60 @@ public final class AITimeoutTracker {
             }
         }
 
-        /** Call first in the work: false when a replay must skip work the recorded game gave up before it started. */
+        /**
+         * Call first in the work: false when the wait already gave up, or when a replay must skip work the recorded
+         * game gave up before it started (or whose recorded work outlived its wait, so the replay cannot repeat it).
+         */
         public boolean start() {
-            started = true;
+            if (!state.compareAndSet(NEW, STARTED)) {
+                return false;
+            }
+            if (scripted(-(ordinal + 1))) {
+                markUnrepeatable();
+                return false;
+            }
             return !scripted(ordinal);
         }
 
-        /** The wait gave up on the clock: a journal records it as a cut. */
+        /** How long to wait for the work: {@code liveNanos} live; in a replay until it is done, within a hang bound. */
+        public long nanos(final long liveNanos) {
+            if (!replayingCuts()) {
+                return liveNanos;
+            }
+            return scripted(ordinal + 1) ? REPLAY_HANG_NANOS : Long.MAX_VALUE;
+        }
+
+        /**
+         * The wait gave up: live, a journal records it as a cut, numbered by whether the work had started; in a
+         * replay, only the hang bound gives up, so the replay is marked.
+         */
         public void timedOut() {
+            final boolean before = state.compareAndSet(NEW, ABANDONED);
+            final CutJournal journal = cutJournal;
+            if (ordinal <= 0 || journal == null) {
+                return;
+            }
+            if (journal.script != null) {
+                journal.unjournaledRead = true;
+            } else {
+                journal.recorder.accept(before ? ordinal : ordinal + 1);
+            }
+        }
+
+        /**
+         * The work outlived its wait and may be stopped where no check runs: a journal records that a replay cannot
+         * repeat it, and a replay reaching it is marked ({@link #replayReadUnjournaledClock()}).
+         */
+        public void outlived() {
             final CutJournal journal = cutJournal;
             if (ordinal > 0 && journal != null && journal.script == null) {
-                journal.recorder.accept(started ? ordinal + 1 : ordinal);
+                journal.recorder.accept(-(ordinal + 1));
             }
         }
 
         /**
          * Whether a replay drops the work's result because the recorded wait gave up. The replay waited for the work
-         * instead ({@link #waitNanos}), and the work stopped at its own recorded cut.
+         * instead ({@link #nanos}), and the work stopped at its own recorded cut.
          */
         public boolean replayGivesUp() {
             final boolean givesUp = scripted(ordinal) || scripted(ordinal + 1);
@@ -452,13 +498,15 @@ public final class AITimeoutTracker {
         private static boolean scripted(final long ordinal) {
             final CutJournal journal = cutJournal;
             final long[] script = journal == null ? null : journal.script;
-            return ordinal > 0 && script != null && java.util.Arrays.binarySearch(script, ordinal) >= 0;
+            return ordinal != 0 && script != null && java.util.Arrays.binarySearch(script, ordinal) >= 0;
         }
-    }
 
-    /** How long to wait for AI work due by {@code deadlineNanos}: in a replay, until it is done. */
-    public static long waitNanos(final long deadlineNanos) {
-        return replayingCuts() ? Long.MAX_VALUE : Math.max(0, deadlineNanos - nanoTime());
+        private static void markUnrepeatable() {
+            final CutJournal journal = cutJournal;
+            if (journal != null) {
+                journal.unjournaledRead = true;
+            }
+        }
     }
 
     /** Whether checks follow a replay's script instead of the clock; waits must not time out then. */

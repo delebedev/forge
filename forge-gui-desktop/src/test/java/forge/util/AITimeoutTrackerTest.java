@@ -297,11 +297,13 @@ public class AITimeoutTrackerTest {
             final AITimeoutTracker.Wait after = new AITimeoutTracker.Wait(); // numbers 3 and 4
             final AITimeoutTracker.Wait kept = new AITimeoutTracker.Wait(); // numbers 5 and 6
             before.timedOut(); // gave up before its work started
+            Assert.assertFalse(before.start(), "work that starts after its wait gave up does not run");
             Assert.assertTrue(after.start());
             after.timedOut(); // gave up while it ran
             Assert.assertTrue(kept.start());
             Assert.assertEquals(cuts, java.util.List.of(1L, 4L));
             Assert.assertFalse(kept.replayGivesUp(), "live, the clock decides");
+            Assert.assertEquals(kept.nanos(7), 7, "live, a wait waits what the clock leaves");
 
             AITimeoutTracker.replayCuts(c -> Assert.fail("a replay records no cuts"), new long[] {1, 4});
             final AITimeoutTracker.Wait replayBefore = new AITimeoutTracker.Wait();
@@ -313,11 +315,34 @@ public class AITimeoutTrackerTest {
             Assert.assertTrue(replayAfter.replayGivesUp());
             Assert.assertTrue(replayKept.start());
             Assert.assertFalse(replayKept.replayGivesUp());
-            Assert.assertEquals(AITimeoutTracker.waitNanos(0), Long.MAX_VALUE, "a replay waits for the work, not the clock");
+            Assert.assertEquals(replayKept.nanos(0), Long.MAX_VALUE, "a replay waits for the work, not the clock");
+            Assert.assertTrue(replayAfter.nanos(0) < Long.MAX_VALUE, "but not forever for work the recorded wait gave up");
+            Assert.assertFalse(AITimeoutTracker.replayReadUnjournaledClock());
+            replayAfter.timedOut();
+            Assert.assertTrue(AITimeoutTracker.replayReadUnjournaledClock(), "a replay whose wait gave up is marked");
         } finally {
             AITimeoutTracker.stopJournal();
         }
-        Assert.assertEquals(AITimeoutTracker.waitNanos(0), 0, "live, a wait past its deadline does not wait");
+    }
+
+    @Test
+    public void workThatOutlivedItsWaitMarksTheReplay() {
+        final java.util.List<Long> cuts = new java.util.ArrayList<>();
+        AITimeoutTracker.journalCuts(cuts::add);
+        try {
+            final AITimeoutTracker.Wait wait = new AITimeoutTracker.Wait(); // numbers 1 and 2
+            Assert.assertTrue(wait.start());
+            wait.timedOut();
+            wait.outlived(); // stopped where no check runs
+            Assert.assertEquals(cuts, java.util.List.of(2L, -2L));
+
+            AITimeoutTracker.replayCuts(c -> { }, new long[] {2, -2});
+            final AITimeoutTracker.Wait replayed = new AITimeoutTracker.Wait();
+            Assert.assertFalse(replayed.start(), "a replay does not run work it cannot repeat");
+            Assert.assertTrue(AITimeoutTracker.replayReadUnjournaledClock(), "and is marked for the host to end");
+        } finally {
+            AITimeoutTracker.stopJournal();
+        }
     }
 
     @Test

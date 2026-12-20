@@ -146,10 +146,10 @@ public class AiAttackControllerOrderTest extends AITest {
             release.countDown();
             AITimeoutTracker.replayCuts(c -> AssertJUnit.fail("a replay records no cuts"), new long[] {4});
             AssertJUnit.assertEquals(Arrays.asList("done", null),
-                    AiAttackController.invokeAllInOrder(executor, tasks, AITimeoutTracker.waitNanos(0)));
+                    AiAttackController.invokeAllInOrder(executor, tasks, Long.MAX_VALUE));
             AITimeoutTracker.replayCuts(c -> { }, new long[0]);
             AssertJUnit.assertEquals(List.of("done", "late"),
-                    AiAttackController.invokeAllInOrder(executor, tasks, AITimeoutTracker.waitNanos(0)));
+                    AiAttackController.invokeAllInOrder(executor, tasks, Long.MAX_VALUE));
         } finally {
             AITimeoutTracker.stopJournal();
             executor.shutdownNow();

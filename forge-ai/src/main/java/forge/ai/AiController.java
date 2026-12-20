@@ -3510,14 +3510,17 @@ public class AiController {
         t.start();
         try {
             // wait only for what is left of the shared deadline (not a fresh full timeout per call)
-            final List<SpellAbility> approved = future.get(AITimeoutTracker.waitNanos(deadlineNanos), TimeUnit.NANOSECONDS);
+            final List<SpellAbility> approved = future.get(
+                    wait.nanos(Math.max(0, AITimeoutTracker.remainingNanos(aiId, timeoutNanos))), TimeUnit.NANOSECONDS);
             // a replay waited for the eval thread, which stopped at its recorded cut; where the recorded wait gave up
             // first, it plays nothing, as the timeout below does
             return wait.replayGivesUp() ? Collections.emptyList() : approved;
         } catch (InterruptedException | ExecutionException | TimeoutException e) {
+            if (e instanceof TimeoutException) {
+                wait.timedOut(); // first: work that has not started yet then never does
+            }
             e.printStackTrace();
             if (e instanceof TimeoutException) {
-                wait.timedOut();
                 // log where the eval thread currently is - each timeout doubles as a
                 // profiler sample for diagnosing remaining AI slowdowns from user logs
                 try {
@@ -3544,6 +3547,8 @@ public class AiController {
                 Thread.currentThread().interrupt();
             }
             if (t.isAlive()) {
+                // where it stops now no check decides, so a replay could not repeat it
+                wait.outlived();
                 // last resort, see #8302: the eval thread may be stuck inside a single
                 // evaluation or an infinite loop and never reach the cooperative exit
                 try {
