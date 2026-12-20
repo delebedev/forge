@@ -62,6 +62,25 @@ public class FlatMonteCarloActivationTest extends AITest {
     }
 
     @Test
+    public void aChooseCardWithNothingToChooseIsIdle() {
+        // Akiri names its chooser with Defined$ You; Kobold Warcaller chooses from an empty hand
+        setUp();
+        AssertJUnit.assertEquals("nothing-to-affect",
+                ActivationGuard.problem(ai, ability(addCardToZone("Akiri, Fearless Voyager", ai, ZoneType.Battlefield))));
+        AssertJUnit.assertEquals("nothing-to-affect",
+                ActivationGuard.problem(ai, ability(addCardToZone("Kobold Warcaller", ai, ZoneType.Battlefield))));
+    }
+
+    @Test
+    public void aChooseCardWithSomethingToChooseIsNotIdle() {
+        setUp();
+        final Card bear = addCardToZone("Grizzly Bears", ai, ZoneType.Battlefield);
+        addCardToZone("Short Sword", ai, ZoneType.Battlefield).attachToEntity(bear, null);
+        AssertJUnit.assertNull(
+                ActivationGuard.problem(ai, ability(addCardToZone("Akiri, Fearless Voyager", ai, ZoneType.Battlefield))));
+    }
+
+    @Test
     public void noCreaturesAtAll() {
         setUp();
         AssertJUnit.assertEquals("nothing-to-affect", ActivationGuard.problem(ai, oran()));

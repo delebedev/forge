@@ -959,7 +959,8 @@ public final class ActivationGuard {
         if (alreadyDone(node)) {
             return Verdict.IDLE;
         }
-        if (api == null || node.hasParam("Defined") && api != ApiType.Sacrifice) {
+        // for Sacrifice and ChooseCard, Defined names who acts, not what is affected
+        if (api == null || node.hasParam("Defined") && api != ApiType.Sacrifice && api != ApiType.ChooseCard) {
             return Verdict.USEFUL;
         }
         final Card host = node.getHostCard();

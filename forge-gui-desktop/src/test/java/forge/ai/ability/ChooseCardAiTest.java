@@ -64,6 +64,17 @@ public class ChooseCardAiTest extends AITest {
     }
 
     @Test
+    public void holographicDoubleDoesNotChooseTheCardItExiles() {
+        // its cost exiles it from hand, so alone in hand it has no creature card to choose
+        setUp(PhaseType.MAIN2);
+        final Card dbl = addCardToZone("Holographic Double", ai, ZoneType.Hand);
+        addCards("Island", 3, ai);
+        AssertJUnit.assertEquals(AiPlayDecision.CantPlayAi, decision(dbl));
+        addCardToZone("Hill Giant", ai, ZoneType.Hand);
+        AssertJUnit.assertNotSame(AiPlayDecision.CantPlayAi, decision(dbl));
+    }
+
+    @Test
     public void aLoyaltyGainIsWorthItWithNothingToChoose() {
         // Garruk, Wrath of the Wilds' +1 chooses a creature card in hand; with none it still gains loyalty
         setUp(PhaseType.MAIN2);
