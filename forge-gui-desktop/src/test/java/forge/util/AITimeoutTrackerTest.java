@@ -250,4 +250,35 @@ public class AITimeoutTrackerTest {
             AITimeoutTracker.stopJournal();
         }
     }
+
+    @Test
+    public void aScaledClockCutsTheLimitSoonerAndAReplayNeverSeesIt() {
+        final Object t = AITimeoutTracker.arm(AITimeoutTracker.nanoTime() + 15 * SEC, false);
+        try {
+            AITimeoutTracker.scaleClock(1_000_000_000L);
+            Assert.assertThrows(AITimeoutTracker.Expired.class, () -> {
+                for (int i = 0; i < 1_000_000; i++) {
+                    AITimeoutTracker.check();
+                }
+            });
+            AITimeoutTracker.replayCuts(c -> { }, new long[0]);
+            AITimeoutTracker.check(); // a replay cuts only its script, however fast the clock runs
+            Assert.assertEquals(AITimeoutTracker.remainingNanos(), Long.MAX_VALUE);
+        } finally {
+            AITimeoutTracker.stopJournal();
+            AITimeoutTracker.scaleClock(1);
+            AITimeoutTracker.disarm(t);
+        }
+    }
+
+    @Test
+    public void anUnjournaledSearchFailsInAReplayInsteadOfDecidingOtherwise() {
+        AITimeoutTracker.unjournaledNanoTime(); // live: the AI's clock
+        AITimeoutTracker.replayCuts(c -> { }, new long[0]);
+        try {
+            Assert.assertThrows(IllegalStateException.class, AITimeoutTracker::unjournaledNanoTime);
+        } finally {
+            AITimeoutTracker.stopJournal();
+        }
+    }
 }

@@ -71,6 +71,14 @@ public class MyRandom {
     /** Number of random draws made so far on the current thread's stream. Used by undo to detect that randomness was consumed. */
     public static long callCount() { return random.get().callCount(); }
 
+    /**
+     * Draws made so far on {@code stream}, a stream {@link #getRandom()} returned: a host reads its game's stream from
+     * another thread this way. -1 for a stream this class did not wrap.
+     */
+    public static long callCount(final Random stream) {
+        return stream instanceof CountingRandom ? ((CountingRandom) stream).callCount() : -1;
+    }
+
     // Debug only (-Dforge.undo.debug=true): tally draws by thread and call site, to find who consumes randomness.
     private static final boolean TRACE = Boolean.getBoolean("forge.undo.debug");
     private static final Map<String, LongAdder> SITES = new ConcurrentHashMap<>();

@@ -114,7 +114,7 @@ public final class AITimeoutTracker {
                 if (s.removed) {
                     continue; // purged between lookup and lock: fetch (or create) a live slot
                 }
-                final long now = System.nanoTime();
+                final long now = nanoTime();
                 if (isStale(s, now)) {
                     s.depth = 0; // leaked session: start over
                 }
@@ -155,7 +155,7 @@ public final class AITimeoutTracker {
         Decision decision = Decision.OTHER;
         synchronized (s) {
             if (s.depth > 0 && --s.depth == 0) {
-                elapsed = System.nanoTime() - s.startNanos;
+                elapsed = nanoTime() - s.startNanos;
                 timeout = s.timeoutNanos;
                 decision = s.decision;
                 barMayBeVisible = elapsed >= SHOW_AFTER_NANOS;
@@ -191,12 +191,12 @@ public final class AITimeoutTracker {
 
     public static boolean isActive(final long key) {
         final Slot s = SLOTS.get(key);
-        return s != null && s.depth > 0 && !isStale(s, System.nanoTime());
+        return s != null && s.depth > 0 && !isStale(s, nanoTime());
     }
 
-    /** Absolute System.nanoTime() deadline of the active session, or fallbackNanos from now when none is active. */
+    /** Absolute {@link #nanoTime()} deadline of the active session, or fallbackNanos from now when none is active. */
     public static long deadlineNanos(final long key, final long fallbackTimeoutNanos) {
-        final long now = System.nanoTime();
+        final long now = nanoTime();
         final Slot s = SLOTS.get(key);
         if (s != null && s.depth > 0 && !isStale(s, now)) {
             return s.startNanos + s.timeoutNanos;
@@ -215,7 +215,7 @@ public final class AITimeoutTracker {
         }
         final long start = s.startNanos;
         final long timeout = s.timeoutNanos;
-        final long elapsed = System.nanoTime() - start;
+        final long elapsed = nanoTime() - start;
         final long window = timeout - SHOW_AFTER_NANOS;
         if (window <= 0 || elapsed < SHOW_AFTER_NANOS || elapsed >= timeout) {
             return -1f;
@@ -240,7 +240,7 @@ public final class AITimeoutTracker {
     private static final ThreadLocal<Limit> LIMIT = ThreadLocal.withInitial(Limit::new);
 
     /**
-     * Arms this thread with an absolute System.nanoTime() deadline; returns a token for {@link #disarm}.
+     * Arms this thread with an absolute {@link #nanoTime()} deadline; returns a token for {@link #disarm}.
      * Nested arming can only tighten the deadline, never extend it.
      * Always pair with disarm() in a finally block - also on pooled threads, or the next task inherits the limit.
      * @param honourInterrupt also abort when the thread is interrupted (for worker threads that get cancel(true))
@@ -272,7 +272,7 @@ public final class AITimeoutTracker {
         }
         final CutJournal journal = cutJournal;
         if (journal == null) {
-            if (System.nanoTime() - l.deadlineNanos >= 0 || (l.honourInterrupt && Thread.currentThread().isInterrupted())) {
+            if (nanoTime() - l.deadlineNanos >= 0 || (l.honourInterrupt && Thread.currentThread().isInterrupted())) {
                 throw new Expired();
             }
             return;
@@ -282,7 +282,7 @@ public final class AITimeoutTracker {
             if (java.util.Arrays.binarySearch(journal.script, ordinal) >= 0) {
                 throw new Expired();
             }
-        } else if (System.nanoTime() - l.deadlineNanos >= 0 || (l.honourInterrupt && Thread.currentThread().isInterrupted())) {
+        } else if (nanoTime() - l.deadlineNanos >= 0 || (l.honourInterrupt && Thread.currentThread().isInterrupted())) {
             journal.recorder.accept(ordinal);
             throw new Expired();
         }
@@ -291,7 +291,47 @@ public final class AITimeoutTracker {
     /** Nanoseconds left of this thread's armed deadline (Long.MAX_VALUE when not armed or while a replay follows a script). */
     public static long remainingNanos() {
         final Limit l = LIMIT.get();
-        return l.armed && !replayingCuts() ? l.deadlineNanos - System.nanoTime() : Long.MAX_VALUE;
+        return l.armed && !replayingCuts() ? l.deadlineNanos - nanoTime() : Long.MAX_VALUE;
+    }
+
+    // ---- the AI's clock: the one time source that can change an AI decision ----
+
+    /** The AI's clock reads base plus the real time since origin times scale; real time until a test scales it. */
+    private record Clock(long base, long origin, long scale) { }
+
+    private static volatile Clock clock = new Clock(0, 0, 1);
+
+    /**
+     * The AI's clock, in nanoseconds: every time read that can change what the AI plays goes through here or through
+     * {@link #unjournaledNanoTime()} (AiClockReadsTest keeps it so). Real time unless {@link #scaleClock} sped it up.
+     */
+    public static long nanoTime() {
+        final Clock c = clock;
+        return c.base + (System.nanoTime() - c.origin) * c.scale;
+    }
+
+    /**
+     * Runs the AI's clock {@code factor} times as fast as real time from now on: every deadline and budget on it passes
+     * that much sooner, as on a device {@code factor} times slower. 1 puts it back on real time. For tests and a host's
+     * slow-device checks; a replay that follows a cut script must not notice it.
+     */
+    public static synchronized void scaleClock(final long factor) {
+        if (factor < 1) {
+            throw new IllegalArgumentException("clock scale must be at least 1");
+        }
+        clock = factor == 1 ? new Clock(0, 0, 1) : new Clock(nanoTime(), System.nanoTime(), factor);
+    }
+
+    /**
+     * The clock for an AI choice the cut journal does not record: Flat Monte Carlo's budgets and the storm solver's
+     * search. Live it is {@link #nanoTime()}. A replay that reached one would not decide as the recorded game did, so
+     * it fails here instead of reaching another game. No host replays a game with these searches on.
+     */
+    public static long unjournaledNanoTime() {
+        if (replayingCuts()) {
+            throw new IllegalStateException("This AI search reads the clock for a choice a replay cannot repeat");
+        }
+        return nanoTime();
     }
 
     // ---- journaled cut-offs: a replayed game stops the AI where the recorded one did, whatever the clock says ----
@@ -358,6 +398,6 @@ public final class AITimeoutTracker {
         if (replayingCuts()) {
             return Long.MAX_VALUE;
         }
-        return Math.min(remainingNanos(), deadlineNanos(key, fallbackTimeoutNanos) - System.nanoTime());
+        return Math.min(remainingNanos(), deadlineNanos(key, fallbackTimeoutNanos) - nanoTime());
     }
 }

@@ -3508,7 +3508,7 @@ public class AiController {
             // wait only for what is left of the shared deadline (not a fresh full timeout per call)
             // a replay cuts the eval thread where the recorded game did, so it waits for the thread, not the clock
             return AITimeoutTracker.replayingCuts() ? future.get()
-                    : future.get(Math.max(0, deadlineNanos - System.nanoTime()), TimeUnit.NANOSECONDS);
+                    : future.get(Math.max(0, deadlineNanos - AITimeoutTracker.nanoTime()), TimeUnit.NANOSECONDS);
         } catch (InterruptedException | ExecutionException | TimeoutException e) {
             e.printStackTrace();
             if (e instanceof TimeoutException) {

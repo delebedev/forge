@@ -4,6 +4,7 @@ import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
+import java.util.concurrent.TimeUnit;
 import java.util.Map;
 
 import forge.game.zone.ZoneType;
@@ -147,7 +148,7 @@ public class AITimeoutScenarioTest extends SimulationTest {
         final List<Long> cuts = new ArrayList<>();
         final List<Long> none = new ArrayList<>();
 
-        // recorded on a slow machine: the deadline is gone before the AI starts, so it does not block
+        // recorded on a slow machine: the AI's clock runs past the limit, so it does not block
         AITimeoutTracker.journalCuts(cuts::add);
         final Decision slow = goodBlock(true);
         Assert.assertTrue(slow.blocks.isEmpty(), "setup: the cut decision blocks nothing");
@@ -178,22 +179,16 @@ public class AITimeoutScenarioTest extends SimulationTest {
         final Combat combat = attack(game, attacker, ai, bear);
         MyRandom.setRandom(new Random(7));
         final long before = MyRandom.callCount();
-        // the session AiController nests in, under its own key: gone before the AI starts
+        // the session AiController nests in, with the browser's 15 s limit. A slow device is the AI's one clock run
+        // a million times as fast: the limit is gone within microseconds, and every read the AI makes sees it.
         final long key = AITimeoutTracker.key(game.getId(), ai.getId());
-        if (expired) {
-            AITimeoutTracker.begin(key, EXPIRED_NANOS);
-            try {
-                Thread.sleep(20);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-        }
+        AITimeoutTracker.scaleClock(expired ? 1_000_000 : 1);
+        AITimeoutTracker.begin(key, TimeUnit.SECONDS.toNanos(15));
         try {
             aiOf(ai).declareBlockersFor(ai, combat);
         } finally {
-            if (expired) {
-                AITimeoutTracker.end(key);
-            }
+            AITimeoutTracker.end(key);
+            AITimeoutTracker.scaleClock(1);
         }
         final List<String> blocks = new ArrayList<>();
         for (final Card c : combat.getAllBlockers()) {
@@ -205,6 +200,7 @@ public class AITimeoutScenarioTest extends SimulationTest {
     @AfterMethod
     public void stopCutJournal() {
         AITimeoutTracker.stopJournal();
+        AITimeoutTracker.scaleClock(1);
     }
 
     // ---------------------------------------------------------------------------------------------
