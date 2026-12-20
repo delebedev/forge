@@ -10,13 +10,16 @@ import forge.ai.AITest;
 import forge.game.Game;
 import forge.game.ability.AbilityUtils;
 import forge.game.card.Card;
+import forge.game.card.CounterEnumType;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
 
 /**
  * Space Beleren's +1 ("Creatures in each sector can be blocked this turn only by creatures in the
- * same sector") outlives Space Beleren. A creature without a sector is in no sector, so the
- * restriction does not reach it: it can block and be blocked as without the effect.
+ * same sector") outlives Space Beleren, but the sectors do not (702.158b): they are lost once no
+ * player controls a permanent or an ability whose source has space sculptor. A creature without a
+ * sector is in no sector, so the restriction does not reach it: it can block and be blocked as
+ * without the effect.
  */
 public class SectorBlockRestrictionTest extends AITest {
 
@@ -30,6 +33,7 @@ public class SectorBlockRestrictionTest extends AITest {
         controller = game.getPlayers().get(1);
         opponent = game.getPlayers().get(0);
         beleren = addCard("Space Beleren", controller);
+        beleren.setCounters(CounterEnumType.LOYALTY, 3);
         SpellAbility plusOne = findSAWithPrefix(beleren, "+1");
         assertNotNull(plusOne);
         plusOne.setActivatingPlayer(controller);
@@ -89,5 +93,42 @@ public class SectorBlockRestrictionTest extends AITest {
         game.getAction().checkStateEffects(true);
 
         assertTrue(CombatUtil.canBlock(attacker, blocker));
+    }
+
+    @Test
+    public void sectorsAreLostWhenTheLastSpaceSculptorLeaves() {
+        setUpWithSectorRestriction();
+        Card attacker = addCreature("Raging Goblin", controller, "Alpha");
+        Card blocker = addCreature("Runeclaw Bear", opponent, "Beta");
+        game.getAction().moveToGraveyard(beleren, null);
+        game.getAction().checkStateEffects(true);
+
+        assertFalse(attacker.hasSector());
+        assertFalse(blocker.hasSector());
+        assertTrue(CombatUtil.canBlock(attacker, blocker));
+    }
+
+    @Test
+    public void sectorsStayWhileASpaceSculptorAbilityIsOnTheStack() {
+        setUpWithSectorRestriction();
+        Card attacker = addCreature("Raging Goblin", controller, "Alpha");
+        SpellAbility minusOne = findSAWithPrefix(beleren, "-1");
+        assertNotNull(minusOne);
+        minusOne.setActivatingPlayer(controller);
+        game.getStack().add(minusOne);
+        game.getAction().moveToGraveyard(beleren, null);
+        game.getAction().checkStateEffects(true);
+
+        assertTrue(attacker.hasSector());
+    }
+
+    @Test
+    public void sectorsStayWhileASpaceSculptorRemains() {
+        setUpWithSectorRestriction();
+        Card attacker = addCreature("Raging Goblin", controller, "Alpha");
+        game.getAction().checkStateEffects(true);
+
+        assertTrue(beleren.isInPlay());
+        assertTrue(attacker.hasSector());
     }
 }
