@@ -184,8 +184,8 @@ public class AITimeoutScenarioTest extends SimulationTest {
         Assert.assertFalse(AITimeoutTracker.replayReadUnjournaledClock(), "the slow replay repeated the fast game");
 
         // recorded on a slow machine, the eval wait gives up before the eval thread starts (only the wait can record
-        // that cut) or after (the thread's own check records one too); which, is a thread race, so several recordings
-        // usually meet both. AITimeoutTrackerTest covers each shape on its own.
+        // that cut) or after (the thread's own check records one too). Which, is a thread race this setup does not
+        // force: each recording must replay whichever it got. AITimeoutTrackerTest covers each shape on its own.
         for (int i = 0; i < 10; i++) {
             final List<Long> cuts = new ArrayList<>();
             AITimeoutTracker.journalCuts(cuts::add);
@@ -215,8 +215,8 @@ public class AITimeoutScenarioTest extends SimulationTest {
         final List<SpellAbility> chosen;
         try {
             if (expired) {
-                // well past the limit on this clock before the AI starts: the eval wait gives up at once, almost
-                // always before the eval thread runs, which is the cut only the wait itself can record
+                // well past the limit on this clock before the AI starts: the eval wait gives up at once, before or
+                // after the eval thread starts
                 Thread.sleep(2);
             }
             chosen = ((PlayerControllerAi) ai.getController()).chooseSpellAbilityToPlay();
