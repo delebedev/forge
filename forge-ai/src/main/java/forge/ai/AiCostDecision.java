@@ -539,19 +539,19 @@ public class AiCostDecision extends CostDecisionMakerBase {
         if (ability.getParamOrDefault("AILogic", "").startsWith("AristocratCounters")) {
             exclude.add(source);
         }
-        // the same order as the test payment's plan: the mana sources still needed last, then the source when the
-        // outlet is used again
-        final CardCollectionView list = ManaSacrifice.keepingIfPossible(exclude, keepManaSources, ex -> {
-            if (preserveManaSource) {
-                final CardCollection withoutSource = new CardCollection(ex);
-                withoutSource.add(source);
-                final CardCollectionView chosen = aic.chooseSacrificeType(cost.getType(), ability, isEffect(), c, withoutSource);
-                if (chosen != null) {
-                    return chosen;
-                }
-            }
-            return aic.chooseSacrificeType(cost.getType(), ability, isEffect(), c, ex);
-        });
+        // the same order as the test payment's plan: the source last when the outlet is used again (Krark-Clan
+        // Ironworks gives up Seat of the Synod before itself), then the mana sources still needed
+        CardCollectionView list = null;
+        if (preserveManaSource) {
+            final CardCollection withoutSource = new CardCollection(exclude);
+            withoutSource.add(source);
+            list = ManaSacrifice.keepingIfPossible(withoutSource, keepManaSources,
+                    ex -> aic.chooseSacrificeType(cost.getType(), ability, isEffect(), c, ex));
+        }
+        if (list == null || list.isEmpty()) {
+            list = ManaSacrifice.keepingIfPossible(exclude, keepManaSources,
+                    ex -> aic.chooseSacrificeType(cost.getType(), ability, isEffect(), c, ex));
+        }
         if (list == null) {
             return null;
         }

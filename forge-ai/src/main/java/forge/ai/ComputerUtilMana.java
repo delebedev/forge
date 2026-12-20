@@ -1533,16 +1533,17 @@ public class ComputerUtilMana {
             if (choices.size() < amount) {
                 return null;
             }
-            // The real payment's choice: the mana sources still needed last (Phyrexian Tower sacrifices the token and
-            // keeps Generator Servant to pay {C}{C}), and the host last as when the outlet is used again.
-            final CardCollection unkept = CardLists.filter(choices, c -> !keep.contains(c));
-            if (unkept.size() >= amount) {
-                choices = unkept;
-            }
+            // The real payment's choice: the host last as when the outlet is used again (Krark-Clan Ironworks gives up
+            // Seat of the Synod before itself), then the mana sources still needed (Phyrexian Tower sacrifices the
+            // token and keeps Generator Servant to pay {C}{C}).
             for (int i = 0; i < amount; i++) {
-                final CardCollection others = new CardCollection(choices);
+                CardCollection others = new CardCollection(choices);
                 others.remove(host);
-                final Card victim = ManaSacrifice.chooseFodder(player, others.isEmpty() ? choices : others);
+                if (others.isEmpty()) {
+                    others = choices;
+                }
+                final CardCollection unkept = CardLists.filter(others, c -> !keep.contains(c));
+                final Card victim = ManaSacrifice.chooseFodder(player, unkept.isEmpty() ? others : unkept);
                 choices.remove(victim);
                 selected.add(victim);
             }

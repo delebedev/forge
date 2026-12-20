@@ -986,6 +986,20 @@ public class ComputerUtilManaTest extends SimulationTest {
     }
 
     @Test
+    public void theOutletIsKeptBeforeAManaSourceItStillNeeds() {
+        // Krark-Clan Ironworks pays {3}{C} by sacrificing Seat of the Synod, then itself: it must not give itself up
+        // first to keep Seat's {U}
+        final Player p = sacrificeBoard(0, "Krark-Clan Ironworks", "Seat of the Synod");
+        p.dangerouslySetController(new PlayerControllerForTests(p.getGame(), p, p.getLobbyPlayer()));
+        final SpellAbility sa = vanilla(p);
+        p.runWithController(() -> {
+            assertTrue(ComputerUtilMana.canPayManaCost(cost("3 C"), sa, p, false));
+            final ManaCostBeingPaid paid = cost("3 C");
+            assertTrue(ComputerUtilMana.payManaCost(paid, sa, p, false) && paid.isPaid());
+        }, new PlayerControllerAi(p.getGame(), p, p.getLobbyPlayer()));
+    }
+
+    @Test
     public void theWorthCheckJudgesTheVictimThePaymentTakes() {
         // {1}{B}{G} still needs the Elves' {G} after the Tower's {B}{B}, so the Tower would take Craterhoof Behemoth:
         // worth giving up Llanowar Elves for Serra Angel, but not Craterhoof
