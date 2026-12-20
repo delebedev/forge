@@ -68,4 +68,22 @@ public class MyRandomThreadLocalTest {
         MyRandom.getRandom().nextInt();
         AssertJUnit.assertEquals(before + 1, MyRandom.callCount());
     }
+
+    @Test
+    public void aHostReadsTheLastSeededStreamFromAnotherThread() throws Exception {
+        AtomicReference<Random> seeded = new AtomicReference<>();
+        Thread game = new Thread(() -> {
+            MyRandom.setRandom(new Random(5));
+            seeded.set(MyRandom.getRandom());
+            MyRandom.getRandom().nextInt();
+            MyRandom.getRandom().nextInt();
+        });
+        game.start();
+        game.join();
+
+        // the host's own thread has another stream; it reads the game's by reference
+        AssertJUnit.assertSame(seeded.get(), MyRandom.lastSet());
+        AssertJUnit.assertEquals(2, MyRandom.callCount(MyRandom.lastSet()));
+        AssertJUnit.assertEquals(-1, MyRandom.callCount(new Random(1)));
+    }
 }

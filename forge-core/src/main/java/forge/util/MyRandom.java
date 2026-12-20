@@ -126,7 +126,19 @@ public class MyRandom {
      * @param random the random
      */
     public static void setRandom(Random random) {
-        MyRandom.random.set(random instanceof CountingRandom ? (CountingRandom) random : new CountingRandom(random));
+        final CountingRandom stream = random instanceof CountingRandom ? (CountingRandom) random : new CountingRandom(random);
+        MyRandom.random.set(stream);
+        lastSet = stream;
+    }
+
+    private static volatile Random lastSet;
+
+    /**
+     * The stream {@link #setRandom} set last, on any thread, or null: a host that runs one game at a time reads its
+     * game's stream position this way with {@link #callCount(Random)}, from a thread that does not share it.
+     */
+    public static Random lastSet() {
+        return lastSet;
     }
 
     public static int[] splitIntoRandomGroups(final int value, final int numGroups) {
