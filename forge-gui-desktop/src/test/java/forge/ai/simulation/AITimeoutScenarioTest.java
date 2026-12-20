@@ -157,7 +157,9 @@ public class AITimeoutScenarioTest extends SimulationTest {
         // recorded on a fast machine: no cut, the AI blocks
         AITimeoutTracker.journalCuts(none::add);
         final Decision fast = goodBlock(false);
-        Assert.assertEquals(fast.blocks, List.of("Centaur Courser"), "setup: the uncut decision blocks");
+        Assert.assertTrue(fast.blocks.contains("Centaur Courser"), "setup: the uncut decision blocks");
+        Assert.assertTrue(fast.draws > slow.draws, "setup: only the uncut decision draws for the random trade, so a"
+                + " replay that leaves the stream elsewhere fails below");
         Assert.assertTrue(none.isEmpty(), "setup: nothing cut the fast decision");
 
         // each replayed on the other machine decides as recorded and leaves the random stream where it did
@@ -169,14 +171,19 @@ public class AITimeoutScenarioTest extends SimulationTest {
 
     private record Decision(List<String> blocks, long draws) { }
 
-    /** A 3/3 that can kill an attacking 2/2 and survive; whether the AI blocks and how far the random stream moved. */
+    /**
+     * A 3/3 that can kill an attacking 2/2 and survive, and a 2/2 that can only trade with a second one, which the AI
+     * decides at random; whether the AI blocks and how far the random stream moved.
+     */
     private Decision goodBlock(final boolean expired) {
         final Game game = initAndCreateGame();
         final Player attacker = game.getPlayers().get(1);
         final Player ai = aiPlayer(game, 0);
         final Card bear = addCard("Grizzly Bears", attacker);
+        final Card otherBear = addCard("Grizzly Bears", attacker);
         addCard("Centaur Courser", ai);
-        final Combat combat = attack(game, attacker, ai, bear);
+        addCard("Grizzly Bears", ai);
+        final Combat combat = attack(game, attacker, ai, bear, otherBear);
         MyRandom.setRandom(new Random(7));
         final long before = MyRandom.callCount();
         // the session AiController nests in, with the browser's 15 s limit. A slow device is the AI's one clock run

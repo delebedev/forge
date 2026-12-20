@@ -1606,15 +1606,26 @@ public class AiAttackController {
     /** Runs a worker task armed with the AI deadline (and interrupt), so pool threads stop instead of running on as zombies. */
     /**
      * Runs the tasks and returns their results in task order. A task that did not finish before the timeout,
-     * failed, or was cancelled yields null.
+     * failed, or was cancelled yields null. A cut journal records each task the timeout cancelled, and a replay
+     * drops the result of each task the recorded game's timeout cancelled.
      */
     static <T> List<T> invokeAllInOrder(final ExecutorService executor, final List<Callable<T>> tasks, final long timeoutNanos) {
         final List<T> results = new ArrayList<>(Collections.nCopies(tasks.size(), null));
+        final List<AITimeoutTracker.Wait> waits = new ArrayList<>();
+        final List<Callable<T>> started = new ArrayList<>();
+        for (final Callable<T> task : tasks) {
+            final AITimeoutTracker.Wait wait = new AITimeoutTracker.Wait();
+            waits.add(wait);
+            started.add(() -> wait.start() ? task.call() : null);
+        }
         try {
-            final List<Future<T>> futures = executor.invokeAll(tasks, timeoutNanos, TimeUnit.NANOSECONDS);
+            final List<Future<T>> futures = executor.invokeAll(started, timeoutNanos, TimeUnit.NANOSECONDS);
             for (int i = 0; i < futures.size(); i++) {
                 final Future<T> future = futures.get(i);
-                if (future.isDone() && !future.isCancelled()) {
+                if (future.isCancelled()) {
+                    waits.get(i).timedOut();
+                }
+                if (future.isDone() && !future.isCancelled() && !waits.get(i).replayGivesUp()) {
                     try {
                         results.set(i, future.get());
                     } catch (ExecutionException e) {

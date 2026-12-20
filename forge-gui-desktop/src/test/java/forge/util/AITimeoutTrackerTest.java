@@ -272,13 +272,76 @@ public class AITimeoutTrackerTest {
     }
 
     @Test
-    public void anUnjournaledSearchFailsInAReplayInsteadOfDecidingOtherwise() {
-        AITimeoutTracker.unjournaledNanoTime(); // live: the AI's clock
+    public void anUnjournaledSearchMarksTheReplayForTheHostToEnd() {
+        AITimeoutTracker.journalCuts(c -> { });
+        AITimeoutTracker.unjournaledNanoTime(); // live: the AI's clock, nothing to mark
+        Assert.assertFalse(AITimeoutTracker.replayReadUnjournaledClock());
         AITimeoutTracker.replayCuts(c -> { }, new long[0]);
         try {
-            Assert.assertThrows(IllegalStateException.class, AITimeoutTracker::unjournaledNanoTime);
+            Assert.assertFalse(AITimeoutTracker.replayReadUnjournaledClock());
+            AITimeoutTracker.unjournaledNanoTime();
+            Assert.assertTrue(AITimeoutTracker.replayReadUnjournaledClock(), "a replay that read it may be another game");
+            AITimeoutTracker.liveCuts();
+            Assert.assertTrue(AITimeoutTracker.replayReadUnjournaledClock(), "the mark outlasts the replay for the host");
         } finally {
             AITimeoutTracker.stopJournal();
+        }
+    }
+
+    @Test
+    public void aWaitThatGaveUpLiveIsGivenUpInTheReplay() {
+        final java.util.List<Long> cuts = new java.util.ArrayList<>();
+        AITimeoutTracker.journalCuts(cuts::add);
+        try {
+            final AITimeoutTracker.Wait before = new AITimeoutTracker.Wait(); // numbers 1 and 2
+            final AITimeoutTracker.Wait after = new AITimeoutTracker.Wait(); // numbers 3 and 4
+            final AITimeoutTracker.Wait kept = new AITimeoutTracker.Wait(); // numbers 5 and 6
+            before.timedOut(); // gave up before its work started
+            Assert.assertTrue(after.start());
+            after.timedOut(); // gave up while it ran
+            Assert.assertTrue(kept.start());
+            Assert.assertEquals(cuts, java.util.List.of(1L, 4L));
+            Assert.assertFalse(kept.replayGivesUp(), "live, the clock decides");
+
+            AITimeoutTracker.replayCuts(c -> Assert.fail("a replay records no cuts"), new long[] {1, 4});
+            final AITimeoutTracker.Wait replayBefore = new AITimeoutTracker.Wait();
+            final AITimeoutTracker.Wait replayAfter = new AITimeoutTracker.Wait();
+            final AITimeoutTracker.Wait replayKept = new AITimeoutTracker.Wait();
+            Assert.assertFalse(replayBefore.start(), "work the recorded game never started does not run");
+            Assert.assertTrue(replayBefore.replayGivesUp());
+            Assert.assertTrue(replayAfter.start(), "work the recorded game started runs to its recorded cut");
+            Assert.assertTrue(replayAfter.replayGivesUp());
+            Assert.assertTrue(replayKept.start());
+            Assert.assertFalse(replayKept.replayGivesUp());
+            Assert.assertEquals(AITimeoutTracker.waitNanos(0), Long.MAX_VALUE, "a replay waits for the work, not the clock");
+        } finally {
+            AITimeoutTracker.stopJournal();
+        }
+        Assert.assertEquals(AITimeoutTracker.waitNanos(0), 0, "live, a wait past its deadline does not wait");
+    }
+
+    @Test
+    public void aReplayedDecisionExpiresWhereItsScriptCutItNotWhereItsClockSays() {
+        final java.util.List<Long> expired = new java.util.ArrayList<>();
+        AITimeoutTracker.setExpiryListener((game, player, decision, elapsed, timeout) -> expired.add(elapsed));
+        final long key = AITimeoutTracker.key(91, 1);
+        final Object t = AITimeoutTracker.arm(AITimeoutTracker.nanoTime() + 15 * SEC, false);
+        try {
+            AITimeoutTracker.replayCuts(c -> { }, new long[] {2});
+            // past its limit on this clock, but the script cut nothing: not expired
+            AITimeoutTracker.begin(key, 0);
+            AITimeoutTracker.check();
+            AITimeoutTracker.end(key);
+            Assert.assertTrue(expired.isEmpty(), "a replayed decision the script did not cut did not expire");
+            // well inside its limit, but the script cuts it: expired
+            AITimeoutTracker.begin(key, 15 * SEC);
+            Assert.assertThrows(AITimeoutTracker.Expired.class, AITimeoutTracker::check);
+            AITimeoutTracker.end(key);
+            Assert.assertEquals(expired.size(), 1, "a replayed decision the script cut expired");
+        } finally {
+            AITimeoutTracker.stopJournal();
+            AITimeoutTracker.setExpiryListener(null);
+            AITimeoutTracker.disarm(t);
         }
     }
 }

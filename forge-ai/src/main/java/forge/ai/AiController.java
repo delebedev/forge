@@ -3395,8 +3395,12 @@ public class AiController {
         final long timeoutNanos = TimeUnit.SECONDS.toNanos(game.getAITimeout());
         AITimeoutTracker.begin(aiId, timeoutNanos, AITimeoutTracker.Decision.SPELL);
         final long deadlineNanos = AITimeoutTracker.deadlineNanos(aiId, timeoutNanos);
+        final AITimeoutTracker.Wait wait = new AITimeoutTracker.Wait();
         FutureTask<List<SpellAbility>> future = new FutureTask<>(() -> {
             final List<SpellAbility> approvedPlays = new ArrayList<>();
+            if (!wait.start()) {
+                return approvedPlays;
+            }
             // the eval thread aborts itself at the shared deadline (or when cancelled) instead of running on as a zombie
             final Object evalLimit = AITimeoutTracker.arm(deadlineNanos, true);
             try {
@@ -3506,12 +3510,14 @@ public class AiController {
         t.start();
         try {
             // wait only for what is left of the shared deadline (not a fresh full timeout per call)
-            // a replay cuts the eval thread where the recorded game did, so it waits for the thread, not the clock
-            return AITimeoutTracker.replayingCuts() ? future.get()
-                    : future.get(Math.max(0, deadlineNanos - AITimeoutTracker.nanoTime()), TimeUnit.NANOSECONDS);
+            final List<SpellAbility> approved = future.get(AITimeoutTracker.waitNanos(deadlineNanos), TimeUnit.NANOSECONDS);
+            // a replay waited for the eval thread, which stopped at its recorded cut; where the recorded wait gave up
+            // first, it plays nothing, as the timeout below does
+            return wait.replayGivesUp() ? Collections.emptyList() : approved;
         } catch (InterruptedException | ExecutionException | TimeoutException e) {
             e.printStackTrace();
             if (e instanceof TimeoutException) {
+                wait.timedOut();
                 // log where the eval thread currently is - each timeout doubles as a
                 // profiler sample for diagnosing remaining AI slowdowns from user logs
                 try {
