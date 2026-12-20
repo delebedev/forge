@@ -14,6 +14,8 @@ import forge.game.zone.ZoneType;
 
 import forge.ai.AiCardMemory.MemorySet;
 
+import java.util.function.Function;
+
 /**
  * Mana abilities that sacrifice a permanent as part of their cost: Phyrexian Tower, Ashnod's Altar, Culling Dais,
  * Blasting Station, and the like.
@@ -70,15 +72,17 @@ public final class ManaSacrifice {
 
     /**
      * Whether the AI should pay for {@code paidFor} with this mana ability. True for every ability that does not
-     * sacrifice something, and for a player that is not an AI (the human pays by hand).
+     * sacrifice something, and for a player that is not an AI (the human pays by hand). The victim is the one the payment
+     * takes, with {@code keep} (see {@link #manaSourcesToKeep}) given up last.
      */
-    public static boolean worthIt(final Player ai, final SpellAbility ma, final SpellAbility paidFor) {
+    public static boolean worthIt(final Player ai, final SpellAbility ma, final SpellAbility paidFor,
+            final CardCollectionView keep) {
         final CostSacrifice part = sacrificePart(ma);
         if (part == null || ai == null || !ai.isAI() || paidFor == null || paidFor.isManaAbility()) {
             return true;
         }
         try {
-            final CardCollection given = chosen(ai, part, ma);
+            final CardCollection given = chosen(ai, part, ma, keep);
             if (given == null || given.isEmpty()) {
                 return true; // the payment code will find out that nothing can be sacrificed
             }
@@ -105,7 +109,7 @@ public final class ManaSacrifice {
             return true; // a human decides for themselves
         }
         try {
-            final CardCollection given = chosen(p, part, ma);
+            final CardCollection given = chosen(p, part, ma, new CardCollection());
             if (given == null || given.isEmpty()) {
                 return false;
             }
@@ -164,13 +168,14 @@ public final class ManaSacrifice {
         return fodder.size() >= amount;
     }
 
-    private static CardCollection chosen(final Player ai, final CostSacrifice part, final SpellAbility ma) {
+    private static CardCollection chosen(final Player ai, final CostSacrifice part, final SpellAbility ma,
+            final CardCollectionView keep) {
         final CardCollection exclude = new CardCollection();
         if (AiCardMemory.getMemorySet(ai, MemorySet.PAYS_SAC_COST) != null) {
             exclude.addAll(AiCardMemory.getMemorySet(ai, MemorySet.PAYS_SAC_COST));
         }
-        return ComputerUtil.chooseSacrificeType(ai, part.getType(), ma, ma.getTargetCard(), false,
-                part.getAbilityAmount(ma), exclude);
+        return keepingIfPossible(exclude, keep, ex -> ComputerUtil.chooseSacrificeType(ai, part.getType(), ma,
+                ma.getTargetCard(), false, part.getAbilityAmount(ma), ex));
     }
 
     /**
@@ -201,25 +206,48 @@ public final class ManaSacrifice {
         return (int) Math.round(value);
     }
 
-    /**
-     * Which permanent to give up out of these to pay for {@code ability}: the one the AI would miss least (see
-     * {@link #sacrificeValue}). While the payment still needs mana after the outlet's own ({@code keepManaSources}), one
-     * that is not another mana source able to pay now is given up first, while such a choice remains. A test payment
-     * plans its sacrifices with the same choice.
-     */
-    public static Card chooseFodder(final Player ai, final CardCollectionView candidates, final Card host,
-            final boolean keepManaSources) {
+    /** Which permanent to give up out of these: the one the AI would miss least (see {@link #sacrificeValue}). */
+    public static Card chooseFodder(final Player ai, final CardCollectionView candidates) {
         Card best = null;
-        long bestRank = Long.MAX_VALUE;
+        int bestValue = Integer.MAX_VALUE;
         for (final Card c : candidates) {
-            final boolean kept = keepManaSources && !c.equals(host) && makesManaNow(ai, c);
-            final long rank = (kept ? 1L << 32 : 0L) + sacrificeValue(ai, c);
-            if (rank < bestRank) {
-                bestRank = rank;
+            final int v = sacrificeValue(ai, c);
+            if (v < bestValue) {
+                bestValue = v;
                 best = c;
             }
         }
         return best;
+    }
+
+    /**
+     * The other mana sources that can pay now, which a sacrifice for {@code outlet} gives up last while the payment
+     * still needs mana after the outlet's own (Generator Servant beside Phyrexian Tower for {B}{B}{C}); none when it
+     * doesn't (Phyrexian Tower's {B}{B} pays all of {1}{B}, so Llanowar Elves is no reason to give up a bigger creature).
+     */
+    public static CardCollection manaSourcesToKeep(final Player ai, final SpellAbility outlet, final boolean manaStillNeeded) {
+        if (!manaStillNeeded || sacrificePart(outlet) == null) {
+            return new CardCollection();
+        }
+        final Card host = outlet.getHostCard();
+        return CardLists.filter(ai.getCardsIn(ZoneType.Battlefield), c -> !c.equals(host) && makesManaNow(ai, c));
+    }
+
+    /**
+     * The victims {@code choose} picks with {@code keep} set aside too, or, when that leaves too few, without: the test
+     * payment's plan, the payment and {@link #worthIt} give up the same permanents.
+     */
+    public static <T extends CardCollectionView> T keepingIfPossible(final CardCollectionView exclude,
+            final CardCollectionView keep, final Function<CardCollectionView, T> choose) {
+        if (!keep.isEmpty()) {
+            final CardCollection both = new CardCollection(exclude);
+            both.addAll(keep);
+            final T kept = choose.apply(both);
+            if (kept != null && !kept.isEmpty()) {
+                return kept;
+            }
+        }
+        return choose.apply(exclude);
     }
 
     /** Whether a mana ability of this card can pay its costs now: a tapped or summoning-sick creature's {T} can't. */

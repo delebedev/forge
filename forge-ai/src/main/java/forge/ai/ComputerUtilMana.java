@@ -662,13 +662,15 @@ public class ComputerUtilMana {
 
             // a mana ability that sacrifices something (Phyrexian Tower, Ashnod's Altar) is only worth it for a spell
             // that is worth more than what it costs; this check reserves nothing, so it comes before the next ones
-            if (!ManaSacrifice.worthIt(ai, ma, sa)) {
+            final CardCollection keep = ManaSacrifice.manaSourcesToKeep(ai, ma,
+                    ManaSacrifice.isSacrificeMana(ma) && needsManaAfter(cost, ma, ai, toPay));
+            if (!ManaSacrifice.worthIt(ai, ma, sa, keep)) {
                 continue;
             }
 
             // these should come last since they reserve the paying cards
             // (this means if a mana ability has both parts it doesn't currently undo reservations if the second part fails)
-            if (!ComputerUtilCost.checkForManaSacrificeCost(ai, ma.getPayCosts(), ma, ma.isTrigger())) {
+            if (!ComputerUtilCost.checkForManaSacrificeCost(ai, ma.getPayCosts(), ma, ma.isTrigger(), keep)) {
                 continue;
             }
             if (!ComputerUtilCost.checkTapTypeCost(ai, ma.getPayCosts(), ma.getHostCard(), sa, AiCardMemory.getMemorySet(ai, MemorySet.PAYS_TAP_COST))) {
@@ -1258,9 +1260,9 @@ public class ComputerUtilMana {
                 continue;
             }
 
-            final boolean keepManaSources = ManaSacrifice.isSacrificeMana(saPayment) && needsManaAfter(cost, saPayment, ai, toPay);
-            final CardCollection sacrifices = test
-                    ? planManaSacrifices(saPayment, ai, reservedSacrifices, effect, keepManaSources) : null;
+            final CardCollection keep = ManaSacrifice.manaSourcesToKeep(ai, saPayment,
+                    ManaSacrifice.isSacrificeMana(saPayment) && needsManaAfter(cost, saPayment, ai, toPay));
+            final CardCollection sacrifices = test ? planManaSacrifices(saPayment, ai, reservedSacrifices, effect, keep) : null;
             if (test && sacrifices == null) {
                 saExcludeList.add(saPayment);
                 continue;
@@ -1354,7 +1356,7 @@ public class ComputerUtilMana {
             } else {
                 final CostPayment pay = new CostPayment(saPayment.getPayCosts(), saPayment);
                 final boolean preserveSource = sacrificeUses.getOrDefault(saPayment, 0) > 1;
-                if (!pay.payComputerCosts(new AiCostDecision(ai, saPayment, effect, true, preserveSource, keepManaSources))) {
+                if (!pay.payComputerCosts(new AiCostDecision(ai, saPayment, effect, true, preserveSource, keep))) {
                     saPayment.setXManaCostPaid(null);
                     // saList can be a reordered copy, so exclude through the list that is applied on every pass
                     saExcludeList.add(saPayment);
@@ -1500,7 +1502,7 @@ public class ComputerUtilMana {
      * source worth keeping from the sacrifice. Phyrexian Tower's {B}{B} pays all of Bad Moon, so Llanowar Elves is
      * no reason to give up a bigger creature.
      */
-    private static boolean needsManaAfter(final ManaCostBeingPaid cost, final SpellAbility outlet, final Player ai,
+    static boolean needsManaAfter(final ManaCostBeingPaid cost, final SpellAbility outlet, final Player ai,
             final ManaCostShard toPay) {
         final ManaCostBeingPaid after = new ManaCostBeingPaid(cost);
         payMultipleMana(after, predictManaReplacement(outlet, ai, toPay), ai);
@@ -1508,8 +1510,8 @@ public class ComputerUtilMana {
     }
 
     /** Plan distinct sacrifices without paying costs or changing the live battlefield. */
-    private static CardCollection planManaSacrifices(final SpellAbility ability, final Player player,
-            final CardCollection reserved, final boolean effect, final boolean keepManaSources) {
+    static CardCollection planManaSacrifices(final SpellAbility ability, final Player player,
+            final CardCollection reserved, final boolean effect, final CardCollectionView keep) {
         final CardCollection selected = new CardCollection();
         for (final CostPart part : ability.getPayCosts().getCostParts()) {
             if (!(part instanceof CostSacrifice sacrifice)) {
@@ -1531,13 +1533,16 @@ public class ComputerUtilMana {
             if (choices.size() < amount) {
                 return null;
             }
-            // The real payment's choice, keeping the host as it does when the outlet is used again: Phyrexian Tower
-            // sacrifices the token and keeps Generator Servant to pay {C}{C}.
+            // The real payment's choice: the mana sources still needed last (Phyrexian Tower sacrifices the token and
+            // keeps Generator Servant to pay {C}{C}), and the host last as when the outlet is used again.
+            final CardCollection unkept = CardLists.filter(choices, c -> !keep.contains(c));
+            if (unkept.size() >= amount) {
+                choices = unkept;
+            }
             for (int i = 0; i < amount; i++) {
                 final CardCollection others = new CardCollection(choices);
                 others.remove(host);
-                final Card victim = ManaSacrifice.chooseFodder(player, others.isEmpty() ? choices : others, host,
-                        keepManaSources);
+                final Card victim = ManaSacrifice.chooseFodder(player, others.isEmpty() ? choices : others);
                 choices.remove(victim);
                 selected.add(victim);
             }

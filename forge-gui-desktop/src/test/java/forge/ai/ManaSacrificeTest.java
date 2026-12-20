@@ -120,9 +120,9 @@ public class ManaSacrificeTest extends FlatMcTestBase {
         final Card angel = put("Serra Angel", ai, ZoneType.Battlefield);
         final Card bears = put("Grizzly Bears", ai, ZoneType.Battlefield);
         final Card finks = put("Kitchen Finks", ai, ZoneType.Battlefield);
-        assertSame(ManaSacrifice.chooseFodder(ai, collection(angel, bears, finks), null, false), finks, "it comes back");
-        assertSame(ManaSacrifice.chooseFodder(ai, collection(angel, bears), null, false), bears);
-        assertNull(ManaSacrifice.chooseFodder(ai, new CardCollection(), null, false));
+        assertSame(ManaSacrifice.chooseFodder(ai, collection(angel, bears, finks)), finks, "it comes back");
+        assertSame(ManaSacrifice.chooseFodder(ai, collection(angel, bears)), bears);
+        assertNull(ManaSacrifice.chooseFodder(ai, new CardCollection()));
     }
 
     // ===================================================================================== what it buys
@@ -160,7 +160,7 @@ public class ManaSacrificeTest extends FlatMcTestBase {
         final Card altar = put("Ashnod's Altar", ai, ZoneType.Battlefield);
         put("Grizzly Bears", ai, ZoneType.Battlefield);
         final Card bolt = put("Lightning Bolt", ai, ZoneType.Hand);
-        assertFalse(ManaSacrifice.worthIt(ai, altarMana(altar), bolt.getFirstSpellAbility()),
+        assertFalse(ManaSacrifice.worthIt(ai, altarMana(altar), bolt.getFirstSpellAbility(), new CardCollection()),
                 "paying a 2/2 to cast a bolt is the trade the old code made");
     }
 
@@ -170,7 +170,7 @@ public class ManaSacrificeTest extends FlatMcTestBase {
         final Card altar = put("Ashnod's Altar", ai, ZoneType.Battlefield);
         put("Grizzly Bears", ai, ZoneType.Battlefield);
         final Card angel = put("Serra Angel", ai, ZoneType.Hand);
-        assertTrue(ManaSacrifice.worthIt(ai, altarMana(altar), angel.getFirstSpellAbility()),
+        assertTrue(ManaSacrifice.worthIt(ai, altarMana(altar), angel.getFirstSpellAbility(), new CardCollection()),
                 "a 4/4 flyer is worth clearly more than the bears");
     }
 
@@ -181,7 +181,7 @@ public class ManaSacrificeTest extends FlatMcTestBase {
         final Card fodder = put("Grizzly Bears", ai, ZoneType.Battlefield);
         fodder.setSVar("SacMe", "1");
         final Card bolt = put("Lightning Bolt", ai, ZoneType.Hand);
-        assertTrue(ManaSacrifice.worthIt(ai, altarMana(altar), bolt.getFirstSpellAbility()));
+        assertTrue(ManaSacrifice.worthIt(ai, altarMana(altar), bolt.getFirstSpellAbility(), new CardCollection()));
     }
 
     @Test
@@ -189,9 +189,9 @@ public class ManaSacrificeTest extends FlatMcTestBase {
         setUpGame();
         final Card forest = put("Forest", ai, ZoneType.Battlefield);
         final Card bolt = put("Lightning Bolt", ai, ZoneType.Hand);
-        assertTrue(ManaSacrifice.worthIt(ai, forest.getManaAbilities().get(0), bolt.getFirstSpellAbility()));
-        assertTrue(ManaSacrifice.worthIt(ai, null, bolt.getFirstSpellAbility()));
-        assertTrue(ManaSacrifice.worthIt(null, null, null));
+        assertTrue(ManaSacrifice.worthIt(ai, forest.getManaAbilities().get(0), bolt.getFirstSpellAbility(), new CardCollection()));
+        assertTrue(ManaSacrifice.worthIt(ai, null, bolt.getFirstSpellAbility(), new CardCollection()));
+        assertTrue(ManaSacrifice.worthIt(null, null, null, new CardCollection()));
     }
 
     @Test
@@ -200,7 +200,7 @@ public class ManaSacrificeTest extends FlatMcTestBase {
         final Card altar = put("Ashnod's Altar", ai, ZoneType.Battlefield);
         final Card other = put("Ashnod's Altar", ai, ZoneType.Battlefield);
         put("Grizzly Bears", ai, ZoneType.Battlefield);
-        assertTrue(ManaSacrifice.worthIt(ai, altarMana(altar), altarMana(other)),
+        assertTrue(ManaSacrifice.worthIt(ai, altarMana(altar), altarMana(other), new CardCollection()),
                 "chained mana abilities are decided by the spell they finally pay for");
     }
 
@@ -210,7 +210,7 @@ public class ManaSacrificeTest extends FlatMcTestBase {
         final Card altar = put("Ashnod's Altar", ai, ZoneType.Battlefield);
         put("Serra Angel", ai, ZoneType.Battlefield);
         final Card bolt = put("Lightning Bolt", ai, ZoneType.Hand);
-        assertFalse(ManaSacrifice.worthIt(ai, altarMana(altar), bolt.getFirstSpellAbility()));
+        assertFalse(ManaSacrifice.worthIt(ai, altarMana(altar), bolt.getFirstSpellAbility(), new CardCollection()));
         bolt.setCommander(true); // the card the deck is built around
         assertTrue(ManaSacrifice.worth(ai, bolt.getFirstSpellAbility())
                 >= 40 + 12 * bolt.getCMC() + ManaSacrifice.KEY_CARD_BONUS);
