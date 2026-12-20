@@ -839,6 +839,15 @@ public class ComputerUtilManaTest extends SimulationTest {
     }
 
     @Test
+    public void cardNeverPaysAnAbilityWithManaThatRemovesIt() {
+        // Tinder Wall's {R}, Sacrifice: sacrificing the Wall for {R}{R} would leave nothing to sacrifice
+        final Player p = phyrexianBoard(true, "Tinder Wall");
+        assertFalse(ComputerUtilMana.canPayManaCost(ability(p, "Tinder Wall", ApiType.DealDamage), p, 0, false));
+        final Player mountain = phyrexianBoard(true, "Tinder Wall", "Mountain");
+        assertTrue(ComputerUtilMana.canPayManaCost(ability(mountain, "Tinder Wall", ApiType.DealDamage), mountain, 0, false));
+    }
+
+    @Test
     public void playerPaysWithASourceWhoseRiderTheAiDeclines() {
         // Astrolabe ({1}, {T}, Sacrifice: Add two mana of any one color, draw a card next upkeep) funded by a Forest
         // pays {1}{G}. The AI weighs the delayed draw and declines it with an empty library; a player's payment does not.
