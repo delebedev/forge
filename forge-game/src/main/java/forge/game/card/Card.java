@@ -6416,6 +6416,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         DamageType damageType = DamageType.Normal;
         if (isPlaneswalker()) { // 120.3c
             subtractCounter(CounterEnumType.LOYALTY, damageIn, null, true);
+            damageType = DamageType.LoyaltyLoss;
         }
         if (isBattle()) {
             subtractCounter(CounterEnumType.DEFENSE, damageIn, null, true);
@@ -6434,15 +6435,15 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
                 setHasBeenDealtDeathtouchDamage(true);
                 damageType = DamageType.Deathtouch;
             }
-
-            // Play the Damage sound
-            game.fireEvent(new GameEventCardDamaged(
-                    CardView.get(this),
-                    CardView.get(source),
-                    damageIn,
-                    damageType,
-                    DamageSourceKind.from(isCombat, cause)));
         }
+
+        // Play the Damage sound; planeswalkers and battles are dealt damage too (120.3c, 120.3h)
+        game.fireEvent(new GameEventCardDamaged(
+                CardView.get(this),
+                CardView.get(source),
+                damageIn,
+                damageType,
+                DamageSourceKind.from(isCombat, cause)));
 
         return damageIn;
     }
