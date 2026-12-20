@@ -30,6 +30,8 @@ public class AiCostDecision extends CostDecisionMakerBase {
     private final CardCollection discarded;
     private final CardCollection tapped;
     private final boolean preserveManaSource;
+    /** Mana sources the payment still needs after this ability's mana: sacrificed last (see {@link ManaSacrifice#manaSourcesToKeep}). */
+    private final CardCollectionView keepManaSources;
     /** What the sacrifice parts decided so far have chosen: a permanent can be sacrificed for one of them only. */
     private final CardCollection sacrificed = new CardCollection();
 
@@ -41,9 +43,15 @@ public class AiCostDecision extends CostDecisionMakerBase {
     }
 
     AiCostDecision(Player ai0, SpellAbility sa, final boolean effect, final boolean payMana, final boolean preserveManaSource) {
+        this(ai0, sa, effect, payMana, preserveManaSource, new CardCollection());
+    }
+
+    AiCostDecision(Player ai0, SpellAbility sa, final boolean effect, final boolean payMana, final boolean preserveManaSource,
+            final CardCollectionView keepManaSources) {
         super(ai0, effect, sa, sa.getHostCard());
 
         this.preserveManaSource = preserveManaSource;
+        this.keepManaSources = keepManaSources;
         discarded = new CardCollection();
         tapped = new CardCollection();
         Set<Card> tappedForMana = AiCardMemory.getMemorySet(ai0, MemorySet.PAYS_TAP_COST);
@@ -531,15 +539,10 @@ public class AiCostDecision extends CostDecisionMakerBase {
         if (ability.getParamOrDefault("AILogic", "").startsWith("AristocratCounters")) {
             exclude.add(source);
         }
-        CardCollectionView list = null;
-        if (preserveManaSource) {
-            final CardCollection withoutSource = new CardCollection(exclude);
-            withoutSource.add(source);
-            list = aic.chooseSacrificeType(cost.getType(), ability, isEffect(), c, withoutSource);
-        }
-        if (list == null) {
-            list = aic.chooseSacrificeType(cost.getType(), ability, isEffect(), c, exclude);
-        }
+        // the same order as the test payment's plan: the source last when the outlet is used again, then the mana
+        // sources still needed
+        final CardCollectionView list = ManaSacrifice.chooseInOrder(exclude, preserveManaSource ? source : null,
+                keepManaSources, ex -> aic.chooseSacrificeType(cost.getType(), ability, isEffect(), c, ex));
         if (list == null) {
             return null;
         }

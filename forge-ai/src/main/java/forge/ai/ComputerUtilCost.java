@@ -384,7 +384,9 @@ public class ComputerUtilCost {
         return defaultLife;
     }
 
-    public static boolean checkForManaSacrificeCost(final Player ai, final Cost cost, final SpellAbility sourceAbility, final boolean effect) {
+    /** {@code keep}: mana sources the payment still needs, given up last as the payment does. */
+    public static boolean checkForManaSacrificeCost(final Player ai, final Cost cost, final SpellAbility sourceAbility,
+            final boolean effect, final CardCollectionView keep) {
         // TODO cheating via autopay can still happen, need to get the real ai player from controlledBy
         if (cost == null || !ai.isAI()) {
             return true;
@@ -406,7 +408,8 @@ public class ComputerUtilCost {
                 } else {
                     int c = part.getAbilityAmount(sourceAbility);
                     final AiController aic = ((PlayerControllerAi)ai.getController()).getAi();
-                    CardCollectionView choices = aic.chooseSacrificeType(part.getType(), sourceAbility, effect, c, exclude);
+                    CardCollectionView choices = ManaSacrifice.chooseInOrder(exclude, sourceAbility.getHostCard(), keep,
+                            ex -> aic.chooseSacrificeType(part.getType(), sourceAbility, effect, c, ex));
                     if (choices != null) {
                         list.addAll(choices);
                     }

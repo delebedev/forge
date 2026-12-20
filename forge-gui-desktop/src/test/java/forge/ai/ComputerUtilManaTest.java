@@ -952,6 +952,77 @@ public class ComputerUtilManaTest extends SimulationTest {
     }
 
     @Test
+    public void aManaCreatureIsNotKeptWhenTheOutletPaysTheRest() {
+        // Phyrexian Tower's {B}{B} pays all of {1}{B}: Llanowar Elves' mana is not needed, so it is given up before
+        // Craterhoof Behemoth, in the plan and in the payment
+        final Player p = sacrificeBoard(0, "Phyrexian Tower", "Llanowar Elves", "Craterhoof Behemoth");
+        p.getCardsIn(ZoneType.Battlefield).forEach(c -> c.setSickness(false));
+        p.dangerouslySetController(new PlayerControllerForTests(p.getGame(), p, p.getLobbyPlayer()));
+        final SpellAbility sa = vanilla(p);
+        p.runWithController(() -> {
+            assertTrue(ComputerUtilMana.canPayManaCost(cost("1 B"), sa, p, false));
+            final ManaCostBeingPaid oneB = cost("1 B");
+            assertTrue(ComputerUtilMana.payManaCost(oneB, sa, p, false) && oneB.isPaid());
+        }, new PlayerControllerAi(p.getGame(), p, p.getLobbyPlayer()));
+        assertTrue(p.getCardsIn(ZoneType.Battlefield).anyMatch(c -> c.getName().equals("Craterhoof Behemoth")));
+    }
+
+    @Test
+    public void thePlanKeepsAManaCreatureOnlyWhileItsManaIsNeeded() {
+        // Phyrexian Tower's victim: Llanowar Elves when the Tower pays all of {1}{B}, Craterhoof Behemoth when {G} is
+        // left for the Elves
+        final Player p = sacrificeBoard(0, "Phyrexian Tower", "Llanowar Elves", "Craterhoof Behemoth");
+        p.getCardsIn(ZoneType.Battlefield).forEach(c -> c.setSickness(false));
+        final SpellAbility tower = p.getCardsIn(ZoneType.Battlefield).stream()
+                .filter(c -> c.getName().equals("Phyrexian Tower")).findFirst().orElseThrow()
+                .getManaAbilities().stream().filter(ManaSacrifice::isSacrificeMana).findFirst().orElseThrow();
+        tower.setActivatingPlayer(p);
+        for (final String[] paid : new String[][] {{"1 B", "Llanowar Elves"}, {"1 B G", "Craterhoof Behemoth"}}) {
+            final CardCollection keep = ManaSacrifice.manaSourcesToKeep(p, tower,
+                    ComputerUtilMana.needsManaAfter(cost(paid[0]), tower, p, ManaCostShard.BLACK));
+            final CardCollection victims = ComputerUtilMana.planManaSacrifices(tower, p, new CardCollection(), false, keep);
+            assertEquals(victims.get(0).getName(), paid[1], paid[0]);
+        }
+    }
+
+    @Test
+    public void theOutletIsKeptBeforeAManaSourceItStillNeeds() {
+        // Krark-Clan Ironworks pays {3}{C} by sacrificing Seat of the Synod, then itself: it must not give itself up
+        // first to keep Seat's {U}
+        final Player p = sacrificeBoard(0, "Krark-Clan Ironworks", "Seat of the Synod");
+        p.dangerouslySetController(new PlayerControllerForTests(p.getGame(), p, p.getLobbyPlayer()));
+        final SpellAbility sa = vanilla(p);
+        p.runWithController(() -> {
+            assertTrue(ComputerUtilMana.canPayManaCost(cost("3 C"), sa, p, false));
+            final ManaCostBeingPaid paid = cost("3 C");
+            assertTrue(ComputerUtilMana.payManaCost(paid, sa, p, false) && paid.isPaid());
+        }, new PlayerControllerAi(p.getGame(), p, p.getLobbyPlayer()));
+    }
+
+    @Test
+    public void anAiPaysWithAnOutletThatSacrificesItselfLast() {
+        // an AI casting Thought-Knot Seer with Krark-Clan Ironworks and Seat of the Synod: Seat taps for {U}, then
+        // Ironworks sacrifices Seat and then itself
+        final Player p = sacrificeBoard(0, "Krark-Clan Ironworks", "Seat of the Synod");
+        final SpellAbility seer = addCardToZone("Thought-Knot Seer", p, ZoneType.Hand).getFirstSpellAbility();
+        seer.setActivatingPlayer(p);
+        final ManaCostBeingPaid paid = cost("3 C");
+        assertTrue(ComputerUtilMana.payManaCost(paid, seer, p, false) && paid.isPaid());
+    }
+
+    @Test
+    public void theWorthCheckJudgesTheVictimThePaymentTakes() {
+        // {1}{B}{G} still needs the Elves' {G} after the Tower's {B}{B}, so the Tower would take Craterhoof Behemoth:
+        // worth giving up Llanowar Elves for Serra Angel, but not Craterhoof
+        final Player p = sacrificeBoard(0, "Phyrexian Tower", "Llanowar Elves", "Craterhoof Behemoth");
+        p.getCardsIn(ZoneType.Battlefield).forEach(c -> c.setSickness(false));
+        final SpellAbility angel = addCardToZone("Serra Angel", p, ZoneType.Hand).getFirstSpellAbility();
+        angel.setActivatingPlayer(p);
+        ComputerUtilMana.payManaCost(cost("1 B G"), angel, p, false);
+        assertTrue(p.getCardsIn(ZoneType.Battlefield).anyMatch(c -> c.getName().equals("Craterhoof Behemoth")));
+    }
+
+    @Test
     public void aPoolDoublerIsRecordedAmongThePayingAbilities() {
         // the refund reverses the activations on this list; Doubling Cube's output is spent from the pool
         final Player p = phyrexianBoard(true, "Doubling Cube");
