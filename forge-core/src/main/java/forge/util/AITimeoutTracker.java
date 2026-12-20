@@ -159,7 +159,7 @@ public final class AITimeoutTracker {
                 timeout = s.timeoutNanos;
                 decision = s.decision;
                 barMayBeVisible = elapsed >= SHOW_AFTER_NANOS;
-                final CutJournal journal = cutJournal;
+                final CutJournal journal = journal();
                 // a replay's decisions expire where its script cut them, not where its clock says
                 expired = journal != null && journal.script != null ? journal.takeScriptedCut() : elapsed >= timeout;
             }
@@ -272,7 +272,7 @@ public final class AITimeoutTracker {
         if (!l.armed) {
             return;
         }
-        final CutJournal journal = cutJournal;
+        final CutJournal journal = journal();
         if (journal == null) {
             if (nanoTime() - l.deadlineNanos >= 0 || (l.honourInterrupt && Thread.currentThread().isInterrupted())) {
                 throw new Expired();
@@ -333,7 +333,7 @@ public final class AITimeoutTracker {
      * got. The AI goes on as live; throwing would only reach its fallbacks, which choose otherwise just as silently.
      */
     public static long unjournaledNanoTime() {
-        final CutJournal journal = cutJournal;
+        final CutJournal journal = journal();
         if (journal != null && journal.script != null) {
             journal.unjournaledRead = true;
         }
@@ -347,7 +347,7 @@ public final class AITimeoutTracker {
      * {@link #liveCuts()} for the host to read.
      */
     public static boolean replayReadUnjournaledClock() {
-        final CutJournal journal = cutJournal;
+        final CutJournal journal = journal();
         return journal != null && journal.unjournaledRead;
     }
 
@@ -374,6 +374,14 @@ public final class AITimeoutTracker {
     }
 
     private static volatile CutJournal cutJournal;
+
+    /** Set by {@link #outsideJournal} for its work and every thread the work starts. */
+    private static final InheritableThreadLocal<Boolean> OUTSIDE_JOURNAL = new InheritableThreadLocal<>();
+
+    /** The game's journal, or null for AI work outside it ({@link #outsideJournal}). */
+    private static CutJournal journal() {
+        return Boolean.TRUE.equals(OUTSIDE_JOURNAL.get()) ? null : cutJournal;
+    }
 
     /**
      * Numbers every armed {@link #check()} from 1 and tells {@code recorder} the number of each check the clock cuts
@@ -408,16 +416,17 @@ public final class AITimeoutTracker {
 
     /**
      * Runs AI work the game does not play, such as advice for a player, outside the cut journal: its checks are not
-     * numbered and the clock alone cuts them, so the game's numbers and cuts stay as they would be without it. Call it
-     * while the game's own AI is not running.
+     * numbered and the clock alone cuts them, so the game's numbers and cuts stay as they would be without it. Threads
+     * the work starts (an eval thread, a pool task) stay outside too, also when they outlive the call. Call it while the
+     * game's own AI is not running.
      */
     public static <T> T outsideJournal(final java.util.function.Supplier<T> work) {
-        final CutJournal journal = cutJournal;
-        cutJournal = null;
+        final Boolean outer = OUTSIDE_JOURNAL.get();
+        OUTSIDE_JOURNAL.set(Boolean.TRUE);
         try {
             return work.get();
         } finally {
-            cutJournal = journal;
+            OUTSIDE_JOURNAL.set(outer);
         }
     }
 
@@ -446,7 +455,7 @@ public final class AITimeoutTracker {
         private final java.util.concurrent.atomic.AtomicInteger state = new java.util.concurrent.atomic.AtomicInteger(NEW);
 
         public Wait() {
-            final CutJournal journal = cutJournal;
+            final CutJournal journal = journal();
             if (journal == null) {
                 ordinal = 0;
             } else {
@@ -484,7 +493,7 @@ public final class AITimeoutTracker {
          */
         public void timedOut() {
             final boolean before = state.compareAndSet(NEW, ABANDONED);
-            final CutJournal journal = cutJournal;
+            final CutJournal journal = journal();
             if (ordinal <= 0 || journal == null) {
                 return;
             }
@@ -500,7 +509,7 @@ public final class AITimeoutTracker {
          * repeat it, and a replay reaching it is marked ({@link #replayReadUnjournaledClock()}).
          */
         public void outlived() {
-            final CutJournal journal = cutJournal;
+            final CutJournal journal = journal();
             if (ordinal > 0 && journal != null && journal.script == null) {
                 journal.recorder.accept(-(ordinal + 1));
             }
@@ -513,19 +522,19 @@ public final class AITimeoutTracker {
         public boolean replayGivesUp() {
             final boolean givesUp = scripted(ordinal) || scripted(ordinal + 1);
             if (givesUp) {
-                cutJournal.scriptedCut = true;
+                journal().scriptedCut = true;
             }
             return givesUp;
         }
 
         private static boolean scripted(final long ordinal) {
-            final CutJournal journal = cutJournal;
+            final CutJournal journal = journal();
             final long[] script = journal == null ? null : journal.script;
             return ordinal != 0 && script != null && java.util.Arrays.binarySearch(script, ordinal) >= 0;
         }
 
         private static void markUnrepeatable() {
-            final CutJournal journal = cutJournal;
+            final CutJournal journal = journal();
             if (journal != null) {
                 journal.unjournaledRead = true;
             }
@@ -534,7 +543,7 @@ public final class AITimeoutTracker {
 
     /** Whether checks follow a replay's script instead of the clock; waits must not time out then. */
     public static boolean replayingCuts() {
-        final CutJournal journal = cutJournal;
+        final CutJournal journal = journal();
         return journal != null && journal.script != null;
     }
 

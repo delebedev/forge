@@ -346,6 +346,43 @@ public class AITimeoutTrackerTest {
     }
 
     @Test
+    public void threadsStartedOutsideTheJournalStayOutsideAfterTheCall() throws Exception {
+        final java.util.List<Long> cuts = new java.util.ArrayList<>();
+        AITimeoutTracker.journalCuts(cuts::add);
+        final java.util.concurrent.CountDownLatch returned = new java.util.concurrent.CountDownLatch(1);
+        final java.util.concurrent.atomic.AtomicBoolean cut = new java.util.concurrent.atomic.AtomicBoolean();
+        final Thread straggler = AITimeoutTracker.outsideJournal(() -> {
+            final Thread t = new Thread(() -> {
+                final Object armed = AITimeoutTracker.arm(AITimeoutTracker.nanoTime() - 1, false);
+                try {
+                    returned.await();
+                    AITimeoutTracker.check();
+                } catch (AITimeoutTracker.Expired e) {
+                    cut.set(true); // the clock alone cut it
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                } finally {
+                    AITimeoutTracker.disarm(armed);
+                }
+            });
+            t.start();
+            return t;
+        });
+        returned.countDown();
+        straggler.join(10_000);
+        final Object t = AITimeoutTracker.arm(AITimeoutTracker.nanoTime() - 1, false);
+        try {
+            Assert.assertTrue(cut.get(), "the straggler's check was cut by the clock");
+            Assert.assertTrue(cuts.isEmpty(), "a thread started outside the journal records no cut after the call");
+            Assert.assertThrows(AITimeoutTracker.Expired.class, AITimeoutTracker::check);
+            Assert.assertEquals(cuts, java.util.List.of(1L), "the game's next check is still number 1");
+        } finally {
+            AITimeoutTracker.disarm(t);
+            AITimeoutTracker.stopJournal();
+        }
+    }
+
+    @Test
     public void workThatOutlivedItsWaitMarksTheReplay() {
         final java.util.List<Long> cuts = new java.util.ArrayList<>();
         AITimeoutTracker.journalCuts(cuts::add);
