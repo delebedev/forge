@@ -21,6 +21,7 @@ import forge.game.ability.ApiType;
 import forge.game.card.Card;
 import forge.game.combat.CombatUtil;
 import forge.game.card.CardCollection;
+import forge.game.card.CardCollectionView;
 import forge.game.card.CardLists;
 import forge.game.card.CardPredicates;
 import forge.game.card.CounterEnumType;
@@ -958,7 +959,8 @@ public final class ActivationGuard {
         if (alreadyDone(node)) {
             return Verdict.IDLE;
         }
-        if (api == null || node.hasParam("Defined") && api != ApiType.Sacrifice) {
+        // for Sacrifice and ChooseCard, Defined names who acts, not what is affected
+        if (api == null || node.hasParam("Defined") && api != ApiType.Sacrifice && api != ApiType.ChooseCard) {
             return Verdict.USEFUL;
         }
         final Card host = node.getHostCard();
@@ -1322,17 +1324,48 @@ public final class ActivationGuard {
     }
 
     private static Verdict chooseCard(final Player ai, final SpellAbility node, final Card host) {
-        if (!node.hasParam("Choices") || readsRuntime(node.getParam("Choices"))) {
-            return Verdict.USEFUL;
+        return choosesFromNothing(ai, node) ? Verdict.IDLE_CHOICE : Verdict.USEFUL;
+    }
+
+    /**
+     * Whether a {@code ChooseCard} could choose no card, read as {@code ChooseCardEffect} reads its choices: what
+     * follows acts on the chosen cards, so the ability does nothing (Akiri, Fearless Voyager with no equipped
+     * creature). A card the cost moves out of the choice zone is no choice. Choices that depend on resolution are
+     * not read.
+     */
+    public static boolean choosesFromNothing(final Player ai, final SpellAbility sa) {
+        if (sa.hasParam("AllCards") || sa.hasParam("IncludeSpellsOnStack")
+                || sa.hasParam("Choices") && readsRuntime(sa.getParam("Choices"))) {
+            return false;
         }
-        final List<ZoneType> zones = node.hasParam("ChoiceZone") ? ZoneType.listValueOf(node.getParam("ChoiceZone"))
-                : List.of(ZoneType.Battlefield);
-        final CardCollection cards = new CardCollection();
-        for (final ZoneType z : zones) {
-            cards.addAll(ai.getGame().getCardsIn(z));
+        final Card host = sa.getHostCard();
+        CardCollectionView choices;
+        if (sa.hasParam("DefinedCards")) {
+            choices = AbilityUtils.getDefinedCards(host, sa.getParam("DefinedCards"), sa);
+        } else {
+            final List<ZoneType> zones = sa.hasParam("ChoiceZone") ? ZoneType.listValueOf(sa.getParam("ChoiceZone"))
+                    : List.of(ZoneType.Battlefield);
+            choices = ai.getGame().getCardsIn(zones);
+            if (sa.hasParam("Choices")) {
+                choices = CardLists.getValidCards(choices, sa.getParam("Choices"), ai, host, sa);
+            }
         }
-        return CardLists.getValidCards(cards, node.getParam("Choices"), ai, host, node).isEmpty()
-                ? Verdict.IDLE_CHOICE : Verdict.USEFUL;
+        if ("Chooser".equals(sa.getParam("ControlledByPlayer"))) {
+            final List<Player> choosers = AbilityUtils.getDefinedPlayers(host, sa.getParamOrDefault("Defined", "You"), sa);
+            choices = CardLists.filter(choices, c -> choosers.contains(c.getController()));
+        }
+        if (costMovesHost(sa)) {
+            choices = CardLists.filter(choices, c -> !c.equals(host));
+        }
+        return choices.isEmpty();
+    }
+
+    /** A cost that exiles, discards, sacrifices or returns the ability's own host (Holographic Double from hand). */
+    private static boolean costMovesHost(final SpellAbility sa) {
+        final Cost cost = sa.getPayCosts();
+        return cost != null && cost.getCostParts().stream().anyMatch(part -> part.payCostFromSource()
+                && (part instanceof CostExile || part instanceof CostDiscard || part instanceof CostSacrifice
+                        || part instanceof CostReturn));
     }
 
     /** A zone change that picks its card on resolution from a zone that is not the library. */
