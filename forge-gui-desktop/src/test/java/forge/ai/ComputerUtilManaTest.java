@@ -938,6 +938,20 @@ public class ComputerUtilManaTest extends SimulationTest {
     }
 
     @Test
+    public void aSummoningSickManaCreatureIsNotKeptForItsMana() {
+        // Llanowar Elves came in this turn, so its {T} can't pay: it is fodder like any 1/1, cheaper than Grizzly Bears
+        final Player p = sacrificeBoard(0, "Phyrexian Tower", "Llanowar Elves", "Grizzly Bears");
+        p.getCardsIn(ZoneType.Battlefield).forEach(c -> c.setSickness(c.getName().equals("Llanowar Elves")));
+        p.dangerouslySetController(new PlayerControllerForTests(p.getGame(), p, p.getLobbyPlayer()));
+        final SpellAbility sa = vanilla(p);
+        p.runWithController(() -> {
+            final ManaCostBeingPaid bb = cost("B B");
+            assertTrue(ComputerUtilMana.payManaCost(bb, sa, p, false) && bb.isPaid());
+        }, new PlayerControllerAi(p.getGame(), p, p.getLobbyPlayer()));
+        assertTrue(p.getCardsIn(ZoneType.Graveyard).anyMatch(c -> c.getName().equals("Llanowar Elves")));
+    }
+
+    @Test
     public void aPoolDoublerIsRecordedAmongThePayingAbilities() {
         // the refund reverses the activations on this list; Doubling Cube's output is spent from the pool
         final Player p = phyrexianBoard(true, "Doubling Cube");
