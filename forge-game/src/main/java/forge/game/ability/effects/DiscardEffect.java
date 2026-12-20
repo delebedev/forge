@@ -254,7 +254,8 @@ public class DiscardEffect extends SpellAbilityEffect {
                 // Look choice is asked even when nothing may be discarded, and then it is the whole disclosure
                 final boolean canDiscard = p.canDiscardBy(sa, true);
                 final boolean revealed = mode.startsWith("Reveal") || mode.startsWith("Look");
-                final Player choosing = canDiscard && (max > 0 || revealed) ? chooser : null;
+                final boolean asked = max > 0 || revealed;
+                final Player choosing = canDiscard && asked ? chooser : null;
                 if (mode.startsWith("Reveal")) {
                     game.getAction().revealTo(dPHand, game.getPlayers().filter(other -> other != p && other != choosing));
                 }
@@ -268,7 +269,7 @@ public class DiscardEffect extends SpellAbilityEffect {
 
                 // Reveal/Look modes disclose dPHand to the chooser; non-valid revealed cards should remain visible during the choice.
                 final DelayedReveal delayedReveal = revealed ? new DelayedReveal(dPHand, ZoneType.Hand, PlayerView.get(p)) : null;
-                toBeDiscarded = max == 0 && !revealed
+                toBeDiscarded = !asked
                         ? CardCollection.EMPTY
                         : chooser.getController().chooseCardsToDiscardFrom(p, sa, validCards, min, max, delayedReveal);
 

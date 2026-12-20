@@ -922,6 +922,22 @@ public class ComputerUtilManaTest extends SimulationTest {
     }
 
     @Test
+    public void thePaymentSacrificesTheVictimThePlanChose() {
+        // Auto payment: the plan gives Hill Giant to Phyrexian Tower and keeps Generator Servant for {C}{C}, and so
+        // must the payment
+        final Player p = sacrificeBoard(0, "Phyrexian Tower", "Generator Servant", "Hill Giant");
+        p.getCardsIn(ZoneType.Battlefield).forEach(c -> c.setSickness(false));
+        p.dangerouslySetController(new PlayerControllerForTests(p.getGame(), p, p.getLobbyPlayer()));
+        final SpellAbility sa = vanilla(p);
+        p.runWithController(() -> {
+            assertTrue(ComputerUtilMana.canPayManaCost(cost("B B C"), sa, p, false));
+            final ManaCostBeingPaid bbc = cost("B B C");
+            assertTrue(ComputerUtilMana.payManaCost(bbc, sa, p, false) && bbc.isPaid());
+        }, new PlayerControllerAi(p.getGame(), p, p.getLobbyPlayer()));
+        assertTrue(p.getCardsIn(ZoneType.Graveyard).anyMatch(c -> c.getName().equals("Hill Giant")));
+    }
+
+    @Test
     public void aPoolDoublerIsRecordedAmongThePayingAbilities() {
         // the refund reverses the activations on this list; Doubling Cube's output is spent from the pool
         final Player p = phyrexianBoard(true, "Doubling Cube");

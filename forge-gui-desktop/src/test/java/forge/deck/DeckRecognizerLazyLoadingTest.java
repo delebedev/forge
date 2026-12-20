@@ -3,13 +3,13 @@ package forge.deck;
 import forge.CardStorageReader;
 import forge.ImageKeys;
 import forge.StaticData;
+import forge.card.CardMockTestCase;
 import forge.util.Localizer;
 import forge.deck.DeckRecognizer.Token;
 import forge.deck.DeckRecognizer.TokenType;
 import org.testng.annotations.Test;
 
 import java.io.IOException;
-import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
@@ -27,25 +27,9 @@ public class DeckRecognizerLazyLoadingTest {
         try {
             importExactPrinting();
         } finally {
-            setStaticDataInstance(previous);
+            CardMockTestCase.setStaticDataInstance(previous);
         }
-    }
-
-    @Test
-    public void leavesTheSharedDatabaseAsItFound() throws IOException {
-        final StaticData previous = StaticData.instance();
-        importsExactPrintingBeforeCardIsLoaded();
         assertSame(StaticData.instance(), previous);
-    }
-
-    private static void setStaticDataInstance(final StaticData data) {
-        try {
-            final Field instance = StaticData.class.getDeclaredField("lastInstance");
-            instance.setAccessible(true);
-            instance.set(null, data);
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException(e);
-        }
     }
 
     private void importExactPrinting() throws IOException {

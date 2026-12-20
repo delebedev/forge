@@ -1513,19 +1513,19 @@ public class ComputerUtilMana {
                             sacrifice.getType().split(";"), player, host, ability);
             choices = CardLists.filter(choices, c -> !reserved.contains(c) && !selected.contains(c) &&
                     c.canBeSacrificedBy(ability, effect));
-            // Preserve mana sources, then the activator, while other payment resources remain: Phyrexian Tower
-            // sacrifices the token and keeps Generator Servant to pay {C}{C}.
-            final CardCollection manaSources = CardLists.filter(choices, c -> !c.getManaAbilities().isEmpty());
-            choices.removeAll(manaSources);
-            choices.addAll(manaSources);
-            if (choices.remove(host)) {
-                choices.add(host);
-            }
             final int amount = sacrifice.getAbilityAmount(ability);
             if (choices.size() < amount) {
                 return null;
             }
-            selected.addAll(choices.subList(0, amount));
+            // The real payment's choice, keeping the host as it does when the outlet is used again: Phyrexian Tower
+            // sacrifices the token and keeps Generator Servant to pay {C}{C}.
+            for (int i = 0; i < amount; i++) {
+                final CardCollection others = new CardCollection(choices);
+                others.remove(host);
+                final Card victim = ManaSacrifice.chooseFodder(player, others.isEmpty() ? choices : others, host);
+                choices.remove(victim);
+                selected.add(victim);
+            }
         }
         return selected;
     }

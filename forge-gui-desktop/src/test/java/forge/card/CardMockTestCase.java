@@ -205,7 +205,7 @@ public class CardMockTestCase {
         setStaticDataInstance(data);
     }
 
-    private static void setStaticDataInstance(StaticData data) {
+    public static void setStaticDataInstance(StaticData data) {
         try {
             Field instance = StaticData.class.getDeclaredField("lastInstance");
             instance.setAccessible(true);

@@ -647,7 +647,7 @@ public class ComputerUtil {
             Card prefCard = getCardPreference(ai, source, "SacCost", typeList, ability);
             if (prefCard == null && ability.isManaAbility()) {
                 // paying for mana: give up what the AI would miss least (a token, a creature that comes back)
-                prefCard = ManaSacrifice.chooseFodder(ai, typeList);
+                prefCard = ManaSacrifice.chooseFodder(ai, typeList, source);
             }
             if (prefCard == null) {
                 prefCard = ComputerUtilCard.getWorstAI(typeList);
