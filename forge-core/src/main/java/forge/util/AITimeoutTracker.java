@@ -114,7 +114,7 @@ public final class AITimeoutTracker {
                 if (s.removed) {
                     continue; // purged between lookup and lock: fetch (or create) a live slot
                 }
-                final long now = System.nanoTime();
+                final long now = nanoTime();
                 if (isStale(s, now)) {
                     s.depth = 0; // leaked session: start over
                 }
@@ -155,11 +155,13 @@ public final class AITimeoutTracker {
         Decision decision = Decision.OTHER;
         synchronized (s) {
             if (s.depth > 0 && --s.depth == 0) {
-                elapsed = System.nanoTime() - s.startNanos;
+                elapsed = nanoTime() - s.startNanos;
                 timeout = s.timeoutNanos;
                 decision = s.decision;
                 barMayBeVisible = elapsed >= SHOW_AFTER_NANOS;
-                expired = elapsed >= timeout;
+                final CutJournal journal = journal();
+                // a replay's decisions expire where its script cut them, not where its clock says
+                expired = journal != null && journal.script != null ? journal.takeScriptedCut() : elapsed >= timeout;
             }
         }
         if (expired) {
@@ -191,12 +193,12 @@ public final class AITimeoutTracker {
 
     public static boolean isActive(final long key) {
         final Slot s = SLOTS.get(key);
-        return s != null && s.depth > 0 && !isStale(s, System.nanoTime());
+        return s != null && s.depth > 0 && !isStale(s, nanoTime());
     }
 
-    /** Absolute System.nanoTime() deadline of the active session, or fallbackNanos from now when none is active. */
+    /** Absolute {@link #nanoTime()} deadline of the active session, or fallbackNanos from now when none is active. */
     public static long deadlineNanos(final long key, final long fallbackTimeoutNanos) {
-        final long now = System.nanoTime();
+        final long now = nanoTime();
         final Slot s = SLOTS.get(key);
         if (s != null && s.depth > 0 && !isStale(s, now)) {
             return s.startNanos + s.timeoutNanos;
@@ -215,7 +217,7 @@ public final class AITimeoutTracker {
         }
         final long start = s.startNanos;
         final long timeout = s.timeoutNanos;
-        final long elapsed = System.nanoTime() - start;
+        final long elapsed = nanoTime() - start;
         final long window = timeout - SHOW_AFTER_NANOS;
         if (window <= 0 || elapsed < SHOW_AFTER_NANOS || elapsed >= timeout) {
             return -1f;
@@ -240,7 +242,7 @@ public final class AITimeoutTracker {
     private static final ThreadLocal<Limit> LIMIT = ThreadLocal.withInitial(Limit::new);
 
     /**
-     * Arms this thread with an absolute System.nanoTime() deadline; returns a token for {@link #disarm}.
+     * Arms this thread with an absolute {@link #nanoTime()} deadline; returns a token for {@link #disarm}.
      * Nested arming can only tighten the deadline, never extend it.
      * Always pair with disarm() in a finally block - also on pooled threads, or the next task inherits the limit.
      * @param honourInterrupt also abort when the thread is interrupted (for worker threads that get cancel(true))
@@ -267,23 +269,295 @@ public final class AITimeoutTracker {
     /** Cheap: call it inside AI loops. Throws {@link Expired} once the armed deadline passed (no-op when not armed). */
     public static void check() {
         final Limit l = LIMIT.get();
-        if (l.armed && (System.nanoTime() - l.deadlineNanos >= 0 || (l.honourInterrupt && Thread.currentThread().isInterrupted()))) {
+        if (!l.armed) {
+            return;
+        }
+        final CutJournal journal = journal();
+        if (journal == null) {
+            if (nanoTime() - l.deadlineNanos >= 0 || (l.honourInterrupt && Thread.currentThread().isInterrupted())) {
+                throw new Expired();
+            }
+            return;
+        }
+        final long ordinal = ++journal.checks;
+        final long[] script = journal.script;
+        if (script != null) {
+            if (java.util.Arrays.binarySearch(script, ordinal) >= 0) {
+                journal.scriptedCut = true;
+                throw new Expired();
+            }
+        } else if (nanoTime() - l.deadlineNanos >= 0 || (l.honourInterrupt && Thread.currentThread().isInterrupted())) {
+            journal.recorder.accept(ordinal);
             throw new Expired();
         }
     }
 
-    /** Nanoseconds left of this thread's armed deadline (Long.MAX_VALUE when not armed). */
+    /** Nanoseconds left of this thread's armed deadline (Long.MAX_VALUE when not armed or while a replay follows a script). */
     public static long remainingNanos() {
         final Limit l = LIMIT.get();
-        return l.armed ? l.deadlineNanos - System.nanoTime() : Long.MAX_VALUE;
+        return l.armed && !replayingCuts() ? l.deadlineNanos - nanoTime() : Long.MAX_VALUE;
+    }
+
+    // ---- the AI's clock: the one time source that can change an AI decision ----
+
+    /** The AI's clock reads base plus the real time since origin times scale; real time until a test scales it. */
+    private record Clock(long base, long origin, long scale) { }
+
+    private static volatile Clock clock = new Clock(0, 0, 1);
+
+    /**
+     * The AI's clock, in nanoseconds: every time read that can change what the AI plays goes through here or through
+     * {@link #unjournaledNanoTime()} (AiClockReadsTest keeps it so). Real time unless {@link #scaleClock} sped it up.
+     */
+    public static long nanoTime() {
+        final Clock c = clock;
+        return c.base + (System.nanoTime() - c.origin) * c.scale;
+    }
+
+    /**
+     * Runs the AI's clock {@code factor} times as fast as real time from now on: every deadline and budget on it passes
+     * that much sooner, as on a device {@code factor} times slower. 1 puts it back on real time. For tests and a host's
+     * slow-device checks; a replay that follows a cut script must not notice it.
+     */
+    public static synchronized void scaleClock(final long factor) {
+        if (factor < 1) {
+            throw new IllegalArgumentException("clock scale must be at least 1");
+        }
+        clock = factor == 1 ? new Clock(0, 0, 1) : new Clock(nanoTime(), System.nanoTime(), factor);
+    }
+
+    /**
+     * The clock for an AI choice the cut journal does not record: Flat Monte Carlo's budgets and the storm solver's
+     * search. It is {@link #nanoTime()}. A replay that reads it may not decide as the recorded game did, so the read
+     * marks the replay ({@link #replayReadUnjournaledClock()}) for the host to end it instead of trusting where it
+     * got. The AI goes on as live; throwing would only reach its fallbacks, which choose otherwise just as silently.
+     */
+    public static long unjournaledNanoTime() {
+        final CutJournal journal = journal();
+        if (journal != null && journal.script != null) {
+            journal.unjournaledRead = true;
+        }
+        return nanoTime();
+    }
+
+    /**
+     * Whether the current replay may not be the recorded game, so the host must end it: it read
+     * {@link #unjournaledNanoTime()}, a replayed {@link Wait} gave up at its hang bound ({@link Wait#timedOut()}), or it
+     * reached work the recording marked as outliving its wait ({@link Wait#start()}). The mark outlasts
+     * {@link #liveCuts()} for the host to read.
+     */
+    public static boolean replayReadUnjournaledClock() {
+        final CutJournal journal = journal();
+        return journal != null && journal.unjournaledRead;
+    }
+
+    // ---- journaled cut-offs: a replayed game stops the AI where the recorded one did, whatever the clock says ----
+
+    private static final class CutJournal {
+        final java.util.function.LongConsumer recorder;
+        long checks;
+        volatile long[] script;
+        volatile boolean unjournaledRead;
+        /** The script cut something since the last session ended. */
+        volatile boolean scriptedCut;
+
+        boolean takeScriptedCut() {
+            final boolean cut = scriptedCut;
+            scriptedCut = false;
+            return cut;
+        }
+
+        CutJournal(final java.util.function.LongConsumer recorder, final long[] script) {
+            this.recorder = recorder;
+            this.script = script;
+        }
+    }
+
+    private static volatile CutJournal cutJournal;
+
+    /** Set by {@link #outsideJournal} for its work and every thread the work starts. */
+    private static final InheritableThreadLocal<Boolean> OUTSIDE_JOURNAL = new InheritableThreadLocal<>();
+
+    /** The game's journal, or null for AI work outside it ({@link #outsideJournal}). */
+    private static CutJournal journal() {
+        return Boolean.TRUE.equals(OUTSIDE_JOURNAL.get()) ? null : cutJournal;
+    }
+
+    /**
+     * Numbers every armed {@link #check()} from 1 and tells {@code recorder} the number of each check the clock cuts
+     * off. Given the same game, seed and inputs, the AI reaches the same checks in the same order, so these numbers
+     * are all a replay needs to cut where this game did. The recorder also gets the numbers of {@link Wait}s that gave
+     * up, and {@code -(n)} for work that outlived its wait; a host stores every number and passes them back to
+     * {@link #replayCuts} unchanged. The numbers only reproduce when the AI's checks run on one thread at a time, as in
+     * a single-threaded runtime.
+     */
+    public static void journalCuts(final java.util.function.LongConsumer recorder) {
+        cutJournal = new CutJournal(recorder, null);
+    }
+
+    /**
+     * Numbers checks as {@link #journalCuts} does, but cuts exactly the checks in {@code ordinals} and never reads the
+     * clock, until {@link #liveCuts()}. A replay of a recorded game then decides as the recorded game did, on a
+     * faster or slower machine alike.
+     */
+    public static void replayCuts(final java.util.function.LongConsumer recorder, final long[] ordinals) {
+        final long[] script = ordinals.clone();
+        java.util.Arrays.sort(script);
+        cutJournal = new CutJournal(recorder, script);
+    }
+
+    /** Ends a replay: the clock cuts again, numbering goes on, and its cuts go to the recorder. */
+    public static void liveCuts() {
+        final CutJournal journal = cutJournal;
+        if (journal != null) {
+            journal.script = null;
+        }
+    }
+
+    /**
+     * Runs AI work the game does not play, such as advice for a player, outside the cut journal: its checks are not
+     * numbered and the clock alone cuts them, so the game's numbers and cuts stay as they would be without it. Threads
+     * the work starts (an eval thread, a pool task) stay outside too, also when they outlive the call. Call it while the
+     * game's own AI is not running.
+     */
+    public static <T> T outsideJournal(final java.util.function.Supplier<T> work) {
+        final Boolean outer = OUTSIDE_JOURNAL.get();
+        OUTSIDE_JOURNAL.set(Boolean.TRUE);
+        try {
+            return work.get();
+        } finally {
+            OUTSIDE_JOURNAL.set(outer);
+        }
+    }
+
+    /** Stops numbering checks; the clock alone cuts again. */
+    public static void stopJournal() {
+        cutJournal = null;
+    }
+
+    /**
+     * A timed wait for AI work on another thread (an eval thread, a pool task), numbered the way {@link #check()}
+     * numbers checks, so a replay gives up where the recorded game's wait did. Make it on the waiting thread before
+     * the work is handed over. It takes two numbers, n and n + 1: the wait gave up before the work started, or after.
+     * A third record, {@code -(n + 1)}, says the work outlived its wait ({@link #outlived()}).
+     */
+    public static final class Wait {
+        private static final int NEW = 0;
+        private static final int STARTED = 1;
+        private static final int ABANDONED = 2;
+        /**
+         * How long a replay waits for work the recorded wait gave up on after it started: that work stops at its own
+         * scripted cut, so only work stuck where no check runs ever reaches this, and then the replay is marked.
+         */
+        private static final long REPLAY_HANG_NANOS = TimeUnit.SECONDS.toNanos(60);
+
+        private final long ordinal;
+        private final java.util.concurrent.atomic.AtomicInteger state = new java.util.concurrent.atomic.AtomicInteger(NEW);
+
+        public Wait() {
+            final CutJournal journal = journal();
+            if (journal == null) {
+                ordinal = 0;
+            } else {
+                ordinal = journal.checks + 1;
+                journal.checks += 2;
+            }
+        }
+
+        /**
+         * Call first in the work: false when the wait already gave up, or when a replay must skip work the recorded
+         * game gave up before it started (or whose recorded work outlived its wait, so the replay cannot repeat it).
+         */
+        public boolean start() {
+            if (!state.compareAndSet(NEW, STARTED)) {
+                return false;
+            }
+            if (scripted(-(ordinal + 1))) {
+                markUnrepeatable();
+                return false;
+            }
+            return !scripted(ordinal);
+        }
+
+        /** How long to wait for the work: {@code liveNanos} live; in a replay until it is done, within a hang bound. */
+        public long nanos(final long liveNanos) {
+            if (!replayingCuts()) {
+                return liveNanos;
+            }
+            return scripted(ordinal + 1) ? REPLAY_HANG_NANOS : Long.MAX_VALUE;
+        }
+
+        /**
+         * The wait gave up: live, a journal records it as a cut, numbered by whether the work had started; in a
+         * replay, only the hang bound gives up, so the replay is marked.
+         */
+        public void timedOut() {
+            final boolean before = state.compareAndSet(NEW, ABANDONED);
+            final CutJournal journal = journal();
+            if (ordinal <= 0 || journal == null) {
+                return;
+            }
+            if (journal.script != null) {
+                journal.unjournaledRead = true;
+            } else {
+                journal.recorder.accept(before ? ordinal : ordinal + 1);
+            }
+        }
+
+        /**
+         * The work outlived its wait and may be stopped where no check runs: a journal records that a replay cannot
+         * repeat it, and a replay reaching it is marked ({@link #replayReadUnjournaledClock()}).
+         */
+        public void outlived() {
+            final CutJournal journal = journal();
+            if (ordinal > 0 && journal != null && journal.script == null) {
+                journal.recorder.accept(-(ordinal + 1));
+            }
+        }
+
+        /**
+         * Whether a replay drops the work's result because the recorded wait gave up. The replay waited for the work
+         * instead ({@link #nanos}), and the work stopped at its own recorded cut.
+         */
+        public boolean replayGivesUp() {
+            final boolean givesUp = scripted(ordinal) || scripted(ordinal + 1);
+            if (givesUp) {
+                journal().scriptedCut = true;
+            }
+            return givesUp;
+        }
+
+        private static boolean scripted(final long ordinal) {
+            final CutJournal journal = journal();
+            final long[] script = journal == null ? null : journal.script;
+            return ordinal != 0 && script != null && java.util.Arrays.binarySearch(script, ordinal) >= 0;
+        }
+
+        private static void markUnrepeatable() {
+            final CutJournal journal = journal();
+            if (journal != null) {
+                journal.unjournaledRead = true;
+            }
+        }
+    }
+
+    /** Whether checks follow a replay's script instead of the clock; waits must not time out then. */
+    public static boolean replayingCuts() {
+        final CutJournal journal = journal();
+        return journal != null && journal.script != null;
     }
 
     /**
      * Nanoseconds left for a caller that may or may not be armed: the tighter of this thread's armed deadline
      * and the player's session deadline (or a fresh fallback timeout when there is no session).
-     * Use this instead of {@link #remainingNanos()} for waits - an unarmed caller must not wait "forever".
+     * Use this instead of {@link #remainingNanos()} for waits - outside a replay an unarmed caller must not wait
+     * "forever". While a replay follows a cut script ({@link #replayingCuts()}) it is Long.MAX_VALUE: the script, not
+     * the clock, cuts the AI, so waits do not time out.
      */
     public static long remainingNanos(final long key, final long fallbackTimeoutNanos) {
-        return Math.min(remainingNanos(), deadlineNanos(key, fallbackTimeoutNanos) - System.nanoTime());
+        if (replayingCuts()) {
+            return Long.MAX_VALUE;
+        }
+        return Math.min(remainingNanos(), deadlineNanos(key, fallbackTimeoutNanos) - nanoTime());
     }
 }

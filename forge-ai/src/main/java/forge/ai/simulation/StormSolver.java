@@ -396,22 +396,22 @@ public final class StormSolver {
      * That is how a hand with Ad Nauseam plays: the cast is made when some order of the library wins, then it is re-solved.
      */
     public static Line solve(final Player ai, final ComboPlan combos, final int maxNodes, final long budgetNanos) {
-        final long start = System.nanoTime();
+        final long start = AITimeoutTracker.unjournaledNanoTime();
         final int shuffles = shuffles();
         final long each = budgetNanos / shuffles;
         Line found = null;
         for (int i = 0; i < shuffles && found == null; i++) {
-            final long left = budgetNanos - (System.nanoTime() - start);
+            final long left = budgetNanos - (AITimeoutTracker.unjournaledNanoTime() - start);
             if (left <= 0) {
                 break;
             }
             found = solveShuffle(ai, combos, maxNodes, Math.min(left, each), i);
         }
-        return found == null ? null : new Line(found.steps, found.nodes, System.nanoTime() - start);
+        return found == null ? null : new Line(found.steps, found.nodes, AITimeoutTracker.unjournaledNanoTime() - start);
     }
 
     private static Line solveShuffle(final Player ai, final ComboPlan combos, final int maxNodes, final long budgetNanos, final int variant) {
-        final long start = System.nanoTime();
+        final long start = AITimeoutTracker.unjournaledNanoTime();
         final Game game = ai.getGame();
         final GameSimulator root = new GameSimulator(game, ai);
         HiddenInfoShuffler.shuffle(root.getSimulatedGameState(), root.getGameCopier(), ai, new Random(game.getPhaseHandler().getTurn() + 7919L * variant),
@@ -440,7 +440,7 @@ public final class StormSolver {
         if (TRACE) {
             trail.append(" | picker: ").append(new SpellAbilityPicker(ai).explainCandidates());
         }
-        while (!open.isEmpty() && nodes < maxNodes && System.nanoTime() - start < budgetNanos && !lowMemory()) {
+        while (!open.isEmpty() && nodes < maxNodes && AITimeoutTracker.unjournaledNanoTime() - start < budgetNanos && !lowMemory()) {
             final Node node = open.poll();
             final GameSimulator nodeSim = materialize(node, live, cap);
             if (nodeSim == null) {
@@ -460,7 +460,7 @@ public final class StormSolver {
                 if (host != null && ComboPlan.isStormFinisher(host) && ComboPlan.stormIsLethal(simAi, host)) {
                     final List<Step> steps = new ArrayList<>(node.steps);
                     steps.add(new Step(sa));
-                    return new Line(Collections.unmodifiableList(steps), nodes, System.nanoTime() - start);
+                    return new Line(Collections.unmodifiableList(steps), nodes, AITimeoutTracker.unjournaledNanoTime() - start);
                 }
             }
             for (final SpellAbility sa : moves) {
@@ -472,7 +472,7 @@ public final class StormSolver {
                 if (fromGy && node.gyCast.contains(host.getId())) {
                     continue; // Gaea's Will exiles it after the first cast
                 }
-                if (System.nanoTime() - start >= budgetNanos || lowMemory()) {
+                if (AITimeoutTracker.unjournaledNanoTime() - start >= budgetNanos || lowMemory()) {
                     break;
                 }
                 final GameSimulator child = playOn(nodeSim, sa);
@@ -519,7 +519,7 @@ public final class StormSolver {
                 for (final SpellAbility sa : moves) {
                     final Card host = sa.getHostCard();
                     if (host == null || !sa.isSpell() || !ComboPlan.isHellbentTutor(host)
-                            || System.nanoTime() - start >= budgetNanos || lowMemory()) {
+                            || AITimeoutTracker.unjournaledNanoTime() - start >= budgetNanos || lowMemory()) {
                         continue;
                     }
                     final GameSimulator child = tutorWithDiscardMana(nodeSim, sa, discardMana);
@@ -551,7 +551,7 @@ public final class StormSolver {
         if (setupSteps != null && setupBest - setupStart >= SETUP_MIN_GAIN) {
             lastSetup = Collections.unmodifiableList(setupSteps);
         }
-        lastDiagnostic = "start {" + startState + "} searched " + nodes + " states in " + (System.nanoTime() - start) / 1_000_000
+        lastDiagnostic = "start {" + startState + "} searched " + nodes + " states in " + (AITimeoutTracker.unjournaledNanoTime() - start) / 1_000_000
                 + " ms (" + (open.isEmpty() ? "all explored" : nodes >= maxNodes ? "state limit" : lowMemory() ? "memory limit" : "time limit")
                 + ", games kept " + cap + ", heap " + heap() + "); best score " + bestScore + " after " + bestSteps + " {" + bestState + "}" + trail;
         return null;
@@ -705,10 +705,10 @@ public final class StormSolver {
         if (rt.totalMemory() - rt.freeMemory() <= rt.maxMemory() * MEMORY_LIMIT) {
             return false;
         }
-        final long now = System.nanoTime();
+        final long now = AITimeoutTracker.unjournaledNanoTime();
         if (now - lastGc > 1_000_000_000L) {
             System.gc();
-            lastGc = System.nanoTime();
+            lastGc = AITimeoutTracker.unjournaledNanoTime();
         }
         return rt.totalMemory() - rt.freeMemory() > rt.maxMemory() * MEMORY_LIMIT;
     }

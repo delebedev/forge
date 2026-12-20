@@ -71,6 +71,14 @@ public class MyRandom {
     /** Number of random draws made so far on the current thread's stream. Used by undo to detect that randomness was consumed. */
     public static long callCount() { return random.get().callCount(); }
 
+    /**
+     * Draws made so far on {@code stream}, a stream {@link #getRandom()} returned: a host reads its game's stream from
+     * another thread this way. -1 for a stream this class did not wrap.
+     */
+    public static long callCount(final Random stream) {
+        return stream instanceof CountingRandom ? ((CountingRandom) stream).callCount() : -1;
+    }
+
     // Debug only (-Dforge.undo.debug=true): tally draws by thread and call site, to find who consumes randomness.
     private static final boolean TRACE = Boolean.getBoolean("forge.undo.debug");
     private static final Map<String, LongAdder> SITES = new ConcurrentHashMap<>();
@@ -118,7 +126,19 @@ public class MyRandom {
      * @param random the random
      */
     public static void setRandom(Random random) {
-        MyRandom.random.set(random instanceof CountingRandom ? (CountingRandom) random : new CountingRandom(random));
+        final CountingRandom stream = random instanceof CountingRandom ? (CountingRandom) random : new CountingRandom(random);
+        MyRandom.random.set(stream);
+        lastSet = stream;
+    }
+
+    private static volatile Random lastSet;
+
+    /**
+     * The stream {@link #setRandom} set last, on any thread, or null: a host that runs one game at a time reads its
+     * game's stream position this way with {@link #callCount(Random)}, from a thread that does not share it.
+     */
+    public static Random lastSet() {
+        return lastSet;
     }
 
     public static int[] splitIntoRandomGroups(final int value, final int numGroups) {

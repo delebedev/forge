@@ -6,10 +6,12 @@ import forge.game.card.Card;
 import forge.game.combat.Combat;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
+import forge.util.AITimeoutTracker;
 import org.testng.AssertJUnit;
 import org.testng.annotations.Test;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -122,5 +124,35 @@ public class AiAttackControllerOrderTest extends AITest {
         }
         AssertJUnit.assertEquals("done", results.get(0));
         AssertJUnit.assertNull(results.get(1));
+    }
+
+    @Test
+    public void aReplayDropsWhatTheRecordedTimeoutCancelled() {
+        // the late task runs no check, so only the pool's timeout cuts it: the journal must record that
+        final CountDownLatch release = new CountDownLatch(1);
+        final List<Callable<String>> tasks = List.of(() -> "done", () -> {
+            release.await(30, TimeUnit.SECONDS);
+            return "late";
+        });
+        final List<Long> cuts = new ArrayList<>();
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        AITimeoutTracker.journalCuts(cuts::add);
+        try {
+            AssertJUnit.assertEquals(Arrays.asList("done", null),
+                    AiAttackController.invokeAllInOrder(executor, tasks, TimeUnit.MILLISECONDS.toNanos(200)));
+            AssertJUnit.assertEquals("the late task's timeout, after it started", List.of(4L), cuts);
+
+            // the replay waits for the late task, which finishes on a faster machine, and still drops it
+            release.countDown();
+            AITimeoutTracker.replayCuts(c -> AssertJUnit.fail("a replay records no cuts"), new long[] {4});
+            AssertJUnit.assertEquals(Arrays.asList("done", null),
+                    AiAttackController.invokeAllInOrder(executor, tasks, Long.MAX_VALUE));
+            AITimeoutTracker.replayCuts(c -> { }, new long[0]);
+            AssertJUnit.assertEquals(List.of("done", "late"),
+                    AiAttackController.invokeAllInOrder(executor, tasks, Long.MAX_VALUE));
+        } finally {
+            AITimeoutTracker.stopJournal();
+            executor.shutdownNow();
+        }
     }
 }

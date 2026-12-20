@@ -1,6 +1,10 @@
 package forge.ai.simulation;
 
 import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+import java.util.concurrent.TimeUnit;
 import java.util.Map;
 
 import forge.game.zone.ZoneType;
@@ -18,7 +22,9 @@ import forge.game.card.Card;
 import forge.game.combat.Combat;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
+import forge.game.spellability.SpellAbility;
 import forge.util.AITimeoutTracker;
+import forge.util.MyRandom;
 
 /**
  * Scenario tests for the cooperative AI deadline (PR #12265).
@@ -132,6 +138,138 @@ public class AITimeoutScenarioTest extends SimulationTest {
 
         Assert.assertTrue(combat.getBlockers(elf).contains(bear1) && combat.getBlockers(elf).contains(bear2),
                 "completeRequiredBlocks must still honour the lure after a timeout");
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // 2b. a replay cuts where the recorded game did, whatever its own clock says
+    // ---------------------------------------------------------------------------------------------
+
+    @Test
+    public void replayedBlocksFollowTheRecordedCutsNotTheClock() {
+        final List<Long> cuts = new ArrayList<>();
+        final List<Long> none = new ArrayList<>();
+
+        // recorded on a slow machine: the AI's clock runs past the limit, so it does not block
+        AITimeoutTracker.journalCuts(cuts::add);
+        final Decision slow = goodBlock(true);
+        Assert.assertTrue(slow.blocks.isEmpty(), "setup: the cut decision blocks nothing");
+        Assert.assertFalse(cuts.isEmpty(), "setup: the clock cut the recorded decision");
+
+        // recorded on a fast machine: no cut, the AI blocks
+        AITimeoutTracker.journalCuts(none::add);
+        final Decision fast = goodBlock(false);
+        Assert.assertTrue(fast.blocks.contains("Centaur Courser"), "setup: the uncut decision blocks");
+        Assert.assertTrue(fast.draws > slow.draws, "setup: only the uncut decision draws for the random trade, so a"
+                + " replay that leaves the stream elsewhere fails below");
+        Assert.assertTrue(none.isEmpty(), "setup: nothing cut the fast decision");
+
+        // each replayed on the other machine decides as recorded and leaves the random stream where it did
+        AITimeoutTracker.replayCuts(c -> Assert.fail("a replay records no cuts"), cuts.stream().mapToLong(Long::longValue).toArray());
+        Assert.assertEquals(goodBlock(false), slow, "a fast replay of the slow game");
+        AITimeoutTracker.replayCuts(c -> Assert.fail("a replay records no cuts"), new long[0]);
+        Assert.assertEquals(goodBlock(true), fast, "a slow replay of the fast game");
+    }
+
+    private record Decision(List<String> blocks, long draws) { }
+
+    @Test
+    public void replayedSpellsFollowTheRecordedEvalWaitNotTheClock() throws InterruptedException {
+        final List<Long> none = new ArrayList<>();
+        AITimeoutTracker.journalCuts(none::add);
+        final Decision fast = castBears(false);
+        Assert.assertEquals(fast.blocks, List.of("Grizzly Bears"), "setup: the uncut decision casts the bears");
+        Assert.assertTrue(none.isEmpty(), "setup: nothing cut the fast decision");
+        AITimeoutTracker.replayCuts(c -> Assert.fail("a replay records no cuts"), new long[0]);
+        Assert.assertEquals(castBears(true), fast, "a slow replay of the fast game waits for the eval thread");
+        Assert.assertFalse(AITimeoutTracker.replayReadUnjournaledClock(), "the slow replay repeated the fast game");
+
+        // recorded on a slow machine, the eval wait gives up before the eval thread starts (only the wait can record
+        // that cut) or after (the thread's own check records one too). Which, is a thread race this setup does not
+        // force: each recording must replay whichever it got. AITimeoutTrackerTest covers each shape on its own.
+        for (int i = 0; i < 10; i++) {
+            final List<Long> cuts = new ArrayList<>();
+            AITimeoutTracker.journalCuts(cuts::add);
+            final Decision slow = castBears(true);
+            Assert.assertTrue(slow.blocks.isEmpty(), "setup: the cut decision casts nothing");
+            AITimeoutTracker.replayCuts(c -> Assert.fail("a replay records no cuts"),
+                    cuts.stream().mapToLong(Long::longValue).toArray());
+            Assert.assertEquals(castBears(false), slow, "a fast replay of the slow game, cut at " + cuts);
+            Assert.assertFalse(AITimeoutTracker.replayReadUnjournaledClock(), "the replay repeated the game cut at " + cuts);
+        }
+    }
+
+    /** The AI's second main phase with Grizzly Bears in hand and two Forests: what it casts and how far the stream moved. */
+    private Decision castBears(final boolean expired) throws InterruptedException {
+        final Game game = initAndCreateGame();
+        final Player ai = aiPlayer(game, 0);
+        addCard("Forest", ai);
+        addCard("Forest", ai);
+        addCardToZone("Grizzly Bears", ai, ZoneType.Hand);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, ai);
+        game.getAction().checkStateEffects(true);
+        MyRandom.setRandom(new Random(7));
+        final long before = MyRandom.callCount();
+        final long key = AITimeoutTracker.key(game.getId(), ai.getId());
+        AITimeoutTracker.scaleClock(expired ? 1_000_000 : 1);
+        AITimeoutTracker.begin(key, TimeUnit.SECONDS.toNanos(15));
+        final List<SpellAbility> chosen;
+        try {
+            if (expired) {
+                // well past the limit on this clock before the AI starts: the eval wait gives up at once, before or
+                // after the eval thread starts
+                Thread.sleep(2);
+            }
+            chosen = ((PlayerControllerAi) ai.getController()).chooseSpellAbilityToPlay();
+        } finally {
+            AITimeoutTracker.end(key);
+            AITimeoutTracker.scaleClock(1);
+        }
+        final List<String> cast = new ArrayList<>();
+        if (chosen != null) {
+            for (final SpellAbility sa : chosen) {
+                cast.add(sa.getHostCard().getName());
+            }
+        }
+        return new Decision(cast, MyRandom.callCount() - before);
+    }
+
+    /**
+     * A 3/3 that can kill an attacking 2/2 and survive, and a 2/2 that can only trade with a second one, which the AI
+     * decides at random; whether the AI blocks and how far the random stream moved.
+     */
+    private Decision goodBlock(final boolean expired) {
+        final Game game = initAndCreateGame();
+        final Player attacker = game.getPlayers().get(1);
+        final Player ai = aiPlayer(game, 0);
+        final Card bear = addCard("Grizzly Bears", attacker);
+        final Card otherBear = addCard("Grizzly Bears", attacker);
+        addCard("Centaur Courser", ai);
+        addCard("Grizzly Bears", ai);
+        final Combat combat = attack(game, attacker, ai, bear, otherBear);
+        MyRandom.setRandom(new Random(7));
+        final long before = MyRandom.callCount();
+        // the session AiController nests in, with the browser's 15 s limit. A slow device is the AI's one clock run
+        // a million times as fast: the limit is gone within microseconds, and every read the AI makes sees it.
+        final long key = AITimeoutTracker.key(game.getId(), ai.getId());
+        AITimeoutTracker.scaleClock(expired ? 1_000_000 : 1);
+        AITimeoutTracker.begin(key, TimeUnit.SECONDS.toNanos(15));
+        try {
+            aiOf(ai).declareBlockersFor(ai, combat);
+        } finally {
+            AITimeoutTracker.end(key);
+            AITimeoutTracker.scaleClock(1);
+        }
+        final List<String> blocks = new ArrayList<>();
+        for (final Card c : combat.getAllBlockers()) {
+            blocks.add(c.getName());
+        }
+        return new Decision(blocks, MyRandom.callCount() - before);
+    }
+
+    @AfterMethod
+    public void stopCutJournal() {
+        AITimeoutTracker.stopJournal();
+        AITimeoutTracker.scaleClock(1);
     }
 
     // ---------------------------------------------------------------------------------------------

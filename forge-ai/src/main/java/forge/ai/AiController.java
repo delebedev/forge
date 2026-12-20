@@ -3395,8 +3395,12 @@ public class AiController {
         final long timeoutNanos = TimeUnit.SECONDS.toNanos(game.getAITimeout());
         AITimeoutTracker.begin(aiId, timeoutNanos, AITimeoutTracker.Decision.SPELL);
         final long deadlineNanos = AITimeoutTracker.deadlineNanos(aiId, timeoutNanos);
+        final AITimeoutTracker.Wait wait = new AITimeoutTracker.Wait();
         FutureTask<List<SpellAbility>> future = new FutureTask<>(() -> {
             final List<SpellAbility> approvedPlays = new ArrayList<>();
+            if (!wait.start()) {
+                return approvedPlays;
+            }
             // the eval thread aborts itself at the shared deadline (or when cancelled) instead of running on as a zombie
             final Object evalLimit = AITimeoutTracker.arm(deadlineNanos, true);
             try {
@@ -3506,8 +3510,15 @@ public class AiController {
         t.start();
         try {
             // wait only for what is left of the shared deadline (not a fresh full timeout per call)
-            return future.get(Math.max(0, deadlineNanos - System.nanoTime()), TimeUnit.NANOSECONDS);
+            final List<SpellAbility> approved = future.get(
+                    wait.nanos(Math.max(0, AITimeoutTracker.remainingNanos(aiId, timeoutNanos))), TimeUnit.NANOSECONDS);
+            // a replay waited for the eval thread, which stopped at its recorded cut; where the recorded wait gave up
+            // first, it plays nothing, as the timeout below does
+            return wait.replayGivesUp() ? Collections.emptyList() : approved;
         } catch (InterruptedException | ExecutionException | TimeoutException e) {
+            if (e instanceof TimeoutException) {
+                wait.timedOut(); // first: work that has not started yet then never does
+            }
             e.printStackTrace();
             if (e instanceof TimeoutException) {
                 // log where the eval thread currently is - each timeout doubles as a
@@ -3536,6 +3547,8 @@ public class AiController {
                 Thread.currentThread().interrupt();
             }
             if (t.isAlive()) {
+                // where it stops now no check decides, so a replay could not repeat it
+                wait.outlived();
                 // last resort, see #8302: the eval thread may be stuck inside a single
                 // evaluation or an infinite loop and never reach the cooperative exit
                 try {
