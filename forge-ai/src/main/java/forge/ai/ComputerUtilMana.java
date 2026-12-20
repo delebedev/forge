@@ -1258,7 +1258,9 @@ public class ComputerUtilMana {
                 continue;
             }
 
-            final CardCollection sacrifices = test ? planManaSacrifices(saPayment, ai, reservedSacrifices, effect) : null;
+            final boolean keepManaSources = ManaSacrifice.isSacrificeMana(saPayment) && needsManaAfter(cost, saPayment, ai, toPay);
+            final CardCollection sacrifices = test
+                    ? planManaSacrifices(saPayment, ai, reservedSacrifices, effect, keepManaSources) : null;
             if (test && sacrifices == null) {
                 saExcludeList.add(saPayment);
                 continue;
@@ -1352,7 +1354,7 @@ public class ComputerUtilMana {
             } else {
                 final CostPayment pay = new CostPayment(saPayment.getPayCosts(), saPayment);
                 final boolean preserveSource = sacrificeUses.getOrDefault(saPayment, 0) > 1;
-                if (!pay.payComputerCosts(new AiCostDecision(ai, saPayment, effect, true, preserveSource))) {
+                if (!pay.payComputerCosts(new AiCostDecision(ai, saPayment, effect, true, preserveSource, keepManaSources))) {
                     saPayment.setXManaCostPaid(null);
                     // saList can be a reordered copy, so exclude through the list that is applied on every pass
                     saExcludeList.add(saPayment);
@@ -1493,9 +1495,21 @@ public class ComputerUtilMana {
                 !ability.isPwAbility() && !ability.isBoast() && !ability.isExhaust() && !ability.isPowerUp();
     }
 
+    /**
+     * Whether {@code cost} still needs mana after what this sacrifice outlet makes is spent on it: only then is a mana
+     * source worth keeping from the sacrifice. Phyrexian Tower's {B}{B} pays all of Bad Moon, so Llanowar Elves is
+     * no reason to give up a bigger creature.
+     */
+    private static boolean needsManaAfter(final ManaCostBeingPaid cost, final SpellAbility outlet, final Player ai,
+            final ManaCostShard toPay) {
+        final ManaCostBeingPaid after = new ManaCostBeingPaid(cost);
+        payMultipleMana(after, predictManaReplacement(outlet, ai, toPay), ai);
+        return !after.isPaid();
+    }
+
     /** Plan distinct sacrifices without paying costs or changing the live battlefield. */
     private static CardCollection planManaSacrifices(final SpellAbility ability, final Player player,
-            final CardCollection reserved, final boolean effect) {
+            final CardCollection reserved, final boolean effect, final boolean keepManaSources) {
         final CardCollection selected = new CardCollection();
         for (final CostPart part : ability.getPayCosts().getCostParts()) {
             if (!(part instanceof CostSacrifice sacrifice)) {
@@ -1522,7 +1536,8 @@ public class ComputerUtilMana {
             for (int i = 0; i < amount; i++) {
                 final CardCollection others = new CardCollection(choices);
                 others.remove(host);
-                final Card victim = ManaSacrifice.chooseFodder(player, others.isEmpty() ? choices : others, host);
+                final Card victim = ManaSacrifice.chooseFodder(player, others.isEmpty() ? choices : others, host,
+                        keepManaSources);
                 choices.remove(victim);
                 selected.add(victim);
             }

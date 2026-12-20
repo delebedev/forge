@@ -952,6 +952,22 @@ public class ComputerUtilManaTest extends SimulationTest {
     }
 
     @Test
+    public void aManaCreatureIsNotKeptWhenTheOutletPaysTheRest() {
+        // Phyrexian Tower's {B}{B} pays all of {1}{B}: Llanowar Elves' mana is not needed, so it is given up before
+        // Craterhoof Behemoth, in the plan and in the payment
+        final Player p = sacrificeBoard(0, "Phyrexian Tower", "Llanowar Elves", "Craterhoof Behemoth");
+        p.getCardsIn(ZoneType.Battlefield).forEach(c -> c.setSickness(false));
+        p.dangerouslySetController(new PlayerControllerForTests(p.getGame(), p, p.getLobbyPlayer()));
+        final SpellAbility sa = vanilla(p);
+        p.runWithController(() -> {
+            assertTrue(ComputerUtilMana.canPayManaCost(cost("1 B"), sa, p, false));
+            final ManaCostBeingPaid oneB = cost("1 B");
+            assertTrue(ComputerUtilMana.payManaCost(oneB, sa, p, false) && oneB.isPaid());
+        }, new PlayerControllerAi(p.getGame(), p, p.getLobbyPlayer()));
+        assertTrue(p.getCardsIn(ZoneType.Battlefield).anyMatch(c -> c.getName().equals("Craterhoof Behemoth")));
+    }
+
+    @Test
     public void aPoolDoublerIsRecordedAmongThePayingAbilities() {
         // the refund reverses the activations on this list; Doubling Cube's output is spent from the pool
         final Player p = phyrexianBoard(true, "Doubling Cube");

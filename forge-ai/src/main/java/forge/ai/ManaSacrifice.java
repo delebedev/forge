@@ -202,15 +202,18 @@ public final class ManaSacrifice {
     }
 
     /**
-     * Which permanent to give up out of these to pay for {@code ability}: one that is not another mana source able to pay
-     * now while such a choice remains (the payment may still need its mana), and among those the one the AI would miss least (see
-     * {@link #sacrificeValue}). A test payment plans its sacrifices with the same choice.
+     * Which permanent to give up out of these to pay for {@code ability}: the one the AI would miss least (see
+     * {@link #sacrificeValue}). While the payment still needs mana after the outlet's own ({@code keepManaSources}), one
+     * that is not another mana source able to pay now is given up first, while such a choice remains. A test payment
+     * plans its sacrifices with the same choice.
      */
-    public static Card chooseFodder(final Player ai, final CardCollectionView candidates, final Card host) {
+    public static Card chooseFodder(final Player ai, final CardCollectionView candidates, final Card host,
+            final boolean keepManaSources) {
         Card best = null;
         long bestRank = Long.MAX_VALUE;
         for (final Card c : candidates) {
-            final long rank = (c.equals(host) || !makesManaNow(ai, c) ? 0L : 1L << 32) + sacrificeValue(ai, c);
+            final boolean kept = keepManaSources && !c.equals(host) && makesManaNow(ai, c);
+            final long rank = (kept ? 1L << 32 : 0L) + sacrificeValue(ai, c);
             if (rank < bestRank) {
                 bestRank = rank;
                 best = c;

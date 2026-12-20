@@ -30,6 +30,8 @@ public class AiCostDecision extends CostDecisionMakerBase {
     private final CardCollection discarded;
     private final CardCollection tapped;
     private final boolean preserveManaSource;
+    /** The payment still needs mana after this ability's: sacrifice other mana sources that can pay now last. */
+    private final boolean keepManaSources;
     /** What the sacrifice parts decided so far have chosen: a permanent can be sacrificed for one of them only. */
     private final CardCollection sacrificed = new CardCollection();
 
@@ -41,9 +43,15 @@ public class AiCostDecision extends CostDecisionMakerBase {
     }
 
     AiCostDecision(Player ai0, SpellAbility sa, final boolean effect, final boolean payMana, final boolean preserveManaSource) {
+        this(ai0, sa, effect, payMana, preserveManaSource, false);
+    }
+
+    AiCostDecision(Player ai0, SpellAbility sa, final boolean effect, final boolean payMana, final boolean preserveManaSource,
+            final boolean keepManaSources) {
         super(ai0, effect, sa, sa.getHostCard());
 
         this.preserveManaSource = preserveManaSource;
+        this.keepManaSources = keepManaSources;
         discarded = new CardCollection();
         tapped = new CardCollection();
         Set<Card> tappedForMana = AiCardMemory.getMemorySet(ai0, MemorySet.PAYS_TAP_COST);
@@ -531,14 +539,27 @@ public class AiCostDecision extends CostDecisionMakerBase {
         if (ability.getParamOrDefault("AILogic", "").startsWith("AristocratCounters")) {
             exclude.add(source);
         }
+        // the same order as the test payment's plan: the source last when it is used again, then mana sources
+        final CardCollection manaSources = keepManaSources
+                ? CardLists.filter(player.getCardsIn(ZoneType.Battlefield), m -> !m.equals(source) && ManaSacrifice.makesManaNow(player, m))
+                : new CardCollection();
         CardCollectionView list = null;
-        if (preserveManaSource) {
-            final CardCollection withoutSource = new CardCollection(exclude);
-            withoutSource.add(source);
-            list = aic.chooseSacrificeType(cost.getType(), ability, isEffect(), c, withoutSource);
-        }
-        if (list == null) {
-            list = aic.chooseSacrificeType(cost.getType(), ability, isEffect(), c, exclude);
+        for (final boolean withoutSource : preserveManaSource ? new boolean[] {true, false} : new boolean[] {false}) {
+            final CardCollection excluded = new CardCollection(exclude);
+            if (withoutSource) {
+                excluded.add(source);
+            }
+            if (!manaSources.isEmpty()) {
+                final CardCollection keep = new CardCollection(excluded);
+                keep.addAll(manaSources);
+                list = aic.chooseSacrificeType(cost.getType(), ability, isEffect(), c, keep);
+            }
+            if (list == null) {
+                list = aic.chooseSacrificeType(cost.getType(), ability, isEffect(), c, excluded);
+            }
+            if (list != null) {
+                break;
+            }
         }
         if (list == null) {
             return null;
