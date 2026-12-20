@@ -1,6 +1,9 @@
 package forge.ai.simulation;
 
 import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
 import java.util.Map;
 
 import forge.game.zone.ZoneType;
@@ -19,6 +22,7 @@ import forge.game.combat.Combat;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.util.AITimeoutTracker;
+import forge.util.MyRandom;
 
 /**
  * Scenario tests for the cooperative AI deadline (PR #12265).
@@ -132,6 +136,75 @@ public class AITimeoutScenarioTest extends SimulationTest {
 
         Assert.assertTrue(combat.getBlockers(elf).contains(bear1) && combat.getBlockers(elf).contains(bear2),
                 "completeRequiredBlocks must still honour the lure after a timeout");
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // 2b. a replay cuts where the recorded game did, whatever its own clock says
+    // ---------------------------------------------------------------------------------------------
+
+    @Test
+    public void replayedBlocksFollowTheRecordedCutsNotTheClock() {
+        final List<Long> cuts = new ArrayList<>();
+        final List<Long> none = new ArrayList<>();
+
+        // recorded on a slow machine: the deadline is gone before the AI starts, so it does not block
+        AITimeoutTracker.journalCuts(cuts::add);
+        final Decision slow = goodBlock(true);
+        Assert.assertTrue(slow.blocks.isEmpty(), "setup: the cut decision blocks nothing");
+        Assert.assertFalse(cuts.isEmpty(), "setup: the clock cut the recorded decision");
+
+        // recorded on a fast machine: no cut, the AI blocks
+        AITimeoutTracker.journalCuts(none::add);
+        final Decision fast = goodBlock(false);
+        Assert.assertEquals(fast.blocks, List.of("Centaur Courser"), "setup: the uncut decision blocks");
+        Assert.assertTrue(none.isEmpty(), "setup: nothing cut the fast decision");
+
+        // each replayed on the other machine decides as recorded and leaves the random stream where it did
+        AITimeoutTracker.replayCuts(c -> Assert.fail("a replay records no cuts"), cuts.stream().mapToLong(Long::longValue).toArray());
+        Assert.assertEquals(goodBlock(false), slow, "a fast replay of the slow game");
+        AITimeoutTracker.replayCuts(c -> Assert.fail("a replay records no cuts"), new long[0]);
+        Assert.assertEquals(goodBlock(true), fast, "a slow replay of the fast game");
+    }
+
+    private record Decision(List<String> blocks, long draws) { }
+
+    /** A 3/3 that can kill an attacking 2/2 and survive; whether the AI blocks and how far the random stream moved. */
+    private Decision goodBlock(final boolean expired) {
+        final Game game = initAndCreateGame();
+        final Player attacker = game.getPlayers().get(1);
+        final Player ai = aiPlayer(game, 0);
+        final Card bear = addCard("Grizzly Bears", attacker);
+        addCard("Centaur Courser", ai);
+        final Combat combat = attack(game, attacker, ai, bear);
+        MyRandom.setRandom(new Random(7));
+        final long before = MyRandom.callCount();
+        // the session AiController nests in, under its own key: gone before the AI starts
+        final long key = AITimeoutTracker.key(game.getId(), ai.getId());
+        if (expired) {
+            AITimeoutTracker.begin(key, EXPIRED_NANOS);
+            try {
+                Thread.sleep(20);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        try {
+            aiOf(ai).declareBlockersFor(ai, combat);
+        } finally {
+            if (expired) {
+                AITimeoutTracker.end(key);
+            }
+        }
+        final List<String> blocks = new ArrayList<>();
+        for (final Card c : combat.getAllBlockers()) {
+            blocks.add(c.getName());
+        }
+        return new Decision(blocks, MyRandom.callCount() - before);
+    }
+
+    @AfterMethod
+    public void stopCutJournal() {
+        AITimeoutTracker.stopJournal();
     }
 
     // ---------------------------------------------------------------------------------------------

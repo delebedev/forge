@@ -192,4 +192,62 @@ public class AITimeoutTrackerTest {
         }
         Assert.assertTrue(reports.isEmpty());
     }
+
+    @Test
+    public void journalNumbersArmedChecksAndRecordsTheOnesTheClockCuts() {
+        final java.util.List<Long> cuts = new java.util.ArrayList<>();
+        AITimeoutTracker.journalCuts(cuts::add);
+        try {
+            AITimeoutTracker.check(); // not armed: not numbered
+            final Object live = AITimeoutTracker.arm(System.nanoTime() + 10 * SEC, false);
+            AITimeoutTracker.check();
+            AITimeoutTracker.check();
+            AITimeoutTracker.disarm(live);
+            final Object late = AITimeoutTracker.arm(System.nanoTime() - 1, false);
+            try {
+                AITimeoutTracker.check();
+                Assert.fail("expected Expired");
+            } catch (AITimeoutTracker.Expired expected) {
+                // ok
+            } finally {
+                AITimeoutTracker.disarm(late);
+            }
+            Assert.assertEquals(cuts, java.util.List.of(3L));
+        } finally {
+            AITimeoutTracker.stopJournal();
+        }
+    }
+
+    @Test
+    public void replayCutsTheScriptedChecksAndNeverReadsTheClock() {
+        final java.util.List<Long> cuts = new java.util.ArrayList<>();
+        AITimeoutTracker.replayCuts(cuts::add, new long[] {2});
+        try {
+            final Object late = AITimeoutTracker.arm(System.nanoTime() - 1, false);
+            try {
+                AITimeoutTracker.check(); // past its deadline, but the recorded game was not cut here
+                Assert.assertEquals(AITimeoutTracker.remainingNanos(), Long.MAX_VALUE);
+                Assert.assertEquals(AITimeoutTracker.remainingNanos(0, SEC), Long.MAX_VALUE);
+                try {
+                    AITimeoutTracker.check();
+                    Assert.fail("the recorded cut must repeat");
+                } catch (AITimeoutTracker.Expired expected) {
+                    // ok
+                }
+                AITimeoutTracker.liveCuts();
+                try {
+                    AITimeoutTracker.check();
+                    Assert.fail("live again: the clock cuts");
+                } catch (AITimeoutTracker.Expired expected) {
+                    // ok
+                }
+            } finally {
+                AITimeoutTracker.disarm(late);
+            }
+            Assert.assertEquals(cuts, java.util.List.of(3L));
+            Assert.assertFalse(AITimeoutTracker.replayingCuts());
+        } finally {
+            AITimeoutTracker.stopJournal();
+        }
+    }
 }
