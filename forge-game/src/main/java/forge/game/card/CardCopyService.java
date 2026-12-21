@@ -258,11 +258,13 @@ public class CardCopyService {
         // copy EffectSource for description
         newCopy.setEffectSource(getLKICopy(copyFrom.getEffectSource(), cachedMap));
 
-        if (copyFrom.isFlipCard()) {
+        // the card's rules can promise a face its states lack (a token copy of a face-down double-faced card has only
+        // the face-down characteristics), so each branch also checks the states are there
+        if (copyFrom.isFlipCard() && copyFrom.getState(CardStateName.Flipped) != null) {
             newCopy.getState(CardStateName.Original).copyFrom(copyFrom.getState(CardStateName.Original), true);
             newCopy.addAlternateState(CardStateName.Flipped, false);
             newCopy.getState(CardStateName.Flipped).copyFrom(copyFrom.getState(CardStateName.Flipped), true);
-        } else if (copyFrom.isTransformable()) {
+        } else if (copyFrom.isTransformable() && copyFrom.getState(CardStateName.Backside) != null) {
             newCopy.getState(CardStateName.Original).copyFrom(copyFrom.getState(CardStateName.Original), true);
             newCopy.addAlternateState(CardStateName.Backside, false);
             newCopy.getState(CardStateName.Backside).copyFrom(copyFrom.getState(CardStateName.Backside), true);
@@ -274,7 +276,8 @@ public class CardCopyService {
             newCopy.getState(CardStateName.Original).copyFrom(copyFrom.getState(CardStateName.Original), true);
             newCopy.addAlternateState(CardStateName.PreparedSpell, false);
             newCopy.getState(CardStateName.PreparedSpell).copyFrom(copyFrom.getState(CardStateName.PreparedSpell), true);
-        } else if (copyFrom.isSplitCard()) {
+        } else if (copyFrom.isSplitCard() && copyFrom.getState(CardStateName.LeftSplit) != null
+                && copyFrom.getState(CardStateName.RightSplit) != null) {
             newCopy.getState(CardStateName.Original).copyFrom(copyFrom.getState(CardStateName.Original), true);
             newCopy.addAlternateState(CardStateName.LeftSplit, false);
             newCopy.getState(CardStateName.LeftSplit).copyFrom(copyFrom.getState(CardStateName.LeftSplit), true);
