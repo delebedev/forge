@@ -488,6 +488,11 @@ public class PlayerControllerAi extends PlayerController {
 
     @Override
     public boolean confirmStaticApplication(Card hostCard, PlayerActionConfirmMode mode, String message, String logic) {
+        Combat combat = hostCard.getGame().getCombat();
+        if (mode == PlayerActionConfirmMode.AlternativeDamageAssignment && combat != null && combat.isBlocking(hostCard)) {
+            // A blocker divides among a defending player's creatures, not the creatures it blocks; keep the usual assignment
+            return false;
+        }
         return getAi().confirmStaticApplication(hostCard, logic);
     }
 

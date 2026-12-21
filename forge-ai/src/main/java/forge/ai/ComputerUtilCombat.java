@@ -2140,7 +2140,8 @@ public class ComputerUtilCombat {
         boolean isAttacking = defender != null;
 
         // Check for Banding, Defensive Formation
-        boolean isAttackingMe = isAttacking && combat.getDefenderPlayerByAttacker(combatant).equals(self);
+        // A blocker dividing its damage among a defending player's creatures also arrives with a defender
+        boolean isAttackingMe = isAttacking && self.equals(combat.getDefenderPlayerByAttacker(combatant));
         boolean isBlockingMyBand = combatant.getController().isOpponentOf(self) && AttackingBand.isValidBand(opposedCombatants, true);
         final boolean aiDistributesBandingDmg = isAttackingMe || isBlockingMyBand;
 
