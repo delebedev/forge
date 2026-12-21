@@ -2766,10 +2766,14 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
                     vTargets.put(GameEntityView.get(e), amount);
                 }
                 final Map<Object, Integer> vResult = getGui().assignGenericAmount(vSource, vTargets, amount, true, label);
+                int assigned = 0;
                 for (GameEntity e : targets) {
-                    currentAbility.addDividedAllocation(e, vResult.get(GameEntityView.get(e)));
+                    final Integer share = vResult.get(GameEntityView.get(e));
+                    currentAbility.addDividedAllocation(e, share);
+                    assigned += share == null ? 0 : share;
                 }
-                if (currentAbility.getStillToDivide() > 0) {
+                // compare with the chosen amount: with DividedUpTo it can be below the ability's maximum
+                if (assigned < amount) {
                     return false;
                 }
             }
