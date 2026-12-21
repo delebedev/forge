@@ -564,8 +564,10 @@ public class Player extends GameEntity implements Comparable<Player> {
 
         boolean firstLost = lifeLostThisTurn == 0;
         lifeLostThisTurn += toLose;
-        // a chain of triggers that costs life ends by itself
-        game.getStack().clearTriggerRepeats();
+        // a chain of triggers that costs life ends by itself, unless the player losing it can't lose for it (CR 104.4b)
+        if (!cantLoseForZeroOrLessLife()) {
+            game.getStack().clearTriggerRepeats();
+        }
 
         final Map<AbilityKey, Object> runParams = AbilityKey.mapFromPlayer(this);
         runParams.put(AbilityKey.LifeAmount, toLose);
