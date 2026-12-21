@@ -74,4 +74,45 @@ public class CardCopyServiceTest extends AITest {
         AssertJUnit.assertEquals("Emeritus of Ideation", lki.getState(CardStateName.Original).getName());
         AssertJUnit.assertFalse(lki.getSpells().isEmpty());
     }
+
+    // 707.2: a token copy of a face-down double-faced permanent copies only the face-down characteristics
+    @Test
+    public void tokenCopyOfFaceDownDoubleFacedCreatureIsAFaceDownTwoTwo() {
+        assertTokenCopyOfFaceDownIsAFaceDownTwoTwo("Delver of Secrets");
+    }
+
+    @Test
+    public void tokenCopyOfFaceDownModalDoubleFacedCreatureIsAFaceDownTwoTwo() {
+        Card token = assertTokenCopyOfFaceDownIsAFaceDownTwoTwo("Kazandu Mammoth");
+        AssertJUnit.assertFalse(token.hasPlayableLandFace());
+    }
+
+    private Card assertTokenCopyOfFaceDownIsAFaceDownTwoTwo(String name) {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, p);
+        Card original = addCard(name, p);
+        original.turnFaceDown(true);
+        AssertJUnit.assertTrue(original.isFaceDown());
+        Card host = addCard("Island", p);
+
+        host.addRemembered(original);
+        SpellAbility copy = AbilityFactory.getAbility("DB$ CopyPermanent | Defined$ Remembered", host);
+        copy.setActivatingPlayer(p);
+        AbilityUtils.resolve(copy);
+
+        Card token = null;
+        for (Card c : p.getCardsIn(ZoneType.Battlefield)) {
+            if (c.isToken()) {
+                token = c;
+            }
+        }
+        AssertJUnit.assertNotNull(token);
+        AssertJUnit.assertEquals(2, token.getNetPower());
+        AssertJUnit.assertEquals(2, token.getNetToughness());
+        AssertJUnit.assertTrue(token.getName().isEmpty());
+        Card lki = CardCopyService.getLKICopy(token);
+        AssertJUnit.assertEquals(2, lki.getNetPower());
+        return token;
+    }
 }
