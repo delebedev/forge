@@ -298,10 +298,11 @@ public class CopyPermanentEffect extends TokenEffectBase {
             }
 
             CardCloneStates states = CardFactory.getCloneStates(original, copy, sa);
-            if (copy.isTransformable() && !states.containsKey(CardStateName.Backside)) {
+            if (copy.isTransformable() && !states.containsKey(CardStateName.Backside) && !original.isFaceDown()) {
                 // a double-faced card that is a copy of something else (Glasspool Mimic as a prepare creature)
                 // passes on only the states it copied, so a copy built on its own card would claim a back face
-                // it does not have: build it from those states alone
+                // it does not have: build it from those states alone. A face-down original passes on nameless
+                // characteristics, so its copy keeps its own card.
                 copy = new Card(id, host.getGame());
                 copy.setOwner(newOwner);
                 states = CardFactory.getCloneStates(original, copy, sa);
