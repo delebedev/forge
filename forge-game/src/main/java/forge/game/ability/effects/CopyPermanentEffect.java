@@ -19,6 +19,7 @@ import forge.card.CardStateName;
 import forge.game.Game;
 import forge.game.ability.AbilityUtils;
 import forge.game.card.Card;
+import forge.game.card.CardCloneStates;
 import forge.game.card.CardCollectionView;
 import forge.game.card.CardFactory;
 import forge.game.card.CardLists;
@@ -274,7 +275,7 @@ public class CopyPermanentEffect extends TokenEffectBase {
     }
 
     public static Card getProtoType(final SpellAbility sa, final Card original, final Player newOwner) {
-        final Card copy;
+        Card copy;
         if (sa.hasParam("DefinedName")) {
             copy = original;
             String name = TextUtil.fastReplace(TextUtil.fastReplace(original.getName(), ",", ""), " ", "_").toLowerCase();
@@ -296,7 +297,17 @@ public class CopyPermanentEffect extends TokenEffectBase {
                 copy = CardFactory.getCard(original.getPaperCard(), newOwner, id, host.getGame());
             }
 
-            copy.setStates(CardFactory.getCloneStates(original, copy, sa));
+            CardCloneStates states = CardFactory.getCloneStates(original, copy, sa);
+            if (copy.isTransformable() && !states.containsKey(CardStateName.Backside) && !original.isFaceDown()) {
+                // a double-faced card that is a copy of something else (Glasspool Mimic as a prepare creature)
+                // passes on only the states it copied, so a copy built on its own card would claim a back face
+                // it does not have: build it from those states alone. A face-down original passes on nameless
+                // characteristics, so its copy keeps its own card.
+                copy = new Card(id, host.getGame());
+                copy.setOwner(newOwner);
+                states = CardFactory.getCloneStates(original, copy, sa);
+            }
+            copy.setStates(states);
             // force update the now set State
             if (original.isTransformable()) {
                 copy.setState(original.isTransformed() ? CardStateName.Backside : CardStateName.Original, true, true);

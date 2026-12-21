@@ -4,6 +4,7 @@ import org.testng.AssertJUnit;
 import org.testng.annotations.Test;
 
 import forge.ai.AITest;
+import forge.card.CardStateName;
 import forge.ai.simulation.GameSimulator;
 import forge.game.Game;
 import forge.game.ability.AbilityFactory;
@@ -40,5 +41,37 @@ public class CardCopyServiceTest extends AITest {
                 .filter(c -> c.getName().equals("Grizzly Bears")).findFirst().orElseThrow();
         AssertJUnit.assertEquals(copy, exiled.getExiledWith());
         AssertJUnit.assertFalse(exiled.mayPlay(p).isEmpty());
+    }
+    // A double-faced clone copying a prepare creature makes a prepared spell from the copied states alone,
+    // so it claims no back face of the clone's own card
+    @Test
+    public void preparedSpellOfDoubleFacedCloneHasOnlyTheCopiedStates() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(0);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, p);
+        Card emeritus = addCard("Emeritus of Ideation", p);
+        Card mimic = addCard("Glasspool Mimic", p);
+
+        mimic.addRemembered(emeritus);
+        SpellAbility clone = AbilityFactory.getAbility("DB$ Clone | Defined$ Remembered", mimic);
+        clone.setActivatingPlayer(p);
+        AbilityUtils.resolve(clone);
+        AssertJUnit.assertEquals("Emeritus of Ideation", mimic.getName());
+        AssertJUnit.assertTrue(mimic.hasState(CardStateName.PreparedSpell));
+        SpellAbility prepare = AbilityFactory.getAbility("DB$ AlterAttribute | Defined$ Self | Attributes$ Prepared", mimic);
+        prepare.setActivatingPlayer(p);
+        AbilityUtils.resolve(prepare);
+
+        Card prepared = mimic.getPreparedSpell();
+        AssertJUnit.assertNotNull(prepared);
+        AssertJUnit.assertEquals("Ancestral Recall", prepared.getName());
+        AssertJUnit.assertFalse(prepared.isTransformable());
+        AssertJUnit.assertFalse(prepared.hasPlayableLandFace());
+
+        Card lki = CardCopyService.getLKICopy(prepared);
+        AssertJUnit.assertEquals(CardStateName.PreparedSpell, lki.getCurrentStateName());
+        AssertJUnit.assertEquals("Ancestral Recall", lki.getName());
+        AssertJUnit.assertEquals("Emeritus of Ideation", lki.getState(CardStateName.Original).getName());
+        AssertJUnit.assertFalse(lki.getSpells().isEmpty());
     }
 }
