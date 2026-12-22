@@ -959,7 +959,9 @@ public final class ActivationGuard {
         if (alreadyDone(node)) {
             return Verdict.IDLE;
         }
-        if (api == ApiType.ChooseCard) { // its Defined names who chooses, not what is affected
+        // Replaces the chooseCard() verdict below, which is no longer reached: Defined names who chooses, not what
+        // is affected, and the check reads more kinds of choices.
+        if (api == ApiType.ChooseCard) {
             return ChooseFromNothing.choosesFromNothing(ai, node) ? Verdict.IDLE_CHOICE : Verdict.USEFUL;
         }
         if (api == null || node.hasParam("Defined") && api != ApiType.Sacrifice) {
