@@ -1703,13 +1703,11 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
     }
 
     public SpellAbility getRootAbility() {
-        SpellAbility root = this;
-        SpellAbility parent = root.getParent();
-        while (parent != null) {
-            root = parent;
-            parent = root.getParent();
+        SpellAbility parent = this;
+        while (null != parent.getParent()) {
+            parent = parent.getParent();
         }
-        return root;
+        return parent;
     }
     public SpellAbility getTailAbility() {
         SpellAbility tailend = this;
