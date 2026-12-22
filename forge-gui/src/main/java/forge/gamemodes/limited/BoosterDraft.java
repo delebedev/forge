@@ -62,7 +62,6 @@ public class BoosterDraft implements IBoosterDraft {
     int podSize;
     private final List<LimitedPlayer> players = new ArrayList<>();
     private LimitedPlayer localPlayer;
-    private final DraftPickStrategy draftPickStrategy;
     private boolean readyForComputerPick = false;
 
     /** Whether this draft uses Commander-format deck-building rules. */
@@ -357,13 +356,8 @@ public class BoosterDraft implements IBoosterDraft {
     }
 
     protected BoosterDraft(final LimitedPoolType draftType, int numPlayers) {
-        this(draftType, numPlayers, new DefaultDraftPickStrategy());
-    }
-
-    protected BoosterDraft(final LimitedPoolType draftType, int numPlayers, DraftPickStrategy draftPickStrategy) {
         this.draftFormat = draftType;
         this.podSize = numPlayers;
-        this.draftPickStrategy = draftPickStrategy;
 
         localPlayer = new LimitedPlayer(0, this);
         players.add(localPlayer);
@@ -378,9 +372,9 @@ public class BoosterDraft implements IBoosterDraft {
      */
     protected LimitedPlayer createAIPlayer(final int seatingOrder) {
         if (isCommanderDraft) {
-            return new CommanderLimitedPlayerAI(seatingOrder, this, draftPickStrategy);
+            return new CommanderLimitedPlayerAI(seatingOrder, this);
         }
-        return new LimitedPlayerAI(seatingOrder, this, draftPickStrategy);
+        return new LimitedPlayerAI(seatingOrder, this);
     }
 
     /**
@@ -437,7 +431,7 @@ public class BoosterDraft implements IBoosterDraft {
             if (shouldBeHuman && current instanceof LimitedPlayerAI) {
                 players.set(seat, new LimitedPlayer(seat, this));
             } else if (!shouldBeHuman && !(current instanceof LimitedPlayerAI)) {
-                players.set(seat, new LimitedPlayerAI(seat, this, draftPickStrategy));
+                players.set(seat, new LimitedPlayerAI(seat, this));
             }
         }
         // Keep localPlayer consistent with whatever occupies seat 0 now.

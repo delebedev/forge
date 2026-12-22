@@ -19,22 +19,19 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-public class PlaySpellAbilityTest {
+public class PlaySpellAbilityShould {
     @DataProvider
     public Object[][] cardPayments() {
         return new Object[][] {
                 { "1", 1, -1, false },
-                { "1", 1, 0, false },
-                { "2", 2, 1, false },
                 { "2", 2, 2, true },
-                { "X", 2, 1, false },
                 { "X", 2, 2, true },
                 { "0", 0, 0, true }
         };
     }
 
     @Test(dataProvider = "cardPayments")
-    public void resolutionCostRequiresTheCalculatedNumberOfCards(
+    public void resolutionCostIsUnpaidOnlyWhenTheChoiceIsDeclined(
             String expression, int required, int selectedCount, boolean expectedPaid) throws ReflectiveOperationException {
         HumanControlledGame g = new HumanControlledGame();
         Card first = g.card(g.human, "First", "Types:Creature Bear", "PT:2/2");

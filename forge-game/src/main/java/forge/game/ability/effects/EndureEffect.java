@@ -98,7 +98,7 @@ public class EndureEffect extends TokenEffectBase {
 
             triggerList.triggerChangesZoneAll(game, sa);
 
-            game.fireEvent(new GameEventTokenCreated(List.copyOf(triggerList.getCreatedTokens())));
+            game.fireEvent(new GameEventTokenCreated());
 
             if (combatChanged.isTrue()) {
                 game.updateCombatForView();

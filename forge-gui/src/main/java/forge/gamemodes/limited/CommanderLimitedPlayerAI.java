@@ -58,9 +58,8 @@ public class CommanderLimitedPlayerAI extends LimitedPlayerAI {
      * @param seatingOrder      seat index in the draft pod
      * @param draft             the owning {@link BoosterDraft}
      */
-    public CommanderLimitedPlayerAI(final int seatingOrder, final BoosterDraft draft,
-            final DraftPickStrategy draftPickStrategy) {
-        super(seatingOrder, draft, draftPickStrategy);
+    public CommanderLimitedPlayerAI(final int seatingOrder, final BoosterDraft draft) {
+        super(seatingOrder, draft);
         // Replace the base DeckColors with a commander-identity-aware variant
         this.deckCols = new CommanderDeckColors();
     }
