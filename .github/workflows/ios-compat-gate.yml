@@ -8,12 +8,6 @@ name: iOS compatibility gate
 # a Mac.
 
 on:
-  push:
-    paths:
-      - '**/*.java'
-      - '**/pom.xml'
-      - 'forge-gui-ios/**'
-      - '.github/workflows/ios-compat-gate.yml'
   pull_request:
     paths:
       - '**/*.java'
