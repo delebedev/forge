@@ -1,118 +1,344 @@
-# Fork-Local Patches
+# Fork-local patches
 
-Changes on top of upstream Card-Forge/forge. Update this file when adding or removing patches.
+What this fork changes on top of Card-Forge/forge. The rules for adding, keeping and removing an entry are in `AGENTS.md`; `.github/scripts/check_patches.py` compares the file names here with the real difference.
 
-## Event enrichments
-- `Player` bulk counter replacement and clearing emit typed `GameEventPlayerCounters` totals for every changed counter type
-- `GameEventCardChangeZone` — enriched with immutable source, exact/root/stack ability, API, and cost-payment context
-- `GameEventCardTapped` — enriched with the source ability that caused the tap
-- `GameEventCardSurveiled` — new, carries cause card for per-card surveil tracking
-- `GameEventCardDestroyed` — immutable affected/source views plus stable source ability context
-- `GameEventCardDamaged` and `GameEventPlayerDamaged` — enriched with structural damage source kind (combat, spell/ability, or fight)
-- `GameEventCardDamaged` — also fired for damage to planeswalkers (`LoyaltyLoss`) and battles, not only creatures, so event listeners see every damaged permanent and its source (CR 120.3c, CR 120.3h). Upstream candidate: upstream's game log already formats `LoyaltyLoss` but nothing fires it
-- `GameEventCardSacrificed` — enriched with stable source ability and cost-payment context
-- `GameEventSpellAbilityCast` — enriched with mana payment source, color, producing ability definition, and stable source ability context
-- `GameEventSpellResolved` — enriched with stable source ability context
+Upstream base: `638146568cf18d3057028af8b207c7acd66ee50e`
 
-Legacy constructors remain for enriched event records. `GameEventCardDestroyed.card()` and
-`.activator()` now return immutable `CardView` values instead of `Card`; callers assigning those
-accessors to mutable `Card` references require migration. `GameEventCardDamaged` has no legacy
-constructor: callers pass a `DamageSourceKind` and read `sourceKind()`.
-- `GameEventManaAbilityActivated` — new, fired on mana ability resolution
-- `GameEventControllerChanged` — new, fired on controller change
-- `GameEventFlipCoin` — enriched with the source ability and whether the flip was won
-- `GameEventShuffle` — enriched with the resolving source ability
+"Host" means a program that runs Forge's engine with its own screens instead of the desktop client. A "Remove when" that names a test means: when the board that test plays gives the same result on upstream's code. Some of these tests use classes or methods only this fork has and must be adapted first; failing to compile on upstream is not a reason to keep a patch.
 
-## Seams
-- `StaticAbilityNumLoyaltyAct.remainingActivations()` — exposes the remaining per-ability loyalty allowance using the same limit calculation as legality, including effects that grant extra activations or let loyalty abilities activate twice. `StaticAbilityNumLoyaltyActTest`.
-- `GameState.beforeStateEffects()` — lets specialized imports finish state restoration before the single settling state check
-- `PhaseHandler` main-loop and combat-mutation completion hooks — transient UI-neutral lifecycle callbacks, called after upstream's blocks, which stay as they are. `PhaseHooksTest`
-- `SpellAbility`, `Trigger`, and `StaticAbility` definition IDs — stable identity retained across runtime copy chains; spell and source-trigger identity exposed through `SpellAbilityView`
-- `PlayerControllerHuman.selectTargetsInteractively()` — overridable target selection
-- `TargetSelection` — routes single-candidate triggered card targets through the controller callback; a sole valid player or other non-card target with no valid card is still selected before `selectTargetsInteractively()` is called
-- `DiscardEffect` — routes revealed empty valid-card choices through the controller callback while the default human controller auto-resolves zero-card selections; the callback is then the chooser's only sight of the hand, so that branch reveals it
-- `TriggerHandler.getDelayedTriggersSnapshot()` — read-only delayed trigger inspection; the delayed-trigger list is copy-on-write so hosts can snapshot it off the game thread
-- `TargetSelectionResult` — result type for the seam
-- `Game.unsubscribeFromEvents()` — removes a subscriber from the game event bus so hosts can detach listeners from a running game
-- `AITimeoutTracker` — labels each AI session with its decision (attack, block, spell), logs one `AI_TIMEOUT decision=… elapsed_ms=… timeout_ms=… game=… player=…` line when a session ends past its deadline, and notifies an optional expiry listener
-- `AITimeoutTracker` cut journal — `journalCuts` numbers every armed `check()` and reports the numbers of the checks the clock cuts off; `replayCuts` cuts exactly those checks without reading the clock until `liveCuts`. The eval thread's `future.get` and the forced-attacker pool's `invokeAll` are numbered `Wait`s: live their timeouts are recorded, a replay waits for the work and gives up where the recorded wait did; eval work that outlives its wait is recorded so a replay reaching it is marked for the host to end. `outsideJournal` runs AI work the game does not play (advice for a player) without numbering its checks. A host that replays a recorded game on a faster or slower device gets the same AI decisions and random stream. The AI's clock reads go through `AITimeoutTracker.nanoTime()`, which `scaleClock` speeds up for slow-device tests, except in the simulation searches: Flat Monte Carlo and the storm solver read the clock as upstream does and call `markUnjournaledSearch()` once as they start, which marks a replay that runs one (`replayReadUnjournaledClock()`) for the host to end. `MyRandom.lastSet()` and `callCount(Random)` let a host that runs one game at a time read its game's stream position from another thread. Reproducible only while one thread runs the AI's checks. `AITimeoutTrackerTest`, `AITimeoutScenarioTest`, `AiClockReadsTest`, `AiAttackControllerOrderTest`
-- `ComputerUtilMana.getManaPaymentPlan()` — returns the automatic payment's test-mode plan as `PaymentStep`s, each mana ability it would activate with the mana `predictMana` says it makes, so a host can show the payment it is about to make; `getManaSourcesToPayCost()` reports the same plan by host card only. `ComputerUtilManaTest.paymentPlanNamesEachActivationAndTheManaItMakes`. Upstream candidate
-- `ManaPaymentPlanning.canPayManaCostAtSomeSacrificeX()` — test payment for a spell whose X is announced only for an X-sized sacrifice that reduces its cost (Dargo, the Shipwrecker; Torgaar, Famine Incarnate): tries each X from `Cost.getMaxForNonManaX` down to 1 on a copy, marks the self-sacrificing mana sources that could pay now (untapped Treasures) and that X must still sacrifice as used to pay, colourless-only ones first, and answers false when a mana ability that sacrifices another permanent (Ashnod's Altar) is on the battlefield. `canPayManaCost` alone sees X as 0, so a host asking whether such a spell is castable got no. `ComputerUtilManaSacrificeXTest`. Upstream candidate
-- `HumanCostDecision` sacrifice, discard, return, unattach, ordinary tap, untap, ordinary exile, enlist, forage, exert, gain-control, remove-counter, and hand-to-library selection — routes exact-count choices through `PlayerController.chooseCardsForCost()`, widened from `CostPartWithList` to `CostPart` for the remove-counter choice
-- `HumanCostDecision` reveal and behold selection — routes constrained reveal choices through `PlayerController.chooseCardsForRevealCost()`
-- `HumanCostDecision` collect-evidence selection — routes weighted mana-value choices through `PlayerController.chooseCardsForCollectEvidence()`
-- `HumanCostDecision` aggregate exile and tap-power selection — routes mana-value, mana-symbol, card-type, shared-type and total-power choices through `PlayerController.chooseCardsForExileCost()` and `chooseCardsForTapCost()`
+## What hosts need: events
 
-The `HumanCostDecision` entries already use upstream's `chooseCardsForCost()` wherever the choice is an exact count. The other hooks carry aggregate constraints that hook cannot express, and the desktop overrides reproduce the previous prompts. They are kept until upstream takes the routing; a smaller fork-only form would still replace each inline prompt.
+### Events say what caused them
+- Files: `GameEventZoneChangeCause.java`, `GameEventCardChangeZone.java`, `GameEventCardDestroyed.java`, `GameEventCardSacrificed.java`, `GameEventCardTapped.java`, `GameEventShuffle.java`, `GameEventFlipCoin.java`, `GameEventSpellResolved.java`, `GameAction.java`, `Card.java`, `Player.java`, `FlipCoinEffect.java`
+- Why: a host shows which ability moved, destroyed, tapped or shuffled something, and upstream's events carry only the affected card. Old constructors remain, except that `GameEventCardDestroyed.card()` and `.activator()` return a `CardView`.
+- Remove when: upstream's events carry the source ability, or no host reads it.
 
-## Utilities
-- `CardProperty.cardHasProperty()` — checks its ordered property chain through five chained helper groups. Kept for speed: HotSpot does not compile a method above 8,000 bytes of bytecode and the unsplit chain is 14,246. On JDK 21 with 30 permanents, one check takes about 2,300 ns unsplit and 230 ns split, and one `checkStaticAbilities` pass about 1,000 µs and 200 µs. Pure refactor; upstream candidate. Retire if upstream splits the method
-- `GameAction.checkStaticAbilities()` and `Card.getAbilityText()` — a creature's ability text lists the block restrictions (`CantBlockBy`, `MinMaxBlocker`) other cards put on it, and upstream finds them by checking the conditions of every static ability in the game, once per creature whose keywords a static pass updated. A static that grants a keyword to every creature of a type (Goblin Chieftain) updates all of them for each token that enters, so a resolution that makes ~150 tokens took cubic time in the board size, worse when conditions scan the battlefield (same code at upstream `9ec314ef228`). The fork looks for the cards with such a static once per batch of view updates (`BlockRestrictionSources`); the loop over them is upstream's and the text is unchanged. Making 150 Goblin tokens on the JVM (2026-12-22): with Goblin Chieftain 0.3 s with it and 0.5 s without; with nine more permanents that have static abilities, such as Champion of Lambholt, Ardent Recruit and Kird Ape, 0.75 s and 1.8 s. `BlockRestrictionTextTest`. Upstream candidate
-- `ReplacementHandler.withStableCantHappenChecks()` and `rememberWhileStable()` — a host that checks many abilities for payability in a row (every activated ability of a player each priority) asks, per check, whether each mana source can become tapped (a full scan of the game's replacement effects per source) and which static abilities let summoning-sick creatures activate (a full scan of the game's static abilities per sick source). On a board where every creature taps for mana that is quadratic per check. Inside the scope the handler remembers Tap and Untap "can't happen" verdicts, the CantHappen effects in play, the static abilities `StaticAbilityActivateAbilityAsIfHaste` reads and the sources `ComputerUtilMana.getAvailableManaSources()` returns, and forgets them on any game event, static ability check or replacement run, when a card becomes tapped or untapped or is marked used to pay (`Card.setTapped`, `Card.setUsedToPay`: probes and cost adjustments change them and restore them without an event), and at the start of each outermost scope. Only the scope's thread uses them; other callers are unchanged. The code is in `StableCantHappenChecks`. Eight payability probes with 150 mana creatures under Cryptolith Rite on the JVM (2026-12-22): 90 ms with it and 180 ms without; 1.6 ms and 18 ms while the creatures are summoning sick. `StableCantHappenChecksTest`. Upstream candidate
-- `CardStorageReader` — accepts a verified build-generated ZIP name index, with ordinary lazy scan fallback
-- `CardDb.quietInit` — suppress card-init warnings in test harnesses
-- `GameState` puzzle cards support `CommanderCast:N` — seed prior command-zone cast counts for commander-tax fixtures
-- `GameAction` — finds static-ability dependency loops with JDK collections, and `forge-game` drops jgrapht. Kept because the browser build cannot link jgrapht 1.5.2: its graph constructor reaches `Constructor.canAccess`, which TeaVM does not provide. Retire when a TeaVM release has that method and the browser build passes with upstream's code
+### Damage events name their kind and cover every damaged permanent
+- Files: `DamageSourceKind.java`, `GameEventCardDamaged.java`, `GameEventPlayerDamaged.java`, `Card.java`, `Player.java`
+- Why: a host shows combat, spell and fight damage differently, and upstream fires no event for damage to planeswalkers and battles (CR 120.3c, 120.3h). `GameEventCardDamaged` has no old constructor: callers pass a `DamageSourceKind`.
+- Remove when: `NoncreatureDamageEventTest` passes on upstream and its events tell combat, spell and fight damage apart.
 
-## Fixes
+### Cast events carry the mana that paid
+- Files: `GameEventSpellAbilityCast.java`
+- Why: a host shows which source paid which colour; the event is the last point where that is known for the cast.
+- Remove when: upstream's event carries the payment, or no host reads it.
 
-- `PlayerControllerHuman.chooseTargetsForStep()` — a human division of "up to N" (`DividedUpTo`) among two or more targets is checked against the total the player chose, not the ability's maximum. A chosen total below the maximum that needed a split (Lathiel, the Bounteous Dawn with 4 life gained, X = 3 split 2 + 1 between two creatures) left the targeting unfinished, so the ability put no counters on anything. `DividedUpToTargetingTest` (the below-maximum split fails upstream). Upstream candidate
-- `CopySpellAbilityAi.checkApiLogic()` — weighs a copy of the spell on top of the stack once per thread; asked again while weighing, the copy is not worth it. The copy's own AI can ask about the copy spell again: Jeska's Will's ritual mode (`AILogic$ ManaRitual`) tests every spell in hand, so Reverberate in hand weighed a copy of Jeska's Will, whose ritual mode weighed Reverberate, until the stack overflowed. The existing `ApiType.Mana` and `ApiType.CopySpellAbility` checks look only at the top spell's own API and miss a charm with such a mode. `CopySpellAbilityAiTest` (fails upstream with `StackOverflowError`). Upstream candidate
-- `ComputerUtil.targetPlayableSpellCard()` — tracks original abilities in the current thread's replay probes. When two copies of Flashback are in the graveyard, the second candidate can lead back to the first through fresh ability copies and overflow the stack. The AI keeps the original ability's skip flag intact, so Arcane Heist can still choose a spell skipped by an earlier cast attempt. `ReplaySpellTargetTest` covers both Flashback positions and the free replay. Upstream candidate.
-- `TokenDb.getTokenRules()` — looks up a token script's rules without picking a printing. `getToken()` picks a printing at random from the current thread's `MyRandom` stream, so the process-wide `DeckHints` token-rules cache drew from whichever seeded game filled it, and a seeded game played differently depending on the games before it in the same process. `DeckHints.rulesWithTokens()` and `ComputerUtilCard`'s token evaluation now ask `getTokenRules()`; `DeckHints` keeps upstream's cache and fills it that way, which draws nothing. Only map lookups: safe for TeaVM builds. `TokenRulesLookupTest`. Upstream candidate
-- `PlaySpellAbility` — declining to put cards from a single graveyard into a library (Jötun Grunt's cumulative upkeep) leaves the cost unpaid; the controller's `null` answer was passed on and threw a `NullPointerException`. Upstream candidate: the same code is in upstream Forge. `DeclinedLibraryCostShould`
-- `DeckFormat` — rejects a lone Background commander while preserving legal Choose a Background pairs
-- `GameRules` / `MulliganService` — allow a game host to grant a first free mulligan alongside multiplayer and Brawl defaults
-- `LondonMulligan.keep()` — defers bottom-card selection until the kept hand, preserving full-size redraw decisions and the controller's final-hand-size calculation; `cardsToBottomIfKept()` reports those deferred cards at each keep decision; `OpeningHandTest`'s two-mulligan cases therefore see seven cards with two to put back
-- `GameAction` — dispatches replacements for cards found searching a library even when the destination is that same library, preserving ordinary reorder suppression
-- `AiAttackController.declareAttackers` — applies the completed parallel forced-attack checks in attacker order after the pool returns, so their forced attackers and `Combat` order do not depend on thread scheduling; a check that misses the AI deadline forces nothing, so which checks complete can still vary
-- `AiController` — keeps diagnostic stack-sampling failures inside AI timeout recovery
-- `ManaPaymentPlanning` — holds what the payment entries below plan before `ComputerUtilMana` taps anything (life for Phyrexian symbols, sacrifice victims, floating mana held for a filter, coloured Convoke), so `ComputerUtilMana` carries only the calls
-- `ComputerUtilMana` — uses actual paid activation mana costs and reserves filter startup mana without stranding colors those filters cannot produce
-- `ComputerUtilMana` — reuses sacrifice-only mana abilities while reserving distinct eligible permanents across predictive activations and source abilities. `ComputerUtilManaSacrificeTest`; `autoPaymentForAHumanCountsEachSacrificeOnce` covers a human payer, for whom the check would otherwise promise payments that fail part-way (`{B}{B}` with Phyrexian Altar and Blood Pet)
-- `ComputerUtilMana` — counts a free multi-mana source with an activation side effect (Ancient Tomb) as required for a generic cost when the other sources cannot cover it, so it pays first and no extra source is tapped; the promotion runs after the life-cost sort (`painfulSourcesLast`), which in an ordinary payment orders sources by life cost in every game where the payer can lose life and would otherwise put Ancient Tomb last. Retire when `requiredSelfDamagingMultiManaSourcePaysWithoutAnExtraLand` and `requiredSelfDamagingMultiManaSourceStaysFirstUnderManabarbs` in `ComputerUtilManaOrderTest` pass on upstream's `ComputerUtilMana`
-- `ComputerUtilMana.requiredSourcesFirst()` — counts and promotes only sources that cost no mana (an explicit `{0}` counts as none: `aZeroCostManaAbilityKeepsAncientTombFromBeingRequired`) and consume nothing, so a sacrifice is not taken while taps pay (Crystal Vein, Phyrexian Tower) and a Signet's gross mana does not hide that Ancient Tomb is needed. Retire when `aSacrificeIsNotRequiredWhileTapsPay` in `ComputerUtilManaTest` and `aSignetsGrossManaDoesNotHideARequiredSource` in `ComputerUtilManaOrderTest` pass on upstream's `ComputerUtilMana`
-- `ComputerUtilMana.painfulSourcesLast()` — orders the sources for a shard by the life they cost whenever the payer can lose life, counting the damage the ability deals to its controller (Ancient Tomb, City of Brass, a pain land's coloured ability) as well as Manabarbs and its kin; before, it sorted only with a Manabarbs-like permanent in play, so a painless land with another activated ability (Terrain Generator) was kept untapped and Ancient Tomb paid a generic shard, costing 2 life and wasting a mana. A spell with `AIManaPref` (Adamant) or converge keeps its colour order unless Manabarbs and its kin are in play; then the full life cost, the ability's own damage included, decides. Without them a used-up source (spirit guide, Treasure) keeps its place; under them it sorts with the rest, as before. Retire when `painlessUtilityLandPaysGenericBeforeASelfDamagingSource`, `painlessLandsPayAGenericCostBeforeASelfDamagingSource`, `painLandStillPaysTheColourASpellAsksFor` and `usedUpSourcePaysBeforeALandUnderManabarbs` in `ComputerUtilManaOrderTest` pass on upstream's `ComputerUtilMana`
-- `ComputerUtilMana.getAIPlayableMana()` — admits mana abilities with an explicit `{0}` cost and an activation limit per turn, so test payment and automatic payment can use Vivi Ornitier. Retire when `zeroCostLimitedManaPaysForDivinationOnce` in `ComputerUtilManaTest` passes on upstream's `ComputerUtilMana`.
-- `ComputerUtilMana.groupSourcesByManaColor()` — leaves out a mana ability that could add no mana now (CR 106.7: Mox Amber without a legendary creature or planeswalker, Arcane Signet without a commander), unless its mana depends on other mana (`ReflectProperty$ Produced`), so it is not counted as free mana: a Signet still pays first when the other sources fall short, and the payment does not tap it in place of a source that pays. Retire when `reflectedSourceWithNothingToReflectDoesNotBlockAFilterPayment` in `ComputerUtilManaFilterTest` and `sourceThatCanAddNoManaIsNotTapped` in `ComputerUtilManaOrderTest` pass on upstream's `ComputerUtilMana`
-- `ComputerUtilMana.canPayShardWithSpellAbility()` (its any-colour branch, which sets the express colour choice) — when no colour among the payer's most prominent pays a hybrid or other multicolour shard, an any-colour source (Gilded Lotus) picks any colour the shard accepts instead of paying nothing, so a green-leaning player can pay {R/W} (Boros Recruit) with it. `ComputerUtilManaTest.anyColorSourcePaysAHybridSymbolOutsideTheProminentColors`. Upstream candidate
-- `ComputerUtilMana.getConvokeOrImproviseFromList()` — pays as many coloured Convoke symbols as the creatures can (a maximum matching, hybrid symbols included), so a two-colour creature listed first no longer takes the symbol a one-colour creature could pay and leaves the other symbol unpaid. Uses `ManaSourceAllocation.assignColoredPips()`, the same matching that checks coloured pips against mana sources. `ComputerUtilManaTest.convokePaysEveryColoredSymbolTheCreaturesCan` (Emmara shape) and `convokePaysHybridSymbols`. Retire when upstream's `getConvokeOrImproviseFromList()` pays a maximum matching and both tests pass on it. Upstream candidate
-- `ComputerUtilMana.prepayFilterManaAbility()` — a Signet-like source's own cost is not paid with the only source of a two-generic hybrid symbol's colour ({2/R} costs one red or two of any), so Flame Javelin with Orzhov Signet and one Mountain is still paid and Spectral Procession with one Plains taps no more cards than the payment plan. Retire when `signetCostDoesNotTakeTheOnlySourceOfATwoGenericHybridColor` and `signetCostLeavesTheTwoGenericHybridColorForTheSpell` in `ComputerUtilManaFilterTest` pass on upstream's `ComputerUtilMana`
+### New events: surveil, control change, mana ability
+- Files: `GameEventCardSurveiled.java`, `GameEventControllerChanged.java`, `GameEventManaAbilityActivated.java`, `IGameEventVisitor.java`, `AbilityManaPart.java`, `GameAction.java`, `Player.java`
+- Why: these changes happen without any upstream event, so a host's screen stayed wrong. The desktop's network game drops the first two with a logged warning.
+- Remove when: upstream fires an event for each.
 
-The `ComputerUtilMana` entries were rechecked against upstream's redesigned payment at `b04e750a377e`. With upstream's `ComputerUtilMana` and `ManaSacrifice`, mana tests fail for seeded and chained net-positive filters, the free-mode filter choice, and repeatable sacrifice sources. Upstream has no floating-mana reservation, so the required-color guard (`floatingRequiredColorIsNotReservedForAnUnrelatedFilter`) only protects the fork's own reservation and still fails when disabled. Retire an entry when its tests in `ReserveManaSourcesTest`, `ComputerUtilManaFilterTest` or `ComputerUtilManaSacrificeTest` pass on upstream's `ComputerUtilMana`.
-- `CardDb.contains()` — resolves named cards through lazy loading so cold deck imports accept exact printings
-- `AbstractMulligan.mulligan()` — dropped unconditional 100ms pacing sleep (GUI animation pacing; headless callers paid it per mulligan)
-- `SpellAbilityRestriction.checkTimingRestrictions()`, `SpellAbilityCondition.areMet()` and `StaticAbility.checkConditions()` — treat an opponent-turn restriction or condition and an `ExtraTurn` static condition as unmet before the first turn begins, when there is no turn player, instead of throwing. `AITest.createGameBeforeFirstTurn()` builds that game for tests. Retire when `SpellAbilityRestrictionTest`, `SpellAbilityConditionTest` and `StaticAbilityTest` pass on upstream
-- `ChooseTypeEffect.resolve()` — with `Type$ Creature | MostPrevalentInDefinedZone$`, the type list comes from `CardFactoryUtil.getMostProminentCreatureType()` over the zone and is empty when the zone holds no creature card, or (with `Note$`) when every prevalent type is already noted, such as two opponents sharing one. Upstream throws `RuntimeException("... resulted in no types to choose from")` there (same code at upstream `894c73fb643`), stopping the game as Banescale Serpent or Favored Enemy (the only scripts with the parameter) enters. The fork treats that empty list like the existing `TypesFromDefined$` exemption: nothing is noted and the effect resolves. Every other shape (`ValidTypes$`, the full type lists, `CreatureInTargetedDeck`) still throws, since an empty list there is a script error. `ChooseTypeEffectTest` (uses only `AITest` helpers upstream has): three cases throw on upstream, a creature-library control passes on both. Upstream candidate; retire when that test passes on upstream
-- `CardCopyService.getLKICopy()`, `Card.hasPlayableLandFace()` — a card's rules can promise a face its states lack: a token copy of a face-down double-faced creature (a manifested or cloaked Delver of Secrets or modal double-faced card) is built on the original's own card but holds only the face-down characteristics (707.2). Reading the missing face threw a `NullPointerException` while the token was created, ending the game. Both now check the state is there before reading it; the LKI copy of such a token copies the state it has. `CardCopyServiceTest.tokenCopyOfFaceDownDoubleFacedCreatureIsAFaceDownTwoTwo` and `...ModalDoubleFacedCreatureIsAFaceDownTwoTwo` (fail upstream). Upstream candidate; retire when those tests pass on upstream
-- `CardProperty` `DifferentSector` — a creature without a sector designation is in no sector, so it is never in a different sector from another creature. Space Beleren's +1 (`CantBlockBy` with `ValidBlockerRelative$ Creature.DifferentSector`) lasts the turn, but sectors are assigned (704.5u) only while a permanent with space sculptor is on the battlefield; after Space Beleren leaves, a creature that enters has no sector. Upstream dereferences the null sector (`source.getSector().equals(...)`, same code at upstream `894c73fb643`) and the `NullPointerException` at declare blockers ends the game; with only the blocker unsectored it reports a different sector and forbids the block. Reading: 702.158e defines "same sector" as each having the same designation, and the Gatherer ruling says that once no permanent with space sculptor is on the battlefield all sector assignments are lost and the +1 no longer restricts blocking; so a creature without a sector is not restricted. Clearing sectors when the last space sculptor leaves (702.158b) is the `GameAction.checkStateEffects()` entry. `SectorBlockRestrictionTest` (uses only `AITest` helpers upstream has): three cases fail on upstream, the two-sector control passes on both. Upstream candidate; retire when that test passes on upstream
-- `TriggerChangesZone.performTest()` and `Zone.getCardsAddedThisTurn()` — an enters trigger with `ValidCard$` looks the entering card up among the cards that entered its controller's battlefield this turn. When control of the card changed after it entered and before the waiting trigger was checked (an entering card given to another player while the stack stays frozen), the card is not on that list: upstream sorts `List.of()` when the new controller had nothing enter (`UnsupportedOperationException`) and calls `get(-1)` otherwise (`IndexOutOfBoundsException`), and either ends the game (same code at upstream `894c73fb643`). The fork looks the card up in every player's battlefield record (the entry is in the battlefield it entered), so a "creature you control enters" trigger still goes to the player who controlled it as it entered, and tests the card as it is now only when no record holds it; `Zone.getCardsAdded` also returns a fresh list for an empty record, which covers the same sort in `CardProperty` `ExiledWithSourceLKI`. `EnteredCardControllerChangeTest` (uses only `AITest` helpers upstream has): the two crash cases throw on upstream; the Impassioned Orator case checks which player's trigger fires. Sent upstream as Card-Forge/forge#13247; retire when that test passes on upstream
-- `DiscoverEffect` — treats a declined play-effect cast as the hand fallback
-- `viconia_nightsingers_disciple.txt` — combines duplicate `AddKeyword$` parameters into one `Haste & Prismatic` grant so the card keeps both keywords
-- `ComputerUtilMana.canPayLifeForManaShard()` and `payManaCost()` — a card's `AIPhyrexianPayment$` policy (`Never`, `OnFatalDamage.N`) applies only when the payer is AI-controlled. Upstream applies it to every payer, so the payment estimate and automatic payment for a human payer never pay Gitaxian Probe's or Gut Shot's Phyrexian symbol with life, though the player may. This narrows the parameter to what its name says; a caller that wants mana only sets `ManaCostBeingPaid.setPayWithManaOnly()`. `ComputerUtilManaTest.humanPaysAPhyrexianSymbolTheCardsAiPolicyRefusesWithLife` (fails upstream) and `aiKeepsTheCardsPhyrexianPolicy`. Retire when upstream honours the policy only for AI payers
-- `ManaCostBeingPaid.setPayWithManaOnly()` / `isPayWithManaOnly()` — a flag, off by default and kept by the copy constructor, that tells `ComputerUtilMana`'s automatic payment to pay every symbol with mana: no Phyrexian symbol and no `{B}` under `PayLifeInsteadOf:B` is paid with life, so the payment pays mana or fails. Downstream sets it when the player has chosen mana for those symbols; upstream has no way to say so for a human payer once `AIPhyrexianPayment$` applies only to AI payers. `ComputerUtilManaTest.aManaOnlyCostPaysBlackUnderKrrikWithManaOrNotAtAll` and `aManaOnlyCostPaysNoPhyrexianSymbolWithLife` (each also has a source-less flagged case that fails with life unchanged, and the unflagged case, which pays with life). Retire when upstream's payment takes a player's per-symbol life-or-mana choice
-- `ComputerUtilMana.chooseManaAbility()`, `computeAvailableManaSources()` and `groupSourcesByManaColor()` — two AI judgements apply only when the payer is AI-controlled. A card's own mana ability may pay toward its other ability when nothing else in the cost needs the card first and the mana ability only taps it (Cactus Preserve's `{3}` with two Forests; `ManaPaymentPlanning.canPayOwnAbility()`): never for a spell, nor for a cost with the card's own `{T}` (Kher Keep), nor with a mana ability that removes the card its other ability still needs (Tinder Wall). A mana ability whose sub-ability the AI declines (Astrolabe's delayed draw with an empty library) still pays. Upstream skips both for every payer, so the payment estimate and automatic payment for a human payer refuse costs the player may pay. `ComputerUtilManaTest.playerPaysAnAbilityWithTheCardsOwnMana`, `cardNeverPaysAnAbilityThatTapsItWithItsOwnMana`, `cardNeverPaysAnAbilityWithManaThatRemovesIt` and `playerPaysWithASourceWhoseRiderTheAiDeclines` (the first and last fail upstream). Retire when upstream applies these judgements only to AI payers
-- `ComputerUtilMana` payment planner, cases the estimate and the payment got wrong: a filter (Graven Cairns) is funded first when the free modes can't cover each colored shard (`freeMana()`); a source whose mana can't pay this spell (Cormela, Glamour Thief; Ancient Ziggurat for a sorcery) is left out of `getSourcesForShards()`, since the filter order and the floating mana held back count every source listed (`aSourceThatCannotPayTheSpellDoesNotHoldBackAFilter`, `floatingManaPaysBeforeASecondLandWhenARestrictedSourceIsInPlay`), and restricted mana never funds another source in a chain; `ManaPaymentPlanning.planManaSacrifices()`, the real payment (`AiCostDecision`), `ManaSacrifice.worthIt()` and `ComputerUtilCost.checkForManaSacrificeCost()` set aside the same mana sources in the same order, the outlet's host last, then the mana sources still needed (`ManaSacrifice.manaSourcesToKeep()`, `chooseInOrder()`) rank victims the same way: while the cost still needs mana after the outlet's own (`needsManaAfter()`), one that can't make mana now (no mana ability, or tapped or summoning-sick) before other mana sources (Phyrexian Tower beside Generator Servant for `{B}{B}{C}`), and otherwise by value alone (Llanowar Elves before Craterhoof Behemoth when the Tower pays all of `{1}{B}`). The plan also keeps the outlet's host last while other victims remain; the real payment does so only before a repeat use of the outlet, so for a single use they may differ on the host; floating mana pays when the filter it was held for is reserved for the next spell. `ComputerUtilManaTest` `aFilterIsActivatedFirstWhenTheFreeModesLackItsColor`, `restrictedManaDoesNotFundAnotherSource`, `aSacrificeLeavesTheVictimThatIsAlsoAManaSource`, `thePaymentSacrificesTheVictimThePlanChose`, `aSummoningSickManaCreatureIsNotKeptForItsMana`, `aManaCreatureIsNotKeptWhenTheOutletPaysTheRest`, `thePlanKeepsAManaCreatureOnlyWhileItsManaIsNeeded`, `theWorthCheckJudgesTheVictimThePaymentTakes`, `theOutletIsKeptBeforeAManaSourceItStillNeeds`, `anAiPaysWithAnOutletThatSacrificesItselfLast`, `floatingManaPaysWhenTheFilterItWasHeldForIsReserved`. Upstream's estimate check that a filter's cost has another free source is skipped when floating mana or an earlier filter pays it (`ReserveManaSourcesTest`: `floatingManaCanSeedNetPositiveManaFilter`). Retire each when upstream's planner passes its test
-- `DiscardEffect` — a Reveal or Look discard choice is the chooser's only disclosure of the hand even when nothing may be discarded (no separate `revealTo`). `DiscardRevealTest`
-- `LondonMulligan.keep()` (end) — records the kept hand size in statistics and the mulligan-to achievement after the deferred cards go back. `OpeningHandTest.theKeptHandSizeIsRecordedAfterTheCardsGoBack`
-- `GameAction.spaceSculptorRemains()`, `Card.hasSector()` and `GameAction.checkStateEffects()` — sector designations are lost once no player controls a permanent or an ability (a spell doesn't count) whose source has space sculptor (702.158b), so Space Beleren's +1 stops restricting blocks after Space Beleren leaves. The designation is a duration, not a state-based action: `GameAction.changeZone` clears every sector when the last space sculptor permanent leaves, so a returning one starts without the old sectors; while only its ability remains, `Card.hasSector()` and `getSector()` read the designations as gone once it leaves the stack, and the state check clears the stored value. `SectorBlockRestrictionTest` `sectorsAreLostWhenTheLastSpaceSculptorLeaves` (fails upstream), `sectorsEndTheMomentTheLastSpaceSculptorLeaves`, `sectorsStayLostWhenTheSpaceSculptorReturns`, `theStateCheckClearsSectorsOnceTheLastSpaceSculptorAbilityLeavesTheStack`, `sectorsStayWhileASpaceSculptorAbilityIsOnTheStack`, `sectorsAreLostWhenOnlyASpaceSculptorSpellIsOnTheStack`
-- `ChooseCardAi.checkApiLogic()` — the AI declines an untargeted activated `ChooseCard` with no `AILogic` when no chooser could choose any card, since what follows acts on the chosen cards (Akiri, Fearless Voyager with no equipped creature; upstream activates it with every spare `{W}`). A loyalty gain is still worth activating. The check is `ChooseFromNothing`, which `ActivationGuard.judge()` also asks, instead of upstream's `ActivationGuard.chooseCard()`: that method stays but is no longer reached, so carry upstream changes to it into `ChooseFromNothing`. The check also reads `DefinedCards` and `ControlledByPlayer`, and leaves out a host the cost moves out of the choice zone. `ChooseCardAiTest.akiriWithNoEquippedCreatureIsNotActivatedInUpkeep` (fails upstream), `akiriWithAnEquippedCreatureIsStillPlayable`, `aLoyaltyGainIsWorthItWithNothingToChoose`
-- `Cost.canPay()` and `getMaxForNonManaX()` — a cost whose X has a minimum (`XMin1`: "Remove one or more +1/+1 counters", "Sacrifice X artifacts. X can't be 0", Craft with one or more) can't be paid when its non-mana X parts allow less than that minimum. Each part checks an unannounced X as 0, so Arcee, Sharpshooter with no counters, Ruthless Technomancer with no artifact and Saheeli's Lattice with no Dinosaur were payable; and `getMaxForNonManaX()` returned no limit when the limit was 0, so the X prompt accepted any number and the payment then failed. `CostXMinimumTest` (fails upstream). Upstream candidate
-- `ComputerUtilMana.canPayLifeForManaShard()` — refusing a life payment that leaves the payer at 0 or less applies only to an AI payer; a human may pay life equal to their life total (CR 119.4), so Gut Shot at 2 life is payable. `ComputerUtilManaTest.humanPaysPhyrexianLifeDownToZeroButTheAiDoesNot` (fails upstream). Retire when that test passes on upstream
-- `ManaPaymentPlanning.payLifeWhereManaFallsShort()` — a payment spends mana on a Phyrexian symbol whenever a source pays it, with no retry, so Dismember (`{1}{B/P}{B/P}`) with two Swamps and Birthing Pod (`{3}{G/P}`) with three Forests were unpayable. When the cost can't be paid with mana first, the payment, the estimate and `getManaPaymentPlan()` pay the fewest Phyrexian symbols (and `{B}` under `PayLifeInsteadOf:B`) with 2 life each that leaves the rest payable, within `canPayLifeForManaShard()`. Offering and Emerge casts are skipped, as a test payment resets their sacrifice choice. Once it takes a split, the rest of that payment pays no symbol with life, so the life it takes is the split's and is checked in total. `ManaCostBeingPaid`'s `PayLifeInsteadOf:B` symbols are any with a black component, as in the payment loop (`isPayableWithLife()`, shared by both). `ComputerUtilManaTest.phyrexianSymbolsArePaidWithLifeWhenTheirManaIsNeededForTheRest` and `lifeForPhyrexianSymbolsIsCheckedInTotal`, and `aManaOnlyCostPaysBlackUnderKrrikWithManaOrNotAtAll` for `{B}` under `PayLifeInsteadOf:B` (each fails upstream). Upstream candidate; retire when that test passes on upstream
-- `ComputerUtilMana` and `AiCostDecision.visit(CostSacrifice)` keep an outlet available when the automatic payment plan uses it again. Single activations keep their usual sacrifice choice. `ComputerUtilManaTest.autoPaymentKeepsOutletForTheSecondSacrifice` and `autoPaymentKeepsPreferenceWhenTheOutletIsOnlyUsedOnce` cover both outcomes.
-- `CostAdjustment.adjust(ManaCostBeingPaid, ...)` includes the prospective activation in a test mana payment. Cost modifiers that count activations this turn see the same payment context for preview and settlement. An activation already being paid for is counted once, and preview leaves the payment stack and activation history intact. Retire when `ActivationCostPreviewTest` passes upstream.
-- `CostAdjustment.adjustCostByConvokeOrImprovise()`, `ManaCostBeingPaid.getTappedToReduce()` and `ComputerUtilMana.getSourcesForShards()` — a test payment doesn't tap the cards its controller chose for Convoke, Improvise or Waterbend, so automatic payment also tapped them for mana: Venerated Loxodon convoking Llanowar Elves counted the Elves twice. A test payment now records those cards on the cost (kept by the copy constructor), and the payment uses none of their abilities that cost `{T}`. Upstream's AI never offers a card with a mana ability for Convoke, which hides it; a payer that convokes a mana creature meets it. `ComputerUtilManaTest.aCreatureTappedForConvokeDoesNotAlsoPayWithItsMana` and `anArtifactTappedForImproviseDoesNotAlsoPayWithItsMana` (each fails upstream). Retire when those tests pass on upstream
-- `Card.addCounterInternal()` and `Player.addCounterInternal()` — run the per-counter `CounterAdded` events only when `TriggerHandler.hasTriggerFor()` finds an active or delayed `CounterAdded` trigger whose test passes for these counters with the amount left out. Counters a permanent enters with always run them, since triggers of permanents moved later in the same event are not active yet. Upstream runs one trigger pass per counter (same code at upstream `8942980ab83`), so doubling a creature with 2^26 +1/+1 counters (Bristly Bill, Spine Sower) took 2 to 3 s on the JVM even with no trigger listening, against under 0.1 ms with the check. `CounterAddedOnce` still fires once per batch, and a per-counter or Nth-counter trigger (Fathom Mage, Shang-Chi and the Ten Rings) still sees every counter, including counters put as a permanent enters (a Saga's first lore counter; Hardened Bonds returned together with Spike Feeder in either order, which fails without the entering-counters branch when Spike Feeder moves first). `CounterAddedTriggerTest` (uses only `AITest` helpers upstream has): the scale case fails on upstream, the five trigger cases pass on both. Upstream candidate; retire when that test passes on upstream
-- `ManaRefundService`, `ManaPool` and `ComputerUtilMana` — a reversed payment refunds what paid for each mana ability before reversing an earlier one, removes the exact mana an ability produced from the pool, and records the source floated for a Signet-like cost as paying for that ability, so a failed automatic payment untaps a Signet, its land and a filter paid with its mana. Retire when the failed-payment tests in `ManaRefundServiceTest` pass on upstream
-- Card scripts for Wizard's Staff, Hulkbuster Armor, Bilbo's Ring and Mjölnir, Hammer of Thor — the fourth field of a restricted Equip keyword is the bare recipient (`Wizard`, `Hero`, `Halfling`, `worthy`), as Oracle prints it. `CardFactoryUtil` puts that field after "Equip" in the label and appends " you control" to the target prompt, so the scripts' "Wizard you control" read "Equip Wizard you control {1}" and "Select target Wizard you control you control". `CardScriptLinterTest.equipRecipientsLeaveYouControlToThePrompt`. Upstream candidate
-- `ChooseCardNameEffect.nameToCopy`, `PlayEffect` and `CloneEffect` — a `CopyFromChosenName` effect right after a non-random `NameCard` copies the name chosen as that ability resolved, so Garth One-Eye copies nothing once all six names were chosen instead of the last name again. Retire when `CopyFromChosenNameTest` passes on upstream
-- `BidLifeEffect` — a raise tops the high bid by any amount (Pain's Reward, Mages' Contest, Illicit Auction), not only by one to nine; a raise of 0 (a cancelled number) declines to bid, and the new bid saturates at `Integer.MAX_VALUE`. Retire when `BidLifeEffectTest` passes on upstream. Upstream candidate
-- `CopyPermanentEffect.getProtoType()` — a double-faced card that is a copy of something else (Glasspool Mimic entering as a copy of Emeritus of Ideation) passes on only the states it copied, but the copy was built on the copier's own card, whose rules still say double-faced. The copy then claimed a back face it did not have: the prepared spell made from such a clone threw a `NullPointerException` from `CardCopyService.getLKICopy()` (checking the spell as cast) and from `Card.hasPlayableLandFace()` (AI land choice), ending the game. When the copied states lack the back face the copier's card promises, the copy is now built from those states alone, as a token made from its own characteristics already is. Copies that keep both faces (707.8a token copies of a transforming permanent) are unchanged. A face-down original keeps the old path: its copied states are nameless, so a copy built from them alone has no card to look up. `CardCopyServiceTest.preparedSpellOfDoubleFacedCloneHasOnlyTheCopiedStates` (fails upstream). Upstream candidate; retire when that test passes on upstream
-- `Player.loseLife()` — losing life reset the repeated-trigger count that ends an endless mandatory loop as a draw (CR 104.4b), on the grounds that a chain costing life ends when that player loses. A player who can't lose for having 0 or less life (Herald of Eternal Dawn, Platinum Angel) never does, so a drain loop against them (Vito, Thorn of the Dusk Rose with Exquisite Blood) ran forever. The count is now reset only when the player losing life can lose for it. `MandatoryLoopTest.endlessLifeLossAgainstAPlayerWhoCantLoseDrawsTheGame` (fails upstream); `lifeLossLoopAgainstAPlayerWhoCanLoseEndsTheGame` keeps the old outcome. Upstream candidate; retire when that test passes on upstream
-- `ComputerUtilCombat.distributeAIDamage()` and `PlayerControllerAi.confirmStaticApplication()` — a blocker that may divide its combat damage among the defending player and their creatures (Butcher Orgg) reaches the AI's damage split with a defender, and the banding check then read the defending player of the blocker as if it were an attacker: `getDefenderPlayerByAttacker()` returns null and `.equals` threw, ending the game when the defending player's creatures include one with banding and the attacking AI assigns the split. The check now compares from the AI's side, so a null defender means "not attacking me". An AI-controlled blocker asked whether to divide (`AlternativeDamageAssignment`) reached `AiController.confirmStaticApplication()` with no spell ability and threw; the AI now keeps the usual assignment for a blocker. `BandingDividedDamageTest` `testAttackingAiSplitsDividedDamageAmongBandingCreatures` and `testAiBlockerKeepsUsualAssignment` (each fails upstream). Upstream candidate; retire when that test passes on upstream
-- `GameState.applyCardModifiers()` — a puzzle card with `|FaceDown:Manifested` or `|FaceDown:Cloaked` threw a `NullPointerException` as it entered its zone: the card is marked with an `EmptySa` that has no card state, and `Card.getFacedownImageKey()` reads the set code from that ability's card state. The marking ability now carries the card's original state, and a cloaked card gets ward {2} as `Card.cloak()` gives it. Plain `|FaceDown` was unaffected. `GameStateFaceDownTest` (both cases fail upstream). Upstream candidate; retire when that test passes on upstream
+### Player counter changes report each counter type
+- Files: `Player.java`
+- Why: replacing or clearing all of a player's counters fired one event without a type or an amount.
+- Remove when: upstream's `setCounters` and `clearCounters` report old and new totals by type.
+
+### Hosts can stop listening to a game
+- Files: `Game.java`
+- Why: a host detaches its listener from a game that is still running; upstream can only subscribe.
+- Remove when: upstream adds an unsubscribe call.
+
+## What hosts need: decisions and state
+
+### Cost choices go through the player controller
+- Files: `HumanCostDecision.java`, `PlayerController.java`, `PlayerControllerAi.java`, `PlayerControllerHuman.java`
+- Why: upstream asks for sacrifice, discard, exile, tap, reveal, counter and evidence costs in inline desktop prompts that a host cannot answer. Exact counts use upstream's `chooseCardsForCost()`; four extra methods carry limits it can't express, such as total power or mana value. `null` means the player declined; an empty list is an answer.
+- Remove when: upstream routes these prompts through `PlayerController`.
+
+### Target choices go through the player controller
+- Files: `PlayerControllerHuman.java`, `TargetSelection.java`, `TargetSelectionResult.java`
+- Why: upstream picks targets in a desktop input class and takes a triggered ability's only card target without asking. A host replaces the selection by overriding `selectTargetsInteractively()`.
+- Remove when: upstream lets a controller answer target selection as a whole.
+
+### A revealed hand reaches the chooser through the discard choice, even an empty one
+- Files: `DiscardEffect.java`, `PlayerControllerHuman.java`
+- Why: when nothing can be discarded, upstream shows the chooser the hand in a separate reveal. A host that shows the hand as part of the choice needs the same call in both cases. `DiscardRevealTest` covers who sees the hand and passes on upstream too.
+- Remove when: no host shows the hand through that choice.
+
+### Hosts hear when the main loop settles or combat changes
+- Files: `PhaseHandler.java`
+- Why: a host refreshes its screen at the points where the engine has finished a step of work, which no event marks. A host installs up to five callbacks: before the main loop, after each loop step, after attackers and after blockers are declared, and after combat ends. Unset callbacks do nothing.
+- Remove when: upstream has such a callback.
+
+### Abilities keep one identity across copies
+- Files: `Ability.java`, `SpellAbility.java`, `SpellAbilityView.java`, `StaticAbility.java`, `Trigger.java`, `WrappedAbility.java`
+- Why: upstream gives every copy of an ability a new ID, so a host can't tell that the ability on the stack is the one the player chose, or which trigger made it.
+- Remove when: upstream's views expose an ID that survives copying.
+
+### Hosts can read waiting delayed triggers
+- Files: `TriggerHandler.java`
+- Why: a host shows delayed triggers while the game thread changes them, so the list is copy-on-write and has a read-only snapshot.
+- Remove when: upstream exposes the list safely.
+
+### Hosts can read how often a planeswalker can still activate
+- Files: `StaticAbilityNumLoyaltyAct.java`, `SpellAbilityRestriction.java`
+- Why: a host shows whether a loyalty ability is still available. The legality check and the count now share one calculation, so they can't disagree.
+- Remove when: upstream exposes the remaining activations.
+
+### Hosts can grant a free first mulligan
+- Files: `GameRules.java`, `MulliganService.java`
+- Why: upstream decides from the format and player count alone; hosts offer it in other games.
+- Remove when: upstream makes it a game rule setting.
+
+### London mulligan puts cards back only when the hand is kept
+- Files: `LondonMulligan.java`
+- Why: a player decides on the full seven cards and puts cards back once, on keeping. Upstream asks after every redraw, which is how CR 103.5 orders it; the final hands are the same. The kept hand size is recorded after the cards go back.
+- Remove when: no host needs the decision on seven cards.
+
+### Mulligans don't sleep
+- Files: `AbstractMulligan.java`
+- Why: upstream waits 100 ms per mulligan for a desktop animation, on the game thread.
+- Remove when: upstream moves the wait to the desktop.
+
+### A host can say "pay this with mana only"
+- Files: `ManaCostBeingPaid.java`, `ComputerUtilMana.java`, `ManaPaymentPlanning.java`
+- Why: when the player chose mana for a Phyrexian symbol, the automatic payment must not pay life for it. `ComputerUtilManaTest.aManaOnlyCostPaysNoPhyrexianSymbolWithLife`.
+- Remove when: upstream's payment takes the player's choice for each symbol.
+
+### Hosts can read the automatic payment before making it
+- Files: `ComputerUtilMana.java`
+- Why: a host shows which abilities will pay and what each makes. `getManaPaymentPlan()` is upstream's test payment, with its steps recorded.
+- Remove when: upstream returns the plan with the mana, not only the source cards.
+
+### Test positions load more state
+- Files: `GameState.java`
+- Why: hosts load positions from puzzle files. `beforeStateEffects()` lets them finish restoring before the first state check, `CommanderCast:N` sets a commander's tax, and a player's counters are set through `setCounters()`, which reports each type; upstream adds them silently.
+- Remove when: no host loads positions through `GameState`.
+
+### Card set warnings can be silenced
+- Files: `CardDb.java`
+- Why: loading the card database without printings prints a warning for every card. `CardDb.quietInit` is off by default.
+- Remove when: upstream logs them through a logger.
+
+## Browser build and speed
+
+### Cards load from a prepared index
+- Files: `CardStorageReader.java`
+- Why: a browser build can't afford to list 30,000 script names from the ZIP at each start. Without a valid index the reader scans as upstream does.
+- Remove when: card loading in the browser build is fast enough without it.
+
+### Dependency loops are found without jgrapht
+- Files: `GameAction.java`, `forge-game/pom.xml`
+- Why: the browser build can't link jgrapht 1.5.2: it needs `Constructor.canAccess`, which TeaVM does not have.
+- Remove when: the browser build links and passes with upstream's code.
+
+### Card property checks are split into five methods
+- Files: `CardProperty.java`
+- Why: HotSpot never compiles a method above 8,000 bytes of bytecode, and upstream's is 14,246. With 30 permanents one check takes about 230 ns split and 2,300 ns unsplit.
+- Remove when: upstream splits the method.
+
+### Ability text finds block restrictions once per batch
+- Files: `BlockRestrictionSources.java`, `Card.java`, `Game.java`, `GameAction.java`
+- Why: upstream searches every static ability again for each creature whose text changes. Making 150 Goblins beside ten permanents with static abilities took 1.8 s without this and 0.75 s with it (2026-12-22).
+- Remove when: that board is as fast on upstream.
+
+### Many payability checks in a row share their scans
+- Files: `StableCantHappenChecks.java`, `ReplacementHandler.java`, `StaticAbilityActivateAbilityAsIfHaste.java`, `Card.java`, `Game.java`, `GameAction.java`, `ComputerUtilMana.java`
+- Why: a host asks at every priority which abilities the player can pay for, and each question scans the whole board for each mana source. Eight questions with 150 summoning-sick mana creatures took 18 ms without this and 1.6 ms with it (2026-12-22). Only code inside `withStableCantHappenChecks()` is affected.
+- Remove when: hosts stop asking for every ability at each priority.
+
+### Huge counter amounts skip triggers nobody has
+- Files: `Card.java`, `Player.java`, `TriggerHandler.java`
+- Why: upstream runs one trigger pass per counter, so doubling a creature with 2^26 counters took 2 to 3 s with no trigger listening. A trigger that counts each counter still sees them all.
+- Remove when: `CounterAddedTriggerTest` passes on upstream.
+
+## AI clock and repeatable games
+
+### AI thinking time can be recorded and repeated
+- Files: `AITimeoutTracker.java`, `AiController.java`, `AiAttackController.java`, `ForcedAttackChecks.java`, `FlatMonteCarloPicker.java`, `StormSolver.java`, `MyRandom.java`
+- Why: the AI stops thinking when its time is up, so a recorded game played differently on a faster or slower device and bug reports could not be reproduced. The tracker journals where the clock cut in, and a replay cuts at the same places. It also reports late decisions with the kind of decision. The two simulation searches read the clock as upstream does and only mark the replay as not repeatable.
+- Remove when: hosts stop replaying recorded games.
+
+### Forced attackers are applied in attacker order
+- Files: `AiAttackController.java`, `ForcedAttackChecks.java`
+- Why: upstream's worker threads add forced attackers as they finish, so the order, and the game, depended on thread timing.
+- Remove when: `AiAttackControllerOrderTest` passes on upstream.
+
+### Looking up a token's rules draws no random number
+- Files: `TokenDb.java`, `DeckHints.java`, `ComputerUtilCard.java`
+- Why: `getToken()` picks a random printing from the game's random stream, so a game with a fixed seed played differently depending on which games ran before it.
+- Remove when: `TokenRulesLookupTest` passes on upstream.
+
+## Fixes: games that ended or hung
+
+### AI copies of a copy no longer overflow the stack
+- Files: `CopySpellAbilityAi.java`
+- Why: with Jeska's Will on the stack and Reverberate in hand, weighing the copy weighed the copy again without end.
+- Remove when: `CopySpellAbilityAiTest` passes on upstream.
+
+### Choosing the most common creature type in an empty zone
+- Files: `ChooseTypeEffect.java`
+- Why: Banescale Serpent and Favored Enemy threw when the zone held no creature card, or every common type was already noted.
+- Remove when: `ChooseTypeEffectTest` passes on upstream.
+
+### Copies of double-faced cards that hold only one face
+- Files: `CopyPermanentEffect.java`, `CardCopyService.java`, `Card.java`
+- Why: a clone of a double-faced card, or a token copy of a face-down one, promised a back face it did not have, and reading that face threw.
+- Remove when: `CardCopyServiceTest` passes on upstream.
+
+### Space sculptor sectors end when they should
+- Files: `CardProperty.java`, `Card.java`, `GameAction.java`
+- Why: after Space Beleren left, a creature without a sector threw at declare blockers, and old sectors kept restricting blocks (CR 702.158b).
+- Remove when: `SectorBlockRestrictionTest` passes on upstream.
+
+### Endless loops against a player who can't lose
+- Files: `Player.java`
+- Why: losing life reset the count that ends an endless loop as a draw, so a drain loop against Platinum Angel never ended (CR 104.4b).
+- Remove when: `MandatoryLoopTest` passes on upstream.
+
+### Blockers that divide damage, with an AI attacker
+- Files: `ComputerUtilCombat.java`, `PlayerControllerAi.java`
+- Why: Butcher Orgg blocking beside a creature with banding threw in the AI's damage split.
+- Remove when: `BandingDividedDamageTest` passes on upstream.
+
+### Declining to put graveyard cards into a library
+- Files: `PlaySpellAbility.java`
+- Why: declining Jötun Grunt's upkeep cost threw instead of leaving it unpaid.
+- Remove when: `DeclinedLibraryCostShould` passes on upstream.
+
+### Puzzle cards load as manifested or cloaked
+- Files: `GameState.java`
+- Why: `|FaceDown:Manifested` and `|FaceDown:Cloaked` threw as the card entered.
+- Remove when: `GameStateFaceDownTest` passes on upstream.
+
+### A failed stack dump doesn't stop an AI timeout
+- Files: `AiController.java`
+- Why: where thread stacks are unavailable, as in a browser, printing one threw inside the timeout recovery.
+- Remove when: upstream guards or drops the dump.
+
+## Fixes: wrong play
+
+### AI can replay a spell an earlier check skipped
+- Files: `ComputerUtil.java`, `ReplayProbe.java`
+- Why: upstream stops endless replay checks with the ability's skip flag, so a flag left by an earlier cast attempt hides the spell from Arcane Heist. The fork tracks the checks in progress separately.
+- Remove when: `ReplaySpellTargetTest.arcaneHeistChoosesASkippedSpellForFree` passes on upstream.
+
+### Splitting "up to N" below the maximum
+- Files: `PlayerControllerHuman.java`
+- Why: with Lathiel, splitting fewer counters than allowed left the targeting unfinished, and the ability did nothing.
+- Remove when: `DividedUpToTargetingTest` passes on upstream.
+
+### Costs whose X has a minimum
+- Files: `Cost.java`
+- Why: "Remove one or more counters" was payable with none, and the prompt then accepted any X.
+- Remove when: `CostXMinimumTest` passes on upstream.
+
+### Cost previews count the activation being weighed
+- Files: `CostAdjustment.java`
+- Why: a cost that depends on activations this turn was previewed at one price and charged at another.
+- Remove when: `ActivationCostPreviewTest` passes on upstream.
+
+### Garth One-Eye copies the name just chosen
+- Files: `ChooseCardNameEffect.java`, `PlayEffect.java`, `CloneEffect.java`
+- Why: once all six names were used, he copied the last one again.
+- Remove when: `CopyFromChosenNameTest` passes on upstream.
+
+### Life bids rise by any amount
+- Files: `BidLifeEffect.java`
+- Why: Pain's Reward and similar cards offered only raises of one to nine.
+- Remove when: `BidLifeEffectTest` passes on upstream.
+
+### A declined Discover cast puts the card into hand
+- Files: `DiscoverEffect.java`
+- Why: declining the cast at the play prompt left the card in exile.
+- Remove when: upstream's `DiscoverEffect` handles a declined cast.
+
+### Library searches that end in the same library
+- Files: `GameAction.java`
+- Why: effects that replace finding a card during a search were skipped when the card stayed in the library.
+- Remove when: upstream runs those replacements for a move inside the library.
+
+### AI leaves "choose a card" abilities alone when nothing can be chosen
+- Files: `ChooseCardAi.java`, `ChooseFromNothing.java`, `ActivationGuard.java`
+- Why: the AI spent every spare white mana on Akiri with no equipped creature. `ActivationGuard.chooseCard()` is no longer reached; carry upstream changes to it into `ChooseFromNothing`.
+- Remove when: `ChooseCardAiTest` passes on upstream.
+
+### A Background can't be the only commander
+- Files: `DeckFormat.java`
+- Why: such a deck passed the check.
+- Remove when: `CommanderOptionsTest` passes on upstream.
+
+### Card names resolve before the card is loaded
+- Files: `CardDb.java`
+- Why: with cards loaded on demand, `contains()` denied cards that had not been read yet, so deck imports lost them.
+- Remove when: `DeckRecognizerLazyLoadingTest` passes on upstream.
+
+### Card scripts
+- Files: `wizards_staff.txt`, `hulkbuster_armor.txt`, `bilbos_ring.txt`, `mjolnir_hammer_of_thor.txt`, `viconia_nightsingers_disciple.txt`
+- Why: four Equip labels read "Equip Wizard you control" and prompted "you control you control"; Viconia lost one of two keywords.
+- Remove when: upstream fixes the scripts. `CardScriptLinterTest.equipRecipientsLeaveYouControlToThePrompt` covers the four Equip cards.
+
+## Automatic mana payment
+
+The largest patch, and the one most likely to conflict. Read the payment rule in `AGENTS.md` before extending it. Each entry goes when its tests pass with upstream's `ComputerUtilMana`; the test names say which board each one covers.
+
+### Payment code that is ours lives in its own class
+- Files: `ManaPaymentPlanning.java`, `ManaSourceAllocation.java`, `ComputerUtilMana.java`
+- Why: keeps `ComputerUtilMana` close to upstream's text. `ManaPaymentPlanning` plans sacrifices, life and held-back mana before anything is tapped.
+- Remove when: the entries below are gone.
+
+### AI preferences don't limit a human payer
+- Files: `ComputerUtilMana.java`, `ManaPaymentPlanning.java`
+- Why: automatic payment for a human also refused what only the AI should avoid: paying life for some Phyrexian symbols or down to 0, using a card's own mana for its ability, and mana from an ability the AI has no use for.
+- Remove when: `ComputerUtilManaTest` passes on upstream (`humanPays…`, `playerPays…`, `aiKeeps…`).
+
+### Filters and Signets pay in an order that works
+- Files: `ComputerUtilMana.java`, `ManaPaymentPlanning.java`
+- Why: Graven Cairns, Signets and chains of them were left out, funded with the wrong land, or counted mana that can't pay the spell. Mana already floating is held for a filter only while that filter can use it.
+- Remove when: `ComputerUtilManaFilterTest` and `ReserveManaSourcesTest` pass on upstream.
+
+### Lands that cost life or a card pay last
+- Files: `ComputerUtilMana.java`
+- Why: Ancient Tomb paid while a painless land stayed untapped, or an extra land was tapped beside it.
+- Remove when: `ComputerUtilManaOrderTest` and `ComputerUtilManaTest.aSacrificeIsNotRequiredWhileTapsPay` pass on upstream.
+
+### Sacrifice outlets pay with the permanents the plan chose
+- Files: `ManaSacrifice.java`, `ComputerUtilMana.java`, `ManaPaymentPlanning.java`, `AiCostDecision.java`, `ComputerUtilCost.java`
+- Why: with Phyrexian Altar or Phyrexian Tower, the check counted one permanent twice or the payment sacrificed another one than planned, and stopped half paid.
+- Remove when: `ComputerUtilManaSacrificeTest`, `ManaSacrificeTest` and the sacrifice cases in `ComputerUtilManaTest` pass on upstream.
+
+### X sacrifices that make their own spell cheaper
+- Files: `ManaPaymentPlanning.java`
+- Why: Dargo and Torgaar were never offered, because the check read X as 0. Hosts call `canPayManaCostAtSomeSacrificeX()`.
+- Remove when: `ComputerUtilManaSacrificeXTest` passes on upstream.
+
+### Life pays a Phyrexian symbol when its mana is needed elsewhere
+- Files: `ManaPaymentPlanning.java`, `ManaCostBeingPaid.java`, `ComputerUtilMana.java`
+- Why: Dismember with two Swamps spent both on black symbols and could not pay the rest.
+- Remove when: `phyrexianSymbolsArePaidWithLifeWhenTheirManaIsNeededForTheRest` passes on upstream.
+
+### Convoke, Improvise and Waterbend creatures pay once
+- Files: `CostAdjustment.java`, `ManaCostBeingPaid.java`, `ManaSourceAllocation.java`, `ComputerUtilMana.java`
+- Why: a mana creature chosen for Convoke was also tapped for mana, and a two-colour creature took the symbol another needed.
+- Remove when: the Convoke and Improvise cases in `ComputerUtilManaTest` pass on upstream.
+
+### Single sources upstream counts wrongly
+- Files: `ComputerUtilMana.java`
+- Why: Mox Amber without a legend counted as mana (CR 106.7), Vivi Ornitier's `{0}` ability did not, and Gilded Lotus could not pay a hybrid symbol outside the player's main colours.
+- Remove when: `sourceThatCanAddNoManaIsNotTapped`, `zeroCostLimitedManaPaysForDivinationOnce` and `anyColorSourcePaysAHybridSymbolOutsideTheProminentColors` pass on upstream.
+
+### A failed payment gives everything back
+- Files: `ManaRefundService.java`, `ManaPool.java`, `ComputerUtilMana.java`
+- Why: undoing a payment that went through a Signet left its land tapped or its mana in the pool.
+- Remove when: `ManaRefundServiceTest` passes on upstream.
+
+## Guards
+
+These keep a game alive in a state we have not reached by legal play. If the real cause turns up, fix that and delete the guard.
+
+### Enters triggers when control changed before the check
+- Files: `TriggerChangesZone.java`, `Zone.java`
+- Why: the trigger looks for the card among those that entered its new controller's battlefield and throws when it isn't there. This ended a real game, but the cards that did it are unknown, and the test sets the state by hand. Upstream declined it for that reason (Card-Forge/forge#13247).
+- Remove when: the cause is found and fixed where it starts.
+
+### Turn conditions before the first turn
+- Files: `SpellAbilityRestriction.java`, `SpellAbilityCondition.java`, `StaticAbility.java`
+- Why: an "only during an opponent's turn" check threw when no turn had begun. A game asked about its cards in that state; how it got there is unknown.
+- Remove when: the cause is found, or upstream checks for a missing turn player.
 
 ## Build
-- `AGENTS.md` — fork contributor and agent instructions
-- Root `pom.xml` `versionCode` — held at the version downstream builds consume; upstream version bumps are adopted deliberately
+
+### Version held back
+- Files: `pom.xml`
+- Why: hosts name the version they build against, so it changes together with them.
+- Remove when: a sync that also updates the hosts adopts upstream's version.

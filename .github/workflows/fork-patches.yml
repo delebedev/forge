@@ -1,0 +1,24 @@
+name: Fork patches
+
+# Compares PATCHES.md with what this fork really changes against its upstream base.
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  inventory:
+    name: PATCHES.md matches the fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      # Only file names are compared, so file contents are not fetched.
+      - name: Fetch the upstream base
+        run: |
+          base=$(sed -n 's/^Upstream base: `\([0-9a-f]\{40\}\)`.*/\1/p' PATCHES.md)
+          git fetch --depth=1 --filter=blob:none https://github.com/Card-Forge/forge.git "$base"
+
+      - name: Check the inventory
+        run: python3 .github/scripts/check_patches.py HEAD
