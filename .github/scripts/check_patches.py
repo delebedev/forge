@@ -54,6 +54,7 @@ def main():
         problems += [f'"{title}" has no "{field}:" line' for field in REQUIRED if field not in fields]
         for name in re.findall(r"`([^`]+)`", fields.get("Files", "")):
             matches = [p for p in by_name.get(name.rsplit("/", 1)[-1], []) if p == name or p.endswith("/" + name)]
+            matches = [p for p in matches if p == name] or matches  # `pom.xml` is the root one only
             if matches:
                 covered.update(matches)
             else:

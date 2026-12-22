@@ -56,11 +56,11 @@ A pull request that changes a card script also fails on a linter error in a line
 
 ## Tests
 
-All engine tests live in `forge-gui-desktop/src/test/java/forge/`, whichever module the change is in.
+Tests that play a real game live in `forge-gui-desktop/src/test/java/forge/`, whichever module the change is in. Unit tests may live in their own module, and tests of the human controller live in `forge-gui/src/test/java/forge/player/`.
 
 - A rules or AI scenario on a real game: extend `forge.ai.AITest` (`initAndCreateGame()`, `addCard(name, player)`, `findSAWithPrefix(card, prefix)`). Put it under the package of the class it covers, such as `forge/game/combat/`.
 - `gamesimulationtests/` is an older scripted-game harness with two users; do not start new tests there.
-- A fork patch comes with a test that fails without it and reaches the fault by legal play. Run it on the patch and on its base, and say so in the pull request.
+- A fix comes with a test that fails without it and reaches the fault by legal play; guards, speed patches and host seams follow "What belongs in the fork". Run the test on the patch and on its base, and say so in the pull request.
 
 ## What belongs in the fork
 
@@ -92,7 +92,7 @@ Every patch has an entry, changed in the same pull request as the code:
 - Remove when: the test, release or upstream change that makes it unnecessary.
 ```
 
-`python3 .github/scripts/check_patches.py` runs on every pull request. It fails when a file differs from upstream and no entry names it, when an entry names a file that no longer differs, or when a line is missing. It can't tell whether the reasons are true. Keep the detail in the code and the test, not in the entry.
+`python3 .github/scripts/check_patches.py` runs on every pull request. It fails when a file differs from upstream and no entry names it, when an entry names a file that no longer differs, or when a line is missing. It can't tell whether the reasons are true, or whether every patch that shares a file names it, and it skips tests, Markdown and `.github/`. To run it yourself, commit first and pass `HEAD`: without it, new untracked files are missed. Keep the detail in the code and the test, not in the entry.
 
 The `Upstream base:` line is the upstream commit the last sync merged. Every sync updates it.
 

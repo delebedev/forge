@@ -4,7 +4,7 @@ What this fork changes on top of Card-Forge/forge. The rules for adding, keeping
 
 Upstream base: `638146568cf18d3057028af8b207c7acd66ee50e`
 
-"Host" means a program that runs Forge's engine with its own screens instead of the desktop client. A "Remove when" that names a test means: when that test passes on upstream's code.
+"Host" means a program that runs Forge's engine with its own screens instead of the desktop client. A "Remove when" that names a test means: when the board that test plays gives the same result on upstream's code. Some of these tests use classes or methods only this fork has and must be adapted first; failing to compile on upstream is not a reason to keep a patch.
 
 ## What hosts need: events
 
@@ -15,7 +15,7 @@ Upstream base: `638146568cf18d3057028af8b207c7acd66ee50e`
 
 ### Damage events name their kind and cover every damaged permanent
 - Files: `DamageSourceKind.java`, `GameEventCardDamaged.java`, `GameEventPlayerDamaged.java`, `Card.java`, `Player.java`
-- Why: a host shows combat, spell and fight damage differently, and upstream fires no event for damage to planeswalkers and battles (CR 120.3c, 120.3h).
+- Why: a host shows combat, spell and fight damage differently, and upstream fires no event for damage to planeswalkers and battles (CR 120.3c, 120.3h). `GameEventCardDamaged` has no old constructor: callers pass a `DamageSourceKind`.
 - Remove when: `NoncreatureDamageEventTest` passes on upstream and its events tell combat, spell and fight damage apart.
 
 ### Cast events carry the mana that paid
@@ -50,18 +50,18 @@ Upstream base: `638146568cf18d3057028af8b207c7acd66ee50e`
 - Why: upstream picks targets in a desktop input class and takes a triggered ability's only card target without asking. A host replaces the selection by overriding `selectTargetsInteractively()`.
 - Remove when: upstream lets a controller answer target selection as a whole.
 
-### A revealed hand is shown even when nothing in it can be discarded
+### A revealed hand reaches the chooser through the discard choice, even an empty one
 - Files: `DiscardEffect.java`, `PlayerControllerHuman.java`
-- Why: with Duress and no legal discard, the empty choice is the only time the chooser sees the hand, and upstream skips it.
-- Remove when: `DiscardRevealTest` passes on upstream.
+- Why: when nothing can be discarded, upstream shows the chooser the hand in a separate reveal. A host that shows the hand as part of the choice needs the same call in both cases. `DiscardRevealTest` covers who sees the hand and passes on upstream too.
+- Remove when: no host shows the hand through that choice.
 
 ### Hosts hear when the main loop settles or combat changes
 - Files: `PhaseHandler.java`
-- Why: a host refreshes its screen at the points where the engine has finished a step of work, which no event marks. The hooks are empty methods called after upstream's blocks.
+- Why: a host refreshes its screen at the points where the engine has finished a step of work, which no event marks. A host installs up to five callbacks: before the main loop, after each loop step, after attackers and after blockers are declared, and after combat ends. Unset callbacks do nothing.
 - Remove when: upstream has such a callback.
 
 ### Abilities keep one identity across copies
-- Files: `Ability.java`, `SpellAbility.java`, `SpellAbilityView.java`, `Trigger.java`, `WrappedAbility.java`
+- Files: `Ability.java`, `SpellAbility.java`, `SpellAbilityView.java`, `StaticAbility.java`, `Trigger.java`, `WrappedAbility.java`
 - Why: upstream gives every copy of an ability a new ID, so a host can't tell that the ability on the stack is the one the player chose, or which trigger made it.
 - Remove when: upstream's views expose an ID that survives copying.
 
@@ -102,7 +102,7 @@ Upstream base: `638146568cf18d3057028af8b207c7acd66ee50e`
 
 ### Test positions load more state
 - Files: `GameState.java`
-- Why: hosts load positions from puzzle files. `beforeStateEffects()` lets them finish restoring before the first state check, and `CommanderCast:N` sets a commander's tax.
+- Why: hosts load positions from puzzle files. `beforeStateEffects()` lets them finish restoring before the first state check, `CommanderCast:N` sets a commander's tax, and a player's counters are set in one step, so each type is reported once.
 - Remove when: no host loads positions through `GameState`.
 
 ### Card set warnings can be silenced
@@ -133,7 +133,7 @@ Upstream base: `638146568cf18d3057028af8b207c7acd66ee50e`
 - Remove when: that board is as fast on upstream.
 
 ### Many payability checks in a row share their scans
-- Files: `StableCantHappenChecks.java`, `ReplacementHandler.java`, `StaticAbilityActivateAbilityAsIfHaste.java`, `Card.java`, `Game.java`, `ComputerUtilMana.java`
+- Files: `StableCantHappenChecks.java`, `ReplacementHandler.java`, `StaticAbilityActivateAbilityAsIfHaste.java`, `Card.java`, `Game.java`, `GameAction.java`, `ComputerUtilMana.java`
 - Why: a host asks at every priority which abilities the player can pay for, and each question scans the whole board for each mana source. Eight questions with 150 summoning-sick mana creatures took 18 ms without this and 1.6 ms with it (2026-12-22). Only code inside `withStableCantHappenChecks()` is affected.
 - Remove when: hosts stop asking for every ability at each priority.
 
@@ -165,11 +165,6 @@ Upstream base: `638146568cf18d3057028af8b207c7acd66ee50e`
 - Files: `CopySpellAbilityAi.java`
 - Why: with Jeska's Will on the stack and Reverberate in hand, weighing the copy weighed the copy again without end.
 - Remove when: `CopySpellAbilityAiTest` passes on upstream.
-
-### AI replay checks no longer overflow the stack
-- Files: `ComputerUtil.java`, `ReplayProbe.java`
-- Why: two copies of Flashback in the graveyard led the AI from one to the other without end.
-- Remove when: `ReplaySpellTargetTest` passes on upstream.
 
 ### Choosing the most common creature type in an empty zone
 - Files: `ChooseTypeEffect.java`
@@ -212,6 +207,11 @@ Upstream base: `638146568cf18d3057028af8b207c7acd66ee50e`
 - Remove when: upstream guards or drops the dump.
 
 ## Fixes: wrong play
+
+### AI can replay a spell an earlier check skipped
+- Files: `ComputerUtil.java`, `ReplayProbe.java`
+- Why: upstream stops endless replay checks with the ability's skip flag, so a flag left by an earlier cast attempt hides the spell from Arcane Heist. The fork tracks the checks in progress separately.
+- Remove when: `ReplaySpellTargetTest.arcaneHeistChoosesASkippedSpellForFree` passes on upstream.
 
 ### Splitting "up to N" below the maximum
 - Files: `PlayerControllerHuman.java`
@@ -290,7 +290,7 @@ The largest patch, and the one most likely to conflict. Read the payment rule in
 ### Lands that cost life or a card pay last
 - Files: `ComputerUtilMana.java`
 - Why: Ancient Tomb paid while a painless land stayed untapped, or an extra land was tapped beside it.
-- Remove when: `ComputerUtilManaOrderTest` passes on upstream.
+- Remove when: `ComputerUtilManaOrderTest` and `ComputerUtilManaTest.aSacrificeIsNotRequiredWhileTapsPay` pass on upstream.
 
 ### Sacrifice outlets pay with the permanents the plan chose
 - Files: `ManaSacrifice.java`, `ComputerUtilMana.java`, `ManaPaymentPlanning.java`, `AiCostDecision.java`, `ComputerUtilCost.java`
@@ -328,8 +328,8 @@ These keep a game alive in a state we have not reached by legal play. If the rea
 
 ### Enters triggers when control changed before the check
 - Files: `TriggerChangesZone.java`, `Zone.java`
-- Why: the trigger looks for the card among those that entered its new controller's battlefield and throws when it isn't there. This ended a real game, but the cards that did it are unknown, and the test sets the state by hand. Sent upstream as Card-Forge/forge#13247.
-- Remove when: the cause is found, or upstream merges the pull request.
+- Why: the trigger looks for the card among those that entered its new controller's battlefield and throws when it isn't there. This ended a real game, but the cards that did it are unknown, and the test sets the state by hand. Upstream declined it for that reason (Card-Forge/forge#13247).
+- Remove when: the cause is found and fixed where it starts.
 
 ### Turn conditions before the first turn
 - Files: `SpellAbilityRestriction.java`, `SpellAbilityCondition.java`, `StaticAbility.java`
