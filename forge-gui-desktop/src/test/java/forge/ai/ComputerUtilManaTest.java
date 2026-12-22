@@ -1090,4 +1090,15 @@ public class ComputerUtilManaTest extends SimulationTest {
         }
     }
 
+    @Test
+    public void aZeroCostManaAbilityKeepsAncientTombFromBeingRequired() {
+        for (final boolean human : new boolean[] {true, false}) {
+            final Player p = phyrexianBoard(human, "Ancient Tomb", "Vivi Ornitier");
+            final Card vivi = CardLists.filter(p.getCardsIn(ZoneType.Battlefield), c -> c.getName().equals("Vivi Ornitier")).get(0);
+            vivi.setCounters(CounterEnumType.P1P1, 2);
+            final int life = p.getLife();
+            assertTrue(ComputerUtilMana.payManaCost(cost("2"), vanilla(p), p, false));
+            assertEquals(p.getLife(), life);
+        }
+    }
 }

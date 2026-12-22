@@ -1400,7 +1400,7 @@ public class ComputerUtilMana {
         final List<SpellAbility> eligible = new ArrayList<>();
         for (final SpellAbility ma : shardProducers) {
             final Cost activationCost = ma.getPayCosts();
-            if (!activationCost.hasManaCost() && activationCost.isReusuableResource() && activationCost.isUndoable()) {
+            if (getManaToActivate(ma) == 0 && activationCost.isReusuableResource() && activationCost.isUndoable()) {
                 eligible.add(ma);
             }
         }
