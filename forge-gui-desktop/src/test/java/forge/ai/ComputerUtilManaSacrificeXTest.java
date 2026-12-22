@@ -9,7 +9,7 @@ import org.testng.AssertJUnit;
 import org.testng.annotations.Test;
 
 /**
- * {@link ComputerUtilMana#canPayManaCostAtSomeSacrificeX}: a spell whose "sacrifice any number" additional cost
+ * {@link ManaPaymentPlanning#canPayManaCostAtSomeSacrificeX}: a spell whose "sacrifice any number" additional cost
  * reduces its mana cost can be paid when some number of sacrifices leaves the rest payable.
  */
 public class ComputerUtilManaSacrificeXTest extends AITest {
@@ -25,7 +25,7 @@ public class ComputerUtilManaSacrificeXTest extends AITest {
     private boolean canPayAtSomeX(Player player, String spellName) {
         SpellAbility spell = addCardToZone(spellName, player, ZoneType.Hand).getFirstSpellAbility();
         spell.setActivatingPlayer(player);
-        boolean result = ComputerUtilMana.canPayManaCostAtSomeSacrificeX(spell, player, 0, false);
+        boolean result = ManaPaymentPlanning.canPayManaCostAtSomeSacrificeX(spell, player, 0, false);
         AssertJUnit.assertNull("X stays unannounced", spell.getXManaCostPaid());
         return result;
     }
@@ -38,7 +38,7 @@ public class ComputerUtilManaSacrificeXTest extends AITest {
         SpellAbility spell = addCardToZone(DARGO, player, ZoneType.Hand).getFirstSpellAbility();
         spell.setActivatingPlayer(player);
         AssertJUnit.assertFalse("with X unannounced nothing is sacrificed", ComputerUtilMana.canPayManaCost(spell, player, 0, false));
-        AssertJUnit.assertTrue(ComputerUtilMana.canPayManaCostAtSomeSacrificeX(spell, player, 0, false));
+        AssertJUnit.assertTrue(ManaPaymentPlanning.canPayManaCostAtSomeSacrificeX(spell, player, 0, false));
     }
 
     @Test

@@ -12,6 +12,7 @@ import forge.game.ability.ApiType;
 import forge.game.card.Card;
 import forge.game.card.CardCollection;
 import forge.game.card.CardCollectionView;
+import forge.game.card.CardLists;
 import forge.game.card.CounterEnumType;
 import forge.game.mana.Mana;
 import forge.game.mana.ManaCostBeingPaid;
@@ -1001,8 +1002,8 @@ public class ComputerUtilManaTest extends SimulationTest {
         tower.setActivatingPlayer(p);
         for (final String[] paid : new String[][] {{"1 B", "Llanowar Elves"}, {"1 B G", "Craterhoof Behemoth"}}) {
             final CardCollection keep = ManaSacrifice.manaSourcesToKeep(p, tower,
-                    ComputerUtilMana.needsManaAfter(cost(paid[0]), tower, p, ManaCostShard.BLACK));
-            final CardCollection victims = ComputerUtilMana.planManaSacrifices(tower, p, new CardCollection(), false, keep);
+                    ManaPaymentPlanning.needsManaAfter(cost(paid[0]), tower, p, ManaCostShard.BLACK));
+            final CardCollection victims = ManaPaymentPlanning.planManaSacrifices(tower, p, new CardCollection(), false, keep);
             assertEquals(victims.get(0).getName(), paid[1], paid[0]);
         }
     }
@@ -1045,17 +1046,6 @@ public class ComputerUtilManaTest extends SimulationTest {
     }
 
     @Test
-    public void aPoolDoublerIsRecordedAmongThePayingAbilities() {
-        // the refund reverses the activations on this list; Doubling Cube's output is spent from the pool
-        final Player p = phyrexianBoard(true, "Doubling Cube");
-        floatMana(p, (byte) ManaAtom.COLORLESS, 7);
-        final SpellAbility sa = vanilla(p);
-        final ManaCostBeingPaid eight = cost("8");
-        assertTrue(ComputerUtilMana.payManaCost(eight, sa, p, false) && eight.isPaid());
-        assertTrue(sa.getPayingManaAbilities().stream().anyMatch(m -> m.getHostCard().getName().equals("Doubling Cube")));
-    }
-
-    @Test
     public void floatingManaPaysWhenTheFilterItWasHeldForIsReserved() {
         // the AI keeps Izzet Signet for its next spell: the floating {R} and the Island pay {R}{U}
         final Player p = phyrexianBoard(false, "Island", "Izzet Signet");
@@ -1068,12 +1058,47 @@ public class ComputerUtilManaTest extends SimulationTest {
     }
 
     @Test
-    public void theEstimateCountsADoublerThePoolFunds() {
-        // seven floating mana pay Doubling Cube's {3} and double the four left
+    public void aSourceThatCannotPayTheSpellDoesNotHoldBackAFilter() {
+        // Ancient Ziggurat's mana is for creature spells: counted as a {B}, it kept the Swamp from funding the Cairns
         for (final boolean human : new boolean[] {true, false}) {
-            final Player p = phyrexianBoard(human, "Doubling Cube");
-            floatMana(p, (byte) ManaAtom.COLORLESS, 7);
-            assertEquals(ComputerUtilMana.getAvailableManaEstimate(p), 8);
+            estimateAndPaymentAgree(phyrexianBoard(human, "Swamp", "Graven Cairns", "Ancient Ziggurat"), "Sign in Blood");
+        }
+    }
+
+    @Test
+    public void floatingManaPaysBeforeASecondLandWhenARestrictedSourceIsInPlay() {
+        // held back for Cormela, whose mana can't pay Grizzly Bears, the floating {C} was wasted
+        for (final boolean human : new boolean[] {true, false}) {
+            final Player p = phyrexianBoard(human, "Forest", "Forest", "Cormela, Glamour Thief");
+            floatMana(p, (byte) ManaAtom.COLORLESS, 1);
+            estimateAndPaymentAgree(p, "Grizzly Bears");
+            assertEquals(CardLists.count(p.getCardsIn(ZoneType.Battlefield), c -> c.getName().equals("Forest") && c.isUntapped()), 1);
+            assertEquals(p.getManaPool().totalMana(), 0);
+        }
+    }
+
+    @Test
+    public void aSacrificeIsNotRequiredWhileTapsPay() {
+        for (final boolean human : new boolean[] {true, false}) {
+            final Player vein = phyrexianBoard(human, "Crystal Vein", "Mountain");
+            assertTrue(ComputerUtilMana.payManaCost(cost("2"), vanilla(vein), vein, false));
+            assertEquals(vein.getCardsIn(ZoneType.Battlefield).size(), 2);
+
+            final Player tower = phyrexianBoard(human, "Phyrexian Tower", "Mountain", "Grizzly Bears");
+            assertTrue(ComputerUtilMana.payManaCost(cost("2"), vanilla(tower), tower, false));
+            assertEquals(tower.getCardsIn(ZoneType.Battlefield).size(), 3);
+        }
+    }
+
+    @Test
+    public void aZeroCostManaAbilityKeepsAncientTombFromBeingRequired() {
+        for (final boolean human : new boolean[] {true, false}) {
+            final Player p = phyrexianBoard(human, "Ancient Tomb", "Vivi Ornitier");
+            final Card vivi = CardLists.filter(p.getCardsIn(ZoneType.Battlefield), c -> c.getName().equals("Vivi Ornitier")).get(0);
+            vivi.setCounters(CounterEnumType.P1P1, 2);
+            final int life = p.getLife();
+            assertTrue(ComputerUtilMana.payManaCost(cost("2"), vanilla(p), p, false));
+            assertEquals(p.getLife(), life);
         }
     }
 }

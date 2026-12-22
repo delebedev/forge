@@ -25,8 +25,8 @@ import java.util.function.Function;
  * picked, even for a spell worth far less than the creature. This class answers four questions:
  * <ul>
  *   <li>{@link #worthIt}: is the spell (or ability) that is being paid for worth more than what is sacrificed? Fodder
- *       (a token, a creature that is useless, about to die anyway, or that comes back) is always fine; a real creature
- *       needs a spell that is worth clearly more, or one the deck is built around (a combo piece, the commander).</li>
+ *       (a creature that is useless, about to die anyway, or that comes back) is always fine; a token counts for half
+ *       its value, and it or a real creature needs a spell that is worth clearly more, or one the deck is built around (a combo piece, the commander).</li>
  *   <li>{@link #chooseFodder}: which permanent to give up, by what it would still be worth to the AI: a token before a
  *       real creature, a creature with undying or persist before one without.</li>
  *   <li>{@link #hasExpendableFodder}: whether the mana of such an ability may be counted on when planning a turn.</li>
@@ -90,7 +90,7 @@ public final class ManaSacrifice {
             for (final Card c : given) {
                 cost += sacrificeValue(ai, c);
             }
-            if (cost <= FODDER_MAX * given.size() || given.stream().allMatch(Card::isToken)) {
+            if (cost <= FODDER_MAX * given.size()) {
                 return true;
             }
             return worth(ai, paidFor) >= cost + MARGIN;

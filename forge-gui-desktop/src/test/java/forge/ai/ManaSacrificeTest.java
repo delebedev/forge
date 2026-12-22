@@ -274,4 +274,14 @@ public class ManaSacrificeTest extends FlatMcTestBase {
         assertEquals(sacrificed.size(), 1);
         assertSame(sacrificed.get(0), finks, "persist: it returns, so it is the cheapest to give up");
     }
+
+    @Test
+    public void aTokenIsWeighedAgainstTheSpell() {
+        setUpGame();
+        final Card altar = put("Ashnod's Altar", ai, ZoneType.Battlefield);
+        addToken("g_1_1_saproling", ai);
+        final CardCollection keep = new CardCollection();
+        assertFalse(ManaSacrifice.worthIt(ai, altarMana(altar), put("Lightning Bolt", ai, ZoneType.Hand).getFirstSpellAbility(), keep));
+        assertTrue(ManaSacrifice.worthIt(ai, altarMana(altar), put("Serra Angel", ai, ZoneType.Hand).getFirstSpellAbility(), keep));
+    }
 }
