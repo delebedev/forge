@@ -149,10 +149,8 @@ public class FileSection {
         return this.getInt(fieldName, 0);
     }
     public int getInt(final String fieldName, final int defaultValue) {
-        final String field = this.get(fieldName);
-        if (field == null) return defaultValue;
         try {
-            return Integer.parseInt(field);
+            return Integer.parseInt(this.get(fieldName));
         } catch (final NumberFormatException ex) {
             return defaultValue;
         }

@@ -18,7 +18,8 @@ import java.util.stream.Stream;
  * A replay that follows a recorded cut script must decide as the recorded game did. That holds only while every clock
  * read that can change an AI decision goes through {@link forge.util.AITimeoutTracker#nanoTime()}: the cut journal
  * covers it, and a test that scales it reaches every read. This test fails on any other clock read in the engine's
- * sources that is not listed here with why it cannot change what the AI plays.
+ * sources that is not listed here with why it cannot change what the AI plays, or that is not in a search that marks a
+ * replay reaching it.
  */
 public class AiClockReadsTest {
     private static final Pattern CLOCK = Pattern.compile(
@@ -43,7 +44,7 @@ public class AiClockReadsTest {
             allow("forge/deck/DeckRecognizer.java", 1, "deck import by release date"),
             allow("forge/deck/DeckBase.java", 1, "deck metadata time"));
 
-    /** The only callers of the unjournaled clock: AI searches no replaying host turns on. */
+    /** AI searches on the system clock: no replaying host turns them on, and each marks a replay where it starts. */
     private static final List<String> UNJOURNALED = List.of(
             "forge/ai/simulation/FlatMonteCarloPicker.java", "forge/ai/simulation/StormSolver.java");
 
@@ -64,12 +65,13 @@ public class AiClockReadsTest {
                 for (final Path file : (Iterable<Path>) files.filter(f -> f.toString().endsWith(".java"))::iterator) {
                     final String name = root.relativize(file).toString().replace('\\', '/');
                     final String text = Files.readString(file);
+                    if (text.contains("AITimeoutTracker.markUnjournaledSearch();")) {
+                        unjournaled.add(name);
+                        continue;
+                    }
                     final long reads = CLOCK.matcher(text).results().count();
                     if (reads > 0) {
                         found.put(name, (int) reads);
-                    }
-                    if (text.contains("unjournaledNanoTime()") && !name.equals("forge/util/AITimeoutTracker.java")) {
-                        unjournaled.add(name);
                     }
                 }
             }
@@ -79,6 +81,6 @@ public class AiClockReadsTest {
         Assert.assertEquals(found, expected, "a clock read outside AITimeoutTracker.nanoTime(): route it through the"
                 + " AI's clock, or list it here with why it cannot change a play");
         unjournaled.sort(null);
-        Assert.assertEquals(unjournaled, UNJOURNALED, "unjournaledNanoTime() is for searches no replay reaches");
+        Assert.assertEquals(unjournaled, UNJOURNALED, "only a search no replay reaches may read the system clock");
     }
 }

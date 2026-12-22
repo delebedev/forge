@@ -274,13 +274,13 @@ public class AITimeoutTrackerTest {
     @Test
     public void anUnjournaledSearchMarksTheReplayForTheHostToEnd() {
         AITimeoutTracker.journalCuts(c -> { });
-        AITimeoutTracker.unjournaledNanoTime(); // live: the AI's clock, nothing to mark
+        AITimeoutTracker.markUnjournaledSearch(); // live: nothing to mark
         Assert.assertFalse(AITimeoutTracker.replayReadUnjournaledClock());
         AITimeoutTracker.replayCuts(c -> { }, new long[0]);
         try {
             Assert.assertFalse(AITimeoutTracker.replayReadUnjournaledClock());
-            AITimeoutTracker.unjournaledNanoTime();
-            Assert.assertTrue(AITimeoutTracker.replayReadUnjournaledClock(), "a replay that read it may be another game");
+            AITimeoutTracker.markUnjournaledSearch();
+            Assert.assertTrue(AITimeoutTracker.replayReadUnjournaledClock(), "a replay that searched may be another game");
             AITimeoutTracker.liveCuts();
             Assert.assertTrue(AITimeoutTracker.replayReadUnjournaledClock(), "the mark outlasts the replay for the host");
         } finally {

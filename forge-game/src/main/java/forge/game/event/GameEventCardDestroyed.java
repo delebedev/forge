@@ -26,10 +26,11 @@ public record GameEventCardDestroyed(
         return visitor.visit(this);
     }
 
+    /* (non-Javadoc)
+     * @see java.lang.Object#toString()
+     */
     @Override
     public String toString() {
-        String cardName = card != null ? card.getName() : "?";
-        String causeName = activator != null ? activator.getName() : "?";
-        return cardName + " destroyed by " + causeName;
+        return "Card destroyed";
     }
 }

@@ -59,10 +59,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.BiConsumer;
-import java.util.function.Function;
 import java.util.function.Predicate;
-import java.util.function.ToIntFunction;
 
 public class CardState implements GameObject, IHasSVars, ITranslatable {
     private String name = "";
@@ -90,8 +87,7 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
     private FCollection<StaticAbility> staticAbilities = new FCollection<>();
     // bumped after every change of staticAbilities (see getStaticAbilities)
     private int staticAbilitiesVersion = 0;
-    private volatile TraitListCache<StaticAbility> staticCache = null;
-    private volatile TraitListCache<Trigger> triggersCache = null;
+    private volatile StaticAbilitiesCache staticCache = null;
     // bumped after every change of replacementEffects (see getReplacementEffects)
     private int replacementEffectsVersion = 0;
     private volatile ReplacementEffectsCache replacementCacheRules = null;
@@ -698,12 +694,7 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
         return abilities.add(a);
     }
 
-    /** Cached and re-validated on every read, like getStaticAbilities: the same inputs decide both lists. */
     public final FCollectionView<Trigger> getTriggers() {
-        return cachedTraits(TRIGGERS);
-    }
-
-    private FCollection<Trigger> buildTriggers() {
         FCollection<Trigger> result = new FCollection<>(triggers);
         if (getStateName().equals(CardStateName.Original)) {
             if (getCard().hasState(CardStateName.LeftSplit))
@@ -740,39 +731,27 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
      * (land type changes), and the keyword collection.
      */
     public final FCollectionView<StaticAbility> getStaticAbilities() {
-        return cachedTraits(STATICS);
-    }
-
-    /** How one cached trait list is stamped, built and stored; constants, so a read allocates nothing for them. */
-    private record TraitList<T>(ToIntFunction<CardState> stamp, Function<CardState, FCollection<T>> build,
-                                Function<CardState, TraitListCache<T>> read, BiConsumer<CardState, TraitListCache<T>> write) { }
-
-    private static final TraitList<StaticAbility> STATICS = new TraitList<>(CardState::staticAbilitiesStamp,
-            CardState::buildStaticAbilities, s -> s.staticCache, (s, c) -> s.staticCache = c);
-    private static final TraitList<Trigger> TRIGGERS = new TraitList<>(s -> s.triggers.version(),
-            CardState::buildTriggers, s -> s.triggersCache, (s, c) -> s.triggersCache = c);
-
-    /** Returns the list's cached value while all of its inputs are unchanged, else builds and caches it. */
-    private <T> FCollectionView<T> cachedTraits(final TraitList<T> list) {
         final Object traits = FSnapshotTable.versionOf(card.getChangedCardTraits());
         final Object traitsByText = FSnapshotTable.versionOf(card.getChangedCardTraitsByText());
         if (traits == null || traitsByText == null) {
-            return list.build().apply(this); // unknown table implementation: never cache
+            return buildStaticAbilities(); // unknown table implementation: never cache
         }
 
         CardState left = null;
         CardState right = null;
         if (getStateName().equals(CardStateName.Original)) {
-            left = getCard().getSplitState(CardStateName.LeftSplit);
-            right = getCard().getSplitState(CardStateName.RightSplit);
+            if (getCard().hasState(CardStateName.LeftSplit))
+                left = getCard().getState(CardStateName.LeftSplit);
+            if (getCard().hasState(CardStateName.RightSplit))
+                right = getCard().getState(CardStateName.RightSplit);
         }
-        final int leftVersion = left == null ? -1 : list.stamp().applyAsInt(left);
-        final int rightVersion = right == null ? -1 : list.stamp().applyAsInt(right);
-        final int ownVersion = list.stamp().applyAsInt(this);
+        final int leftVersion = left == null ? -1 : left.staticAbilitiesStamp();
+        final int rightVersion = right == null ? -1 : right.staticAbilitiesStamp();
+        final int ownVersion = staticAbilitiesStamp();
         final boolean removeIntrinsic = card.hasRemoveIntrinsic();
         final KeywordCollection keywords = cachedKeywords;
 
-        final TraitListCache<T> cache = list.read().apply(this);
+        final StaticAbilitiesCache cache = staticCache;
         if (cache != null && cache.traits == traits && cache.traitsByText == traitsByText
                 && cache.keywords == keywords && cache.removeIntrinsic == removeIntrinsic
                 && cache.ownVersion == ownVersion
@@ -781,9 +760,9 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
         }
 
         // the stamps above were taken before building, so a change during the build is caught on the next read
-        final FCollection<T> result = list.build().apply(this);
-        list.write().accept(this, new TraitListCache<>(result, traits, traitsByText, keywords, removeIntrinsic,
-                ownVersion, leftVersion, rightVersion));
+        final FCollection<StaticAbility> result = buildStaticAbilities();
+        staticCache = new StaticAbilitiesCache(result, traits, traitsByText, keywords, removeIntrinsic,
+                ownVersion, leftVersion, rightVersion);
         return result.shareCopy();
     }
 
@@ -808,8 +787,8 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
     }
 
     /** Immutable holder so the cached list and the stamps it was built from are published together. */
-    private static final class TraitListCache<T> {
-        final FCollection<T> value;
+    private static final class StaticAbilitiesCache {
+        final FCollection<StaticAbility> value;
         final Object traits;
         final Object traitsByText;
         final KeywordCollection keywords;
@@ -818,7 +797,7 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
         final int leftVersion;
         final int rightVersion;
 
-        TraitListCache(FCollection<T> value, Object traits, Object traitsByText,
+        StaticAbilitiesCache(FCollection<StaticAbility> value, Object traits, Object traitsByText,
                              KeywordCollection keywords, boolean removeIntrinsic, int ownVersion, int leftVersion, int rightVersion) {
             this.value = value;
             this.traits = traits;
@@ -858,8 +837,10 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
         CardState left = null;
         CardState right = null;
         if (getStateName().equals(CardStateName.Original)) {
-            left = getCard().getSplitState(CardStateName.LeftSplit);
-            right = getCard().getSplitState(CardStateName.RightSplit);
+            if (getCard().hasState(CardStateName.LeftSplit))
+                left = getCard().getState(CardStateName.LeftSplit);
+            if (getCard().hasState(CardStateName.RightSplit))
+                right = getCard().getState(CardStateName.RightSplit);
         }
         final int leftVersion = left == null ? -1 : left.replacementEffectsStamp();
         final int rightVersion = right == null ? -1 : right.replacementEffectsStamp();

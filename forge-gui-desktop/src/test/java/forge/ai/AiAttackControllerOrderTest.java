@@ -59,7 +59,7 @@ public class AiAttackControllerOrderTest extends AITest {
         ExecutorService executor = Executors.newFixedThreadPool(attackers.size());
         List<GameEntity> defenders;
         try {
-            defenders = AiAttackController.invokeAllInOrder(executor, tasks, TimeUnit.SECONDS.toNanos(30));
+            defenders = ForcedAttackChecks.invokeAllInOrder(executor, tasks, TimeUnit.SECONDS.toNanos(30));
         } finally {
             executor.shutdownNow();
         }
@@ -67,7 +67,7 @@ public class AiAttackControllerOrderTest extends AITest {
 
         Combat combat = new Combat(attacker);
         List<Card> attackersLeft = new ArrayList<>(attackers);
-        int added = AiAttackController.addForcedAttackers(combat, attackers, defenders, attackersLeft);
+        int added = ForcedAttackChecks.addForcedAttackers(combat, attackers, defenders, attackersLeft);
 
         AssertJUnit.assertEquals(3, added);
         AssertJUnit.assertEquals(attackers, new ArrayList<>(combat.getAttackers()));
@@ -100,7 +100,7 @@ public class AiAttackControllerOrderTest extends AITest {
         ExecutorService executor = Executors.newFixedThreadPool(count);
         List<Integer> results;
         try {
-            results = AiAttackController.invokeAllInOrder(executor, tasks, TimeUnit.SECONDS.toNanos(30));
+            results = ForcedAttackChecks.invokeAllInOrder(executor, tasks, TimeUnit.SECONDS.toNanos(30));
         } finally {
             executor.shutdownNow();
         }
@@ -118,7 +118,7 @@ public class AiAttackControllerOrderTest extends AITest {
         });
         List<String> results;
         try {
-            results = AiAttackController.invokeAllInOrder(executor, tasks, TimeUnit.MILLISECONDS.toNanos(200));
+            results = ForcedAttackChecks.invokeAllInOrder(executor, tasks, TimeUnit.MILLISECONDS.toNanos(200));
         } finally {
             executor.shutdownNow();
         }
@@ -139,17 +139,17 @@ public class AiAttackControllerOrderTest extends AITest {
         AITimeoutTracker.journalCuts(cuts::add);
         try {
             AssertJUnit.assertEquals(Arrays.asList("done", null),
-                    AiAttackController.invokeAllInOrder(executor, tasks, TimeUnit.MILLISECONDS.toNanos(200)));
+                    ForcedAttackChecks.invokeAllInOrder(executor, tasks, TimeUnit.MILLISECONDS.toNanos(200)));
             AssertJUnit.assertEquals("the late task's timeout, after it started", List.of(4L), cuts);
 
             // the replay waits for the late task, which finishes on a faster machine, and still drops it
             release.countDown();
             AITimeoutTracker.replayCuts(c -> AssertJUnit.fail("a replay records no cuts"), new long[] {4});
             AssertJUnit.assertEquals(Arrays.asList("done", null),
-                    AiAttackController.invokeAllInOrder(executor, tasks, Long.MAX_VALUE));
+                    ForcedAttackChecks.invokeAllInOrder(executor, tasks, Long.MAX_VALUE));
             AITimeoutTracker.replayCuts(c -> { }, new long[0]);
             AssertJUnit.assertEquals(List.of("done", "late"),
-                    AiAttackController.invokeAllInOrder(executor, tasks, Long.MAX_VALUE));
+                    ForcedAttackChecks.invokeAllInOrder(executor, tasks, Long.MAX_VALUE));
         } finally {
             AITimeoutTracker.stopJournal();
             executor.shutdownNow();

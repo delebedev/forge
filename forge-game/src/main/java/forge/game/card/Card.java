@@ -531,18 +531,6 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         return clStates.get(state);
     }
 
-    /**
-     * The LeftSplit or RightSplit state if the card has it, else null: hasState and getState with one clone lookup.
-     * Checks the cloned states first, because their get() creates a missing state.
-     */
-    public CardState getSplitState(final CardStateName state) {
-        CardCloneStates clStates = getLastClonedState();
-        if (clStates == null) {
-            return states.get(state);
-        }
-        return clStates.containsKey(state) ? clStates.get(state) : null;
-    }
-
     public boolean hasState(final CardStateName state) {
         if (state == CardStateName.FaceDown || state == CardStateName.EmptyRoom) {
             return true;
@@ -2857,29 +2845,6 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         return sbx.toString();
     }
 
-    /**
-     * The active CantBlockBy and MinMaxBlocker static abilities whose text a restricted creature shows, each with
-     * the card it was read from, in game order.
-     */
-    public static List<Map.Entry<Card, StaticAbility>> collectBlockRestrictionStatics(final Game game) {
-        final List<Map.Entry<Card, StaticAbility>> result = Lists.newArrayList();
-        for (final Card ca : game.getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)) {
-            for (final StaticAbility stAb : ca.getStaticAbilities()) {
-                final boolean shown;
-                if (stAb.checkMode(StaticAbilityMode.CantBlockBy)) {
-                    shown = stAb.hasParam("ValidAttacker")
-                            && !(stAb.hasParam("ValidBlocker") && stAb.getParam("ValidBlocker").equals("Creature.Self"));
-                } else {
-                    shown = stAb.checkMode(StaticAbilityMode.MinMaxBlocker);
-                }
-                if (shown && stAb.checkConditions()) {
-                    result.add(Maps.immutableEntry(ca, stAb));
-                }
-            }
-        }
-        return result;
-    }
-
     // get the text of the abilities of a card
     public String getAbilityText() {
         return getAbilityText(currentState);
@@ -3021,7 +2986,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         }
 
         // Give spellText line breaks for easier reading
-        sb.append(TextUtil.fastReplace(text, "\\r\\n", "\r\n"));
+        sb.append(text.replaceAll("\\\\r\\\\n", "\r\n"));
         sb.append(linebreak);
 
         // Triggered abilities
@@ -3036,7 +3001,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
                 }
                 String trigStr = trig.replaceAbilityText(trig.toString(), state);
                 if (disabled) sb.append(grayTag);
-                sb.append(TextUtil.fastReplace(trigStr, "\\r\\n", "\r\n"));
+                sb.append(trigStr.replaceAll("\\\\r\\\\n", "\r\n"));
                 if (disabled) sb.append(endTag);
                 sb.append(linebreak);
             }
@@ -3086,7 +3051,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
                 }
                 sbSA.append(namedFace.getName()).append("\r\n");
                 sbSA.append(namedFace.getType()).append("\r\n");
-                sbSA.append(TextUtil.fastReplace(namedFace.getOracleText(), "\\n", "\r\n"));
+                sbSA.append(namedFace.getOracleText().replaceAll("\\\\n", "\r\n"));
                 sbSA.append(linebreak);
                 sAbility = sbSA.toString();
             }
@@ -3108,24 +3073,41 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
 
         // CantBlockBy static abilities
         if (game != null && isCreature() && isInPlay()) {
-            final List<Map.Entry<Card, StaticAbility>> restrictions = game.getBlockRestrictionStatics();
-            for (final Map.Entry<Card, StaticAbility> restriction : restrictions) {
-                if (equals(restriction.getKey())) {
+            for (final Card ca : game.getBlockRestrictionSources().get()) {
+                if (equals(ca)) {
                     continue;
                 }
-                final StaticAbility stAb = restriction.getValue();
-                final String valid = stAb.checkMode(StaticAbilityMode.CantBlockBy) ? "ValidAttacker" : "ValidCard";
-                if (stAb.matchesValidParam(valid, this)) {
-                    final Card host = stAb.getHostCard();
-
-                    String currentName = host.getName();
-                    String desc = TextUtil.fastReplace(stAb.toString(), "CARDNAME", currentName);
-                    desc = TextUtil.fastReplace(desc, "NICKNAME", Lang.getInstance().getNickName(currentName));
-                    if (host.getEffectSource() != null) {
-                        desc = TextUtil.fastReplace(desc, "EFFECTSOURCE", host.getEffectSource().getName());
+                for (final StaticAbility stAb : ca.getStaticAbilities()) {
+                    if (!stAb.checkConditions()) {
+                        continue;
                     }
-                    sb.append(desc);
-                    sb.append(linebreak);
+
+                    boolean found = false;
+                    if (stAb.checkMode(StaticAbilityMode.CantBlockBy)) {
+                        if (!stAb.hasParam("ValidAttacker") || (stAb.hasParam("ValidBlocker") && stAb.getParam("ValidBlocker").equals("Creature.Self"))) {
+                            continue;
+                        }
+                        if (stAb.matchesValidParam("ValidAttacker", this)) {
+                            found = true;
+                        }
+                    } else if (stAb.checkMode(StaticAbilityMode.MinMaxBlocker)) {
+                        if (stAb.matchesValidParam("ValidCard", this)) {
+                            found = true;
+                        }
+                    }
+
+                    if (found) {
+                        final Card host = stAb.getHostCard();
+
+                        String currentName = host.getName();
+                        String desc = TextUtil.fastReplace(stAb.toString(), "CARDNAME", currentName);
+                        desc = TextUtil.fastReplace(desc, "NICKNAME", Lang.getInstance().getNickName(currentName));
+                        if (host.getEffectSource() != null) {
+                            desc = TextUtil.fastReplace(desc, "EFFECTSOURCE", host.getEffectSource().getName());
+                        }
+                        sb.append(desc);
+                        sb.append(linebreak);
+                    }
                 }
             }
         }
@@ -3181,8 +3163,8 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         }
 
         // Ensure no more escaped linebreak are present
-        desc = TextUtil.fastReplace(desc, "\\r", "\r");
-        desc = TextUtil.fastReplace(desc, "\\n", "\n");
+        desc = desc.replace("\\r", "\r")
+            .replace("\\n", "\n");
 
         return desc.trim();
     }
@@ -3191,7 +3173,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         final StringBuilder sb = new StringBuilder();
 
         // Give spellText line breaks for easier reading
-        String spellText = TextUtil.fastReplace(text, "\\r\\n", "\r\n");
+        String spellText = text.replaceAll("\\\\r\\\\n", "\r\n");
         sb.append(spellText);
 
         // NOTE:
