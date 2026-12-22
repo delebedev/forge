@@ -1370,6 +1370,7 @@ public class GameState {
                     }
                     if (info.endsWith("Cloaked")) {
                         c.setCloaked(faceDownSourceSa(ApiType.Cloak, c));
+                        c.getFaceDownState().addIntrinsicKeyword("Ward:2", true);
                     }
                 } else if (info.startsWith("Transformed") || info.startsWith("Modal")) {
                     c.setState(CardStateName.Backside, true);

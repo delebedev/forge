@@ -1,6 +1,7 @@
 package forge.game;
 
 import static org.testng.Assert.assertEquals;
+import static org.testng.Assert.assertFalse;
 import static org.testng.Assert.assertTrue;
 
 import java.util.List;
@@ -9,6 +10,7 @@ import org.testng.annotations.Test;
 
 import forge.ai.AITest;
 import forge.game.card.Card;
+import forge.game.keyword.Keyword;
 import forge.game.zone.ZoneType;
 
 public class GameStateFaceDownTest extends AITest {
@@ -43,6 +45,7 @@ public class GameStateFaceDownTest extends AITest {
 
         assertTrue(bears.isFaceDown());
         assertTrue(bears.isCloaked());
+        assertTrue(bears.hasKeyword(Keyword.WARD));
         assertEquals(bears.getNetPower(), 2);
         assertEquals(bears.getNetToughness(), 2);
     }
@@ -53,6 +56,7 @@ public class GameStateFaceDownTest extends AITest {
 
         assertTrue(bears.isFaceDown());
         assertTrue(bears.isManifested());
+        assertFalse(bears.hasKeyword(Keyword.WARD));
         assertEquals(bears.getNetPower(), 2);
         assertEquals(bears.getNetToughness(), 2);
     }
