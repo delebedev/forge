@@ -1,6 +1,8 @@
 package forge.game.combat;
 
+import static org.testng.Assert.assertEquals;
 import static org.testng.Assert.assertFalse;
+import static org.testng.Assert.assertNotEquals;
 import static org.testng.Assert.assertNotNull;
 import static org.testng.Assert.assertTrue;
 
@@ -106,7 +108,34 @@ public class SectorBlockRestrictionTest extends AITest {
 
         assertFalse(attacker.hasSector());
         assertFalse(blocker.hasSector());
+        assertNotEquals(attacker.getView().getSector(), "Alpha");
+        assertNotEquals(blocker.getView().getSector(), "Beta");
         assertTrue(CombatUtil.canBlock(attacker, blocker));
+    }
+
+    @Test
+    public void sectorsEndTheMomentTheLastSpaceSculptorLeaves() {
+        setUpWithSectorRestriction();
+        Card attacker = addCreature("Raging Goblin", controller, "Alpha");
+        Card blocker = addCreature("Runeclaw Bear", opponent, "Beta");
+        game.getAction().moveToGraveyard(beleren, null);
+
+        assertFalse(attacker.hasSector());
+        assertFalse(blocker.hasSector());
+        assertTrue(CombatUtil.canBlock(attacker, blocker));
+    }
+
+    @Test
+    public void sectorsStayLostWhenTheSpaceSculptorReturns() {
+        setUpWithSectorRestriction();
+        Card attacker = addCreature("Raging Goblin", controller, "Alpha");
+        Card blocker = addCreature("Runeclaw Bear", opponent, "Beta");
+        Card returned = game.getAction().moveToGraveyard(beleren, null);
+        game.getAction().moveToPlay(returned, controller, null, null);
+
+        assertTrue(game.getAction().spaceSculptorRemains());
+        assertFalse(attacker.hasSector());
+        assertFalse(blocker.hasSector());
     }
 
     @Test
@@ -121,6 +150,22 @@ public class SectorBlockRestrictionTest extends AITest {
         game.getAction().checkStateEffects(true);
 
         assertTrue(attacker.hasSector());
+    }
+
+    @Test
+    public void theStateCheckClearsSectorsOnceTheLastSpaceSculptorAbilityLeavesTheStack() {
+        setUpWithSectorRestriction();
+        Card attacker = addCreature("Raging Goblin", controller, "Alpha");
+        SpellAbility minusOne = findSAWithPrefix(beleren, "-1");
+        minusOne.setActivatingPlayer(controller);
+        game.getStack().add(minusOne);
+        game.getAction().moveToGraveyard(beleren, null);
+        game.getStack().clear();
+
+        assertFalse(attacker.hasSector());
+        assertEquals(attacker.getView().getSector(), "Alpha");
+        game.getAction().checkStateEffects(true);
+        assertNotEquals(attacker.getView().getSector(), "Alpha");
     }
 
     @Test
