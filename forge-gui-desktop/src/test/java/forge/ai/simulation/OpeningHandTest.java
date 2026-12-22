@@ -126,6 +126,15 @@ public class OpeningHandTest extends AITest {
                 "Island", "Island", "Dissipate", "Spectral Flight", "Invisible Stalker", "Mountain", "Mountain"));
     }
 
+    @Test
+    public void theKeptHandSizeIsRecordedAfterTheCardsGoBack() {
+        // statistics and the mulligan-to achievement see the five cards kept, not the seven last drawn
+        thirdLookAfterTwoMulligans("Island", "Island", "Dissipate", "Spectral Flight", "Invisible Stalker", "Mountain", "Mountain");
+        AssertJUnit.assertEquals(5, ai.getCardsIn(ZoneType.Hand).size());
+        AssertJUnit.assertEquals(5, ai.getStats().getOpeningHandSize());
+        AssertJUnit.assertEquals(5, ai.getAchievementTracker().mulliganTo);
+    }
+
     // Card-Forge/forge#4209: spells that cost no mana are no reason to keep a hand without lands
 
     private void assertNoKeepWithoutLands(final String... cards) {

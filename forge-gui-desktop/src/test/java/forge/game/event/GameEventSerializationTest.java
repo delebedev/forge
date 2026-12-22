@@ -27,7 +27,9 @@ import static org.testng.Assert.assertTrue;
 public class GameEventSerializationTest {
 
     // Known exceptions: events that intentionally hold non-serializable engine
-    // objects (e.g. Game) because they are never sent over the network.
+    // objects (e.g. Game) because no remote client needs them. The surveil and
+    // controller events do reach TrackableSerializer.wrapEvents(), which drops
+    // them with a warning when they fail to serialize.
     private static final Set<Class<?>> EXCLUDED_EVENTS = Set.of(
             GameEventCardSurveiled.class,
             GameEventControllerChanged.class,
