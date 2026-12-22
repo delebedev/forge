@@ -606,6 +606,13 @@ public class GameState {
         }
     }
 
+    /** The card's face-down image reads the set code from this ability's card state, so it needs one. */
+    private static SpellAbility faceDownSourceSa(final ApiType api, final Card c) {
+        final SpellAbility sa = new SpellAbility.EmptySa(api, c);
+        sa.setCardState(c.getState(CardStateName.Original));
+        return sa;
+    }
+
     public void applyToGame(final Game game) {
         game.getAction().invoke(() -> applyGameOnThread(game));
     }
@@ -1359,10 +1366,11 @@ public class GameState {
                 } else if (info.startsWith("FaceDown")) {
                     c.turnFaceDown(true);
                     if (info.endsWith("Manifested")) {
-                        c.setManifested(new SpellAbility.EmptySa(ApiType.Manifest, c));
+                        c.setManifested(faceDownSourceSa(ApiType.Manifest, c));
                     }
                     if (info.endsWith("Cloaked")) {
-                        c.setCloaked(new SpellAbility.EmptySa(ApiType.Cloak, c));
+                        c.setCloaked(faceDownSourceSa(ApiType.Cloak, c));
+                        c.getFaceDownState().addIntrinsicKeyword("Ward:2", true);
                     }
                 } else if (info.startsWith("Transformed") || info.startsWith("Modal")) {
                     c.setState(CardStateName.Backside, true);
