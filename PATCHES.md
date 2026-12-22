@@ -2,7 +2,7 @@
 
 What this fork changes on top of Card-Forge/forge. The rules for adding, keeping and removing an entry are in `AGENTS.md`; `.github/scripts/check_patches.py` compares the file names here with the real difference.
 
-Upstream base: `638146568cf18d3057028af8b207c7acd66ee50e`
+Upstream base: `660b3aaef61609545c680090407009683e2f8506`
 
 "Host" means a program that runs Forge's engine with its own screens instead of the desktop client. A "Remove when" that names a test means: when the board that test plays gives the same result on upstream's code. Some of these tests use classes or methods only this fork has and must be adapted first; failing to compile on upstream is not a reason to keep a patch.
 
@@ -327,8 +327,8 @@ The largest patch, and the one most likely to conflict. Read the payment rule in
 These keep a game alive in a state we have not reached by legal play. If the real cause turns up, fix that and delete the guard.
 
 ### Enters triggers when control changed before the check
-- Files: `TriggerChangesZone.java`, `Zone.java`
-- Why: the trigger looks for the card among those that entered its new controller's battlefield and throws when it isn't there. This ended a real game, but the cards that did it are unknown, and the test sets the state by hand. Upstream declined it for that reason (Card-Forge/forge#13247).
+- Files: `TriggerChangesZone.java`
+- Why: the trigger looks for the card among those that entered its new controller's battlefield and throws when it isn't there. This ended a real game, but the cards that did it are unknown, and the test sets the state by hand. Upstream closed the pull request after a review found no card script that reaches this state (Card-Forge/forge#13247).
 - Remove when: the cause is found and fixed where it starts.
 
 ### Turn conditions before the first turn

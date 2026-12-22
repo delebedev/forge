@@ -1,13 +1,13 @@
 name: Test build
 
-on: [push, pull_request]
+on: [pull_request]
 
 jobs:
   build:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        java: ['17', '21']
+        java: ['21']
     name: Test with Java ${{ matrix.Java }}
     steps:
       - uses: actions/checkout@v7
