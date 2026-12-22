@@ -102,7 +102,7 @@ Upstream base: `638146568cf18d3057028af8b207c7acd66ee50e`
 
 ### Test positions load more state
 - Files: `GameState.java`
-- Why: hosts load positions from puzzle files. `beforeStateEffects()` lets them finish restoring before the first state check, `CommanderCast:N` sets a commander's tax, and a player's counters are set in one step, so each type is reported once.
+- Why: hosts load positions from puzzle files. `beforeStateEffects()` lets them finish restoring before the first state check, `CommanderCast:N` sets a commander's tax, and a player's counters are set through `setCounters()`, which reports each type; upstream adds them silently.
 - Remove when: no host loads positions through `GameState`.
 
 ### Card set warnings can be silenced
