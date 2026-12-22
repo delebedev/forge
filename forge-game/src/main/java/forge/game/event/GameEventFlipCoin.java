@@ -7,6 +7,10 @@ import forge.game.spellability.SpellAbilityView;
 
 public record GameEventFlipCoin(PlayerView flipper, SpellAbilityView sa, boolean heads, boolean won, boolean startingToss) implements GameEvent {
 
+    public GameEventFlipCoin() {
+        this((PlayerView) null, (SpellAbilityView) null, false, false, false);
+    }
+
     public GameEventFlipCoin(final PlayerView flipper, final boolean heads, final boolean startingToss) {
         this(flipper, null, heads, heads, startingToss);
     }

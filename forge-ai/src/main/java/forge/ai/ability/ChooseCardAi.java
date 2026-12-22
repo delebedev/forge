@@ -53,8 +53,8 @@ public class ChooseCardAi extends SpellAbilityAi {
             sa.getTargets().add(oppList.get(0));
         } else if (sa.isActivatedAbility() && sa.getRootAbility() == sa && !sa.hasParam("AILogic")
                 && !ActivationGuard.gainsLoyalty(sa) && ChooseFromNothing.choosesFromNothing(ai, sa)) {
-            // choosing from nothing does nothing (Akiri, Fearless Voyager with no equipped creature); a loyalty
-            // gain is worth activating anyway
+            // choosing from nothing does nothing (Akiri, Fearless Voyager with no equipped creature), the same idle
+            // choice the simulation AI declines; a loyalty gain is worth activating anyway
             return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
         }
         return new AiAbilityDecision(100, AiPlayDecision.WillPlay);

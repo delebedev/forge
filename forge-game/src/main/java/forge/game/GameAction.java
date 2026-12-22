@@ -1023,7 +1023,6 @@ public class GameAction {
     }
 
     public final void controllerChangeZoneCorrection(final Card c) {
-        System.out.println("Correcting zone for " + c.toString());
         final Zone oldBattlefield = game.getZoneOf(c);
 
         if (oldBattlefield == null || oldBattlefield.is(ZoneType.Stack)) {

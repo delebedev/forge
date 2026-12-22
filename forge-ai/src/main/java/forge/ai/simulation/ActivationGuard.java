@@ -16,6 +16,7 @@ import forge.ai.BounceValue;
 import forge.ai.ComputerUtilMana;
 import forge.ai.PlayRelevance;
 import forge.ai.ability.AnimateAi;
+import forge.ai.ability.ChooseFromNothing;
 import forge.game.ability.AbilityUtils;
 import forge.game.ability.ApiType;
 import forge.game.card.Card;
@@ -957,6 +958,9 @@ public final class ActivationGuard {
         final ApiType api = node.getApi();
         if (alreadyDone(node)) {
             return Verdict.IDLE;
+        }
+        if (api == ApiType.ChooseCard) { // its Defined names who chooses, not what is affected
+            return ChooseFromNothing.choosesFromNothing(ai, node) ? Verdict.IDLE_CHOICE : Verdict.USEFUL;
         }
         if (api == null || node.hasParam("Defined") && api != ApiType.Sacrifice) {
             return Verdict.USEFUL;

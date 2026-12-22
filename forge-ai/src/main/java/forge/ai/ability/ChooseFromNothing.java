@@ -15,8 +15,8 @@ import forge.game.zone.ZoneType;
 
 import java.util.List;
 
-/** Tells {@link ChooseCardAi} when a {@code ChooseCard} has nothing to choose. */
-final class ChooseFromNothing {
+/** Tells {@link ChooseCardAi} and the simulation AI when a {@code ChooseCard} has nothing to choose. */
+public final class ChooseFromNothing {
     private ChooseFromNothing() { }
 
     /**
@@ -25,7 +25,7 @@ final class ChooseFromNothing {
      * creature). A card the cost moves out of the choice zone is no choice. Choices that depend on resolution are
      * not read.
      */
-    static boolean choosesFromNothing(final Player ai, final SpellAbility sa) {
+    public static boolean choosesFromNothing(final Player ai, final SpellAbility sa) {
         if (sa.hasParam("AllCards") || sa.hasParam("IncludeSpellsOnStack")
                 || sa.hasParam("Choices") && readsRuntime(sa.getParam("Choices"))) {
             return false;
