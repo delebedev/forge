@@ -545,6 +545,9 @@ public class GameAction {
             // order here is important so it doesn't unattach cards that might have returned from UntilHostLeavesPlay
             unattachCardLeavingBattlefield(copied, c);
             c.runLeavesPlayCommands();
+            if (lastKnownInfo.hasKeyword(Keyword.SPACE_SCULPTOR)) {
+                clearSectorsWithoutSpaceSculptor();
+            }
 
             if (copied.isTapped()) {
                 copied.setTapped(false); //untap card after it leaves the battlefield if needed
@@ -1490,6 +1493,19 @@ public class GameAction {
                 || Iterables.any(game.getStack(), si -> !si.isSpell() && si.getSourceCard().hasKeyword(Keyword.SPACE_SCULPTOR));
     }
 
+    /**
+     * 702.158b: once no space sculptor remains, every sector designation is lost, so one that returns later
+     * starts without the old sectors.
+     */
+    private void clearSectorsWithoutSpaceSculptor() {
+        if (spaceSculptorRemains()) {
+            return;
+        }
+        for (final Card c : game.getCardsIn(ZoneType.Battlefield)) {
+            c.clearSector();
+        }
+    }
+
     public final boolean checkStateEffects(final boolean runEvents) {
         return checkStateEffects(runEvents, Sets.newHashSet());
     }
@@ -1654,11 +1670,7 @@ public class GameAction {
             }
             // 702.158b: a sector designation lasts only while a player controls a permanent or an ability (not a
             // spell) whose source has space sculptor
-            if (!spaceSculptorRemains()) {
-                for (final Card c : game.getCardsIn(ZoneType.Battlefield)) {
-                    c.clearSector();
-                }
-            }
+            clearSectorsWithoutSpaceSculptor();
 
             // 704.5m World rule
             checkAgain |= handleWorldRule(noRegCreats);
