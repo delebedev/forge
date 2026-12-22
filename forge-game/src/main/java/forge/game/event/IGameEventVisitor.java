@@ -63,9 +63,7 @@ public interface IGameEventVisitor<T> {
     T visit(GameEventDoorChanged event);
     T visit(GameEventSnapshotRestored gameEventSnapshotRestored);
     T visit(GameEventAddLog event);
-    T visit(GameEventSpellMovedToStack event);
     T visit(GameEventControllerChanged event);
-    T visit(GameEventExtrinsicKeywordAdded event);
 
     // This is base class for all visitors.
     class Base<T> implements IGameEventVisitor<T>{
@@ -131,8 +129,6 @@ public interface IGameEventVisitor<T> {
         public T visit(GameEventDoorChanged event) { return null; }
         public T visit(GameEventSnapshotRestored gameEventSnapshotRestored) { return null; }
         public T visit(GameEventAddLog event) { return null; }
-        public T visit(GameEventSpellMovedToStack event) { return null; }
         public T visit(GameEventControllerChanged event) { return null; }
-        public T visit(GameEventExtrinsicKeywordAdded event) { return null; }
     }
 }
