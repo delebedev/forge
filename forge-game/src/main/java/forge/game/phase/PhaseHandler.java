@@ -422,23 +422,21 @@ public class PhaseHandler implements IHasForgeLog {
                     break;
 
                 case COMBAT_DECLARE_ATTACKERS:
-                    runAttackersDeclaredMutation(() -> {
-                        combat.initConstraints();
-                        game.getStack().freezeStack(null);
-                        declareAttackersTurnBasedAction();
-                        game.getStack().unfreezeStack();
+                    combat.initConstraints();
+                    game.getStack().freezeStack(null);
+                    declareAttackersTurnBasedAction();
+                    game.getStack().unfreezeStack();
 
-                        givePriorityToPlayer = inCombat();
-                    });
+                    givePriorityToPlayer = inCombat();
+                    runHook(attackersDeclaredCompletionHook);
                     break;
 
                 case COMBAT_DECLARE_BLOCKERS:
-                    runBlockersDeclaredMutation(() -> {
-                        combat.removeAbsentCombatants();
-                        game.getStack().freezeStack(null);
-                        declareBlockersTurnBasedAction();
-                        game.getStack().unfreezeStack();
-                    });
+                    combat.removeAbsentCombatants();
+                    game.getStack().freezeStack(null);
+                    declareBlockersTurnBasedAction();
+                    game.getStack().unfreezeStack();
+                    runHook(blockersDeclaredCompletionHook);
                     break;
 
                 case COMBAT_FIRST_STRIKE_DAMAGE:
@@ -597,19 +595,18 @@ public class PhaseHandler implements IHasForgeLog {
                 break;
 
             case COMBAT_END:
-                runCombatEndedMutation(() -> {
-                    GameEventCombatEnded eventEndCombat = null;
-                    if (inCombat()) {
-                        List<Card> attackers = combat.getAttackers();
-                        List<Card> blockers = combat.getAllBlockers();
-                        eventEndCombat = GameEventCombatEnded.fromCards(attackers, blockers);
-                    }
-                    endCombat();
+                GameEventCombatEnded eventEndCombat = null;
+                if (inCombat()) {
+                    List<Card> attackers = combat.getAttackers();
+                    List<Card> blockers = combat.getAllBlockers();
+                    eventEndCombat = GameEventCombatEnded.fromCards(attackers, blockers);
+                }
+                endCombat();
 
-                    if (eventEndCombat != null) {
-                        game.fireEvent(eventEndCombat);
-                    }
-                });
+                if (eventEndCombat != null) {
+                    game.fireEvent(eventEndCombat);
+                }
+                runHook(combatEndedCompletionHook);
                 break;
 
             case CLEANUP:
@@ -1200,10 +1197,7 @@ public class PhaseHandler implements IHasForgeLog {
     }
 
     public void mainGameLoop() {
-        final Runnable startHook = mainGameLoopStartedHook;
-        if (startHook != null) {
-            startHook.run();
-        }
+        runHook(mainGameLoopStartedHook);
         // MAIN GAME LOOP
         while (!game.isGameOver() && game.getAge() != GameStage.RestartedByKarn) {
             mainLoopStep();
@@ -1211,31 +1205,14 @@ public class PhaseHandler implements IHasForgeLog {
     }
 
     public void mainLoopStep() {
-        runCompletedStep(this::runMainLoopStep, () -> mainLoopStepCompletionHook);
+        runMainLoopStep();
+        runHook(mainLoopStepCompletionHook);
     }
 
-    static void runCompletedStep(final Runnable body, final java.util.function.Supplier<Runnable> completionHookSupplier) {
-        runCompletedMutation(body, completionHookSupplier);
-    }
-
-    static void runCompletedMutation(final Runnable body, final java.util.function.Supplier<Runnable> completionHookSupplier) {
-        body.run();
-        final Runnable completionHook = completionHookSupplier.get();
-        if (completionHook != null) {
-            completionHook.run();
+    private static void runHook(final Runnable hook) {
+        if (hook != null) {
+            hook.run();
         }
-    }
-
-    void runAttackersDeclaredMutation(final Runnable body) {
-        runCompletedMutation(body, () -> attackersDeclaredCompletionHook);
-    }
-
-    void runBlockersDeclaredMutation(final Runnable body) {
-        runCompletedMutation(body, () -> blockersDeclaredCompletionHook);
-    }
-
-    void runCombatEndedMutation(final Runnable body) {
-        runCompletedMutation(body, () -> combatEndedCompletionHook);
     }
 
     private void runMainLoopStep() {
