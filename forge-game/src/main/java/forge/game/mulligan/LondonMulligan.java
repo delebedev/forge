@@ -32,10 +32,6 @@ public class LondonMulligan extends AbstractMulligan {
         for (final Card c : player.getController().tuckCardsViaMulligan(hand, tuckingCards)) {
             player.getGame().getAction().moveToLibrary(c, -1, null);
         }
-        // the last mulligan recorded the hand before these cards went back
-        final int kept = player.getCardsIn(ZoneType.Hand).size();
-        player.getStats().notifyOpeningHandSize(kept);
-        player.getAchievementTracker().mulliganTo = kept;
     }
 
     @Override

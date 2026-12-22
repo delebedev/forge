@@ -1282,14 +1282,6 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
                 }
             }
             tempShowCards(valid);
-            if (max == 0) {
-                // nothing may be discarded, so the reveal is the whole interaction
-                if (delayedReveal != null && selectFromDisplay) {
-                    reveal(delayedReveal);
-                }
-                endTempShowCards();
-                return CardCollection.EMPTY;
-            }
             if (selectFromDisplay) {
                 final InputSelectCardsFromList inp = new InputSelectCardsFromList(this, min, max, valid, sa);
                 inp.setMessage(String.format(localizer.getMessage("lblChooseMinCardToDiscard"), optional ? max : min));
@@ -1307,9 +1299,6 @@ public class PlayerControllerHuman extends PlayerController implements IGameCont
             return choices;
         }
 
-        if (max == 0) {
-            return CardCollection.EMPTY;
-        }
         final InputSelectCardsFromList inp = new InputSelectCardsFromList(this, min, max, valid, sa);
         inp.setMessage(sa.hasParam("AnyNumber") ? localizer.getMessage("lblDiscardUpToNCards") : localizer.getMessage("lblDiscardNCards"));
         inp.showAndWait();
