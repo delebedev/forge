@@ -46,14 +46,14 @@ jobs:
       # commenting, so a tampered artifact can't redirect it. One matrix leg only, and
       # always() so a failing build still ships its findings.
       - name: Stage card-script review data
-        if: ${{ always() && github.event_name == 'pull_request' && matrix.java == '17' }}
+        if: ${{ always() && github.event_name == 'pull_request' && matrix.java == '21' }}
         run: |
           printf '{"number": %s}\n' "${{ github.event.pull_request.number }}" > card-script-pr-meta.json
           [ -f forge-gui-desktop/target/card-script-findings.json ] \
             && cp forge-gui-desktop/target/card-script-findings.json card-script-findings.json || true
 
       - name: Upload card-script review data
-        if: ${{ always() && github.event_name == 'pull_request' && matrix.java == '17' }}
+        if: ${{ always() && github.event_name == 'pull_request' && matrix.java == '21' }}
         uses: actions/upload-artifact@v7
         with:
           name: card-script-review
