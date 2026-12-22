@@ -18,7 +18,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-public class DeclinedLibraryCostTest {
+public class DeclinedLibraryCostShould {
     @DataProvider
     public Object[][] answers() {
         return new Object[][] { { false }, { true } };
