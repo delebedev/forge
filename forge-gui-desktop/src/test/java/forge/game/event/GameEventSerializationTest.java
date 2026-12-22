@@ -26,16 +26,13 @@ import static org.testng.Assert.assertTrue;
  */
 public class GameEventSerializationTest {
 
-    // Known exceptions: events that hold engine objects instead of their immutable
-    // views. TrackableSerializer keeps them on the hosting side; remote clients
-    // learn the same results from the following delta state.
+    // Known exceptions: events that intentionally hold non-serializable engine
+    // objects (e.g. Game) because they are never sent over the network.
     private static final Set<Class<?>> EXCLUDED_EVENTS = Set.of(
             GameEventCardSurveiled.class,
             GameEventControllerChanged.class,
-            GameEventExtrinsicKeywordAdded.class,
             GameEventSubgameStart.class,
-            GameEventSubgameEnd.class,
-            GameEventTokenCreated.class
+            GameEventSubgameEnd.class
     );
 
     @Test
