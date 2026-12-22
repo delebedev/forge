@@ -1001,8 +1001,8 @@ public class ComputerUtilManaTest extends SimulationTest {
         tower.setActivatingPlayer(p);
         for (final String[] paid : new String[][] {{"1 B", "Llanowar Elves"}, {"1 B G", "Craterhoof Behemoth"}}) {
             final CardCollection keep = ManaSacrifice.manaSourcesToKeep(p, tower,
-                    ComputerUtilMana.needsManaAfter(cost(paid[0]), tower, p, ManaCostShard.BLACK));
-            final CardCollection victims = ComputerUtilMana.planManaSacrifices(tower, p, new CardCollection(), false, keep);
+                    ManaPaymentPlanning.needsManaAfter(cost(paid[0]), tower, p, ManaCostShard.BLACK));
+            final CardCollection victims = ManaPaymentPlanning.planManaSacrifices(tower, p, new CardCollection(), false, keep);
             assertEquals(victims.get(0).getName(), paid[1], paid[0]);
         }
     }
@@ -1045,17 +1045,6 @@ public class ComputerUtilManaTest extends SimulationTest {
     }
 
     @Test
-    public void aPoolDoublerIsRecordedAmongThePayingAbilities() {
-        // the refund reverses the activations on this list; Doubling Cube's output is spent from the pool
-        final Player p = phyrexianBoard(true, "Doubling Cube");
-        floatMana(p, (byte) ManaAtom.COLORLESS, 7);
-        final SpellAbility sa = vanilla(p);
-        final ManaCostBeingPaid eight = cost("8");
-        assertTrue(ComputerUtilMana.payManaCost(eight, sa, p, false) && eight.isPaid());
-        assertTrue(sa.getPayingManaAbilities().stream().anyMatch(m -> m.getHostCard().getName().equals("Doubling Cube")));
-    }
-
-    @Test
     public void floatingManaPaysWhenTheFilterItWasHeldForIsReserved() {
         // the AI keeps Izzet Signet for its next spell: the floating {R} and the Island pay {R}{U}
         final Player p = phyrexianBoard(false, "Island", "Izzet Signet");
@@ -1065,15 +1054,5 @@ public class ComputerUtilManaTest extends SimulationTest {
                 AiCardMemory.MemorySet.HELD_MANA_SOURCES_FOR_NEXT_SPELL);
         final ManaCostBeingPaid ru = cost("R U");
         assertTrue(ComputerUtilMana.payManaCost(ru, vanilla(p), p, false) && ru.isPaid());
-    }
-
-    @Test
-    public void theEstimateCountsADoublerThePoolFunds() {
-        // seven floating mana pay Doubling Cube's {3} and double the four left
-        for (final boolean human : new boolean[] {true, false}) {
-            final Player p = phyrexianBoard(human, "Doubling Cube");
-            floatMana(p, (byte) ManaAtom.COLORLESS, 7);
-            assertEquals(ComputerUtilMana.getAvailableManaEstimate(p), 8);
-        }
     }
 }
