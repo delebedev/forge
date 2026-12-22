@@ -733,4 +733,10 @@ public class ComputerUtilManaOrderTest extends SimulationTest {
         assertFalse(steamVents.isTapped(), "did not expect to pay with Steam Vents");
         assertTrue(shelldock.isTapped(), "expected to pay with Shelldock Isle");
     }
+
+    @Test
+    public void aSignetsGrossManaDoesNotHideARequiredSource() {
+        // Tomb and one Island pay {3}; the Signet's {U}{B} costs {1}, so it is not two more mana
+        assertLeft(payAndCountUntapped("3", 2, "Island:2", "Dimir Signet:1", "Ancient Tomb:1"), "Island", "Dimir Signet");
+    }
 }

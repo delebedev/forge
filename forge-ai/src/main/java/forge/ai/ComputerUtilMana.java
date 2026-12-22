@@ -1394,10 +1394,21 @@ public class ComputerUtilMana {
             return shardProducers;
         }
 
+        // Only sources that cost nothing and consume nothing are "needed either way": a sacrifice is never needed while
+        // a tap pays, and a filter's gross output counts mana it spends. A side effect of the activation itself
+        // (Ancient Tomb's damage) does not disqualify a source: a required source applies it anyway.
+        final List<SpellAbility> eligible = new ArrayList<>();
+        for (final SpellAbility ma : shardProducers) {
+            final Cost activationCost = ma.getPayCosts();
+            if (!activationCost.hasManaCost() && activationCost.isReusuableResource() && activationCost.isUndoable()) {
+                eligible.add(ma);
+            }
+        }
+
         Map<Card, Integer> manaPerCard = null;
         int manaTotal = 0;
         List<SpellAbility> required = null;
-        for (final SpellAbility ma : shardProducers) {
+        for (final SpellAbility ma : eligible) {
             final int amount = manaPerCard != null ? manaPerCard.get(ma.getHostCard()) : ma.totalAmountOfManaGenerated(sa, true);
             // a color fixer adds no mana beyond its cost, so Crystal Quarry's five mana don't make it required
             if (amount < 2 || onlyFixesColor(ma)) {
@@ -1405,7 +1416,7 @@ public class ComputerUtilMana {
             }
             if (manaPerCard == null) {
                 manaPerCard = Maps.newHashMap();
-                for (final SpellAbility source : shardProducers) {
+                for (final SpellAbility source : eligible) {
                     manaPerCard.merge(source.getHostCard(), source.totalAmountOfManaGenerated(sa, true), Math::max);
                 }
                 for (final int mana : manaPerCard.values()) {
@@ -1786,6 +1797,10 @@ public class ComputerUtilMana {
 
         // select which abilities may be used for each shard
         Multimap<ManaCostShard, SpellAbility> sourcesForShards = groupAndOrderToPayShards(ai, manaAbilityMap, cost);
+        // a source whose mana this payment may not spend (Cormela's is for instants and sorceries) can't pay it: the
+        // filter order and the floating mana held back count every source listed here
+        sourcesForShards.values().removeIf(ma -> activeManaPart(ma).getManaPart() != null
+                && !activeManaPart(ma).getManaPart().meetsManaRestrictions(sa));
         if (hasConverge) {
             // add extra colors for paying converge
             final int unpaidColors = cost.getUnpaidColors() + cost.getColorsPaid() ^ ManaCostShard.COLORS_SUPERPOSITION;

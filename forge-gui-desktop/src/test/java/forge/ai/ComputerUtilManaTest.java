@@ -12,6 +12,7 @@ import forge.game.ability.ApiType;
 import forge.game.card.Card;
 import forge.game.card.CardCollection;
 import forge.game.card.CardCollectionView;
+import forge.game.card.CardLists;
 import forge.game.card.CounterEnumType;
 import forge.game.mana.Mana;
 import forge.game.mana.ManaCostBeingPaid;
@@ -1055,4 +1056,38 @@ public class ComputerUtilManaTest extends SimulationTest {
         final ManaCostBeingPaid ru = cost("R U");
         assertTrue(ComputerUtilMana.payManaCost(ru, vanilla(p), p, false) && ru.isPaid());
     }
+
+    @Test
+    public void aSourceThatCannotPayTheSpellDoesNotHoldBackAFilter() {
+        // Ancient Ziggurat's mana is for creature spells: counted as a {B}, it kept the Swamp from funding the Cairns
+        for (final boolean human : new boolean[] {true, false}) {
+            estimateAndPaymentAgree(phyrexianBoard(human, "Swamp", "Graven Cairns", "Ancient Ziggurat"), "Sign in Blood");
+        }
+    }
+
+    @Test
+    public void floatingManaPaysBeforeASecondLandWhenARestrictedSourceIsInPlay() {
+        // held back for Cormela, whose mana can't pay Grizzly Bears, the floating {C} was wasted
+        for (final boolean human : new boolean[] {true, false}) {
+            final Player p = phyrexianBoard(human, "Forest", "Forest", "Cormela, Glamour Thief");
+            floatMana(p, (byte) ManaAtom.COLORLESS, 1);
+            estimateAndPaymentAgree(p, "Grizzly Bears");
+            assertEquals(CardLists.count(p.getCardsIn(ZoneType.Battlefield), c -> c.getName().equals("Forest") && c.isUntapped()), 1);
+            assertEquals(p.getManaPool().totalMana(), 0);
+        }
+    }
+
+    @Test
+    public void aSacrificeIsNotRequiredWhileTapsPay() {
+        for (final boolean human : new boolean[] {true, false}) {
+            final Player vein = phyrexianBoard(human, "Crystal Vein", "Mountain");
+            assertTrue(ComputerUtilMana.payManaCost(cost("2"), vanilla(vein), vein, false));
+            assertEquals(vein.getCardsIn(ZoneType.Battlefield).size(), 2);
+
+            final Player tower = phyrexianBoard(human, "Phyrexian Tower", "Mountain", "Grizzly Bears");
+            assertTrue(ComputerUtilMana.payManaCost(cost("2"), vanilla(tower), tower, false));
+            assertEquals(tower.getCardsIn(ZoneType.Battlefield).size(), 3);
+        }
+    }
+
 }
