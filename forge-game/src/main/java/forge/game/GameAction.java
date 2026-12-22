@@ -1481,6 +1481,15 @@ public class GameAction {
         return result;
     }
 
+    /**
+     * 702.158b: whether a player controls a permanent or an ability (not a spell) whose source has space sculptor;
+     * sector designations last only while one does.
+     */
+    public boolean spaceSculptorRemains() {
+        return game.getCardsIn(ZoneType.Battlefield).anyMatch(c -> c.hasKeyword(Keyword.SPACE_SCULPTOR))
+                || Iterables.any(game.getStack(), si -> !si.isSpell() && si.getSourceCard().hasKeyword(Keyword.SPACE_SCULPTOR));
+    }
+
     public final boolean checkStateEffects(final boolean runEvents) {
         return checkStateEffects(runEvents, Sets.newHashSet());
     }
@@ -1645,12 +1654,9 @@ public class GameAction {
             }
             // 702.158b: a sector designation lasts only while a player controls a permanent or an ability (not a
             // spell) whose source has space sculptor
-            if (spaceSculptors.isEmpty()
-                    && Iterables.all(game.getStack(), si -> si.isSpell() || !si.getSourceCard().hasKeyword(Keyword.SPACE_SCULPTOR))) {
+            if (!spaceSculptorRemains()) {
                 for (final Card c : game.getCardsIn(ZoneType.Battlefield)) {
-                    if (c.hasSector()) {
-                        c.assignSector(null);
-                    }
+                    c.clearSector();
                 }
             }
 

@@ -2364,14 +2364,23 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public String getSector() {
-        return sector;
+        return hasSector() ? sector : null;
     }
     public void assignSector(String s) {
         sector = s;
         view.updateSector(this);
     }
+    /**
+     * 702.158b: a sector designation lasts only while a player controls a permanent or an ability whose source
+     * has space sculptor, so it ends the moment the last one leaves, before state-based actions clear it.
+     */
     public boolean hasSector() {
-        return sector != null;
+        return sector != null && getGame().getAction().spaceSculptorRemains();
+    }
+    public void clearSector() {
+        if (sector != null) {
+            assignSector(null);
+        }
     }
     public String getChosenSector() {
         return chosenSector;

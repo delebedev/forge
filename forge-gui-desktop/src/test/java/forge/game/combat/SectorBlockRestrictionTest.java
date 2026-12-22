@@ -110,6 +110,18 @@ public class SectorBlockRestrictionTest extends AITest {
     }
 
     @Test
+    public void sectorsEndTheMomentTheLastSpaceSculptorLeaves() {
+        setUpWithSectorRestriction();
+        Card attacker = addCreature("Raging Goblin", controller, "Alpha");
+        Card blocker = addCreature("Runeclaw Bear", opponent, "Beta");
+        game.getAction().moveToGraveyard(beleren, null);
+
+        assertFalse(attacker.hasSector());
+        assertFalse(blocker.hasSector());
+        assertTrue(CombatUtil.canBlock(attacker, blocker));
+    }
+
+    @Test
     public void sectorsStayWhileASpaceSculptorAbilityIsOnTheStack() {
         setUpWithSectorRestriction();
         Card attacker = addCreature("Raging Goblin", controller, "Alpha");
