@@ -314,8 +314,8 @@ public final class AITimeoutTracker {
     private static volatile Clock clock = new Clock(0, 0, 1);
 
     /**
-     * The AI's clock, in nanoseconds: every time read that can change what the AI plays goes through here or through
-     * {@link #unjournaledNanoTime()} (AiClockReadsTest keeps it so). Real time unless {@link #scaleClock} sped it up.
+     * The AI's clock, in nanoseconds: every time read that can change what the AI plays goes through here, except
+     * in a search that calls {@link #markUnjournaledSearch()} (AiClockReadsTest keeps it so). Real time unless {@link #scaleClock} sped it up.
      */
     public static long nanoTime() {
         final Clock c = clock;
@@ -335,22 +335,21 @@ public final class AITimeoutTracker {
     }
 
     /**
-     * The clock for an AI choice the cut journal does not record: Flat Monte Carlo's budgets and the storm solver's
-     * search. It is {@link #nanoTime()}. A replay that reads it may not decide as the recorded game did, so the read
-     * marks the replay ({@link #replayReadUnjournaledClock()}) for the host to end it instead of trusting where it
-     * got. The AI goes on as live; throwing would only reach its fallbacks, which choose otherwise just as silently.
+     * Starts an AI search the cut journal does not record: Flat Monte Carlo and the storm solver, which budget their
+     * time on the system clock. A replay that reaches one may not decide as the recorded game did, so this marks the
+     * replay ({@link #replayReadUnjournaledClock()}) for the host to end it instead of trusting where it got. The AI
+     * goes on as live; throwing would only reach its fallbacks, which choose otherwise just as silently.
      */
-    public static long unjournaledNanoTime() {
+    public static void markUnjournaledSearch() {
         final CutJournal journal = journal();
         if (journal != null && journal.script != null) {
             journal.unjournaledRead = true;
         }
-        return nanoTime();
     }
 
     /**
-     * Whether the current replay may not be the recorded game, so the host must end it: it read
-     * {@link #unjournaledNanoTime()}, a replayed {@link Wait} gave up at its hang bound ({@link Wait#timedOut()}), or it
+     * Whether the current replay may not be the recorded game, so the host must end it: it ran a
+     * search that calls {@link #markUnjournaledSearch()}, a replayed {@link Wait} gave up at its hang bound ({@link Wait#timedOut()}), or it
      * reached work the recording marked as outliving its wait ({@link Wait#start()}). The mark outlasts
      * {@link #liveCuts()} for the host to read.
      */
