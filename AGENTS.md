@@ -47,7 +47,7 @@ JAVA_HOME=~/.sdkman/candidates/java/21.0.10-tem mvn -pl forge-gui-desktop -am pa
 cd forge-gui && java -Xmx4096m -jar ../forge-gui-desktop/target/forge-gui-desktop-*-jar-with-dependencies.jar
 ```
 
-CI runs `mvn clean test` on Java 17 and 21 with checkstyle on, which the commands above skip. Before pushing, check what checkstyle fails on:
+CI runs `mvn clean test` on Java 21, on every pull request update, with checkstyle on, which the commands above skip. Before pushing, check what checkstyle fails on:
 
 - unused or redundant imports, tests included;
 - in `forge-core`, `forge-game`, `forge-ai` and `forge-gui` main sources (they ship to Android): `Stream.toList()` (use `collect(Collectors.toList())`), an unescaped `}` in a regex, a lookbehind without a maximum length.
