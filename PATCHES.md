@@ -15,7 +15,7 @@ Changes on top of upstream Card-Forge/forge. Update this file when adding or rem
 - `GameEventSpellAbilityCast` — enriched with mana payment source, color, producing ability definition, and stable source ability context
 - `GameEventSpellResolved` — enriched with stable source ability context
 
-Legacy constructors remain for enriched event records. `GameEventCardDestroyed.card()` and
+`GameEventCardDestroyed` and `GameEventSpellAbilityCast` keep a shorter constructor that Leyline uses. `GameEventCardDestroyed.card()` and
 `.activator()` now return immutable `CardView` values instead of `Card`; callers assigning those
 accessors to mutable `Card` references require migration.
 - `GameEventManaAbilityActivated` — new, fired on mana ability resolution
