@@ -1,6 +1,8 @@
 package forge.game.ability.effects;
 
 import forge.ai.AITest;
+import forge.ai.AiPlayDecision;
+import forge.ai.PlayerControllerAi;
 import forge.game.Game;
 import forge.game.ability.AbilityUtils;
 import forge.game.card.Card;
@@ -95,6 +97,25 @@ public class RevealingWindTest extends AITest {
         caster.dangerouslySetController(chooser);
         resolveWind(game, withBlocker);
         return chooser.looked;
+    }
+
+    @Test(timeOut = 10000)
+    public void anAiStillCastsItAgainstLethalDamage() {
+        final Game game = initAndCreateGame();
+        final Player attacker = game.getPlayers().get(1);
+        final Player caster = game.getPlayers().get(0);
+        game.getPhaseHandler().devModeSet(PhaseType.COMBAT_DECLARE_BLOCKERS, attacker);
+        final Combat combat = new Combat(attacker);
+        combat.addAttacker(addCard("Runeclaw Bear", attacker), caster);
+        game.getPhaseHandler().setCombat(combat);
+        caster.setLife(2, null);
+        addCards("Forest", 3, caster);
+        final Card wind = addCardToZone("Revealing Wind", caster, ZoneType.Hand);
+        game.getAction().checkStateEffects(true);
+
+        final SpellAbility sa = wind.getFirstSpellAbility();
+        sa.setActivatingPlayer(caster);
+        assertEquals(((PlayerControllerAi) caster.getController()).getAi().canPlaySa(sa), AiPlayDecision.WillPlay);
     }
 
     @Test(timeOut = 10000)
