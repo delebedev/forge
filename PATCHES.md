@@ -211,6 +211,11 @@ Upstream base: `660b3aaef61609545c680090407009683e2f8506`
 - Why: the process repeated until a land was the third card exiled, so it never ended once the library was empty.
 - Remove when: `RepeatUntilLandTest` passes on upstream.
 
+### Revealing Wind looks at each face-down creature once
+- Files: `revealing_wind.txt`
+- Why: the look repeated while a creature had been chosen and offered the same ones again, so an AI player never finished the spell.
+- Remove when: `RevealingWindTest` passes on upstream.
+
 ## Fixes: wrong play
 
 ### AI can replay a spell an earlier check skipped
