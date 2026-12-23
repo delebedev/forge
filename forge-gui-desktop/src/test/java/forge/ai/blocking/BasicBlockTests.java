@@ -1,17 +1,29 @@
 package forge.ai.blocking;
 
+import com.google.common.collect.Iterables;
 import com.google.common.collect.Lists;
 
 import forge.ai.ComputerUtilCard;
+import forge.ai.LobbyPlayerAi;
 import forge.ai.PlayerControllerAi;
 import forge.ai.simulation.SimulationTest;
+import forge.deck.Deck;
+import forge.deck.DeckSection;
 import forge.game.Game;
+import forge.game.GameRules;
+import forge.game.GameStage;
+import forge.game.GameType;
+import forge.game.Match;
 import forge.game.card.Card;
 import forge.game.combat.Combat;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
+import forge.game.player.RegisteredPlayer;
+import forge.game.zone.ZoneType;
 import org.testng.AssertJUnit;
 import org.testng.annotations.Test;
+
+import java.util.List;
 
 public class BasicBlockTests extends SimulationTest {
 
@@ -110,4 +122,42 @@ public class BasicBlockTests extends SimulationTest {
                 2, blockersAgainst("Craw Wurm", "Menace", 20, "Wall of Stone", 2));
     }
 
+
+    @Test
+    public void blocksLethalCommanderWhenAnotherOpponentIsTheFirstDefender() {
+        Deck deck = new Deck();
+        deck.getOrCreate(DeckSection.Commander).add("Kalamax, the Stormsire", 1);
+        List<RegisteredPlayer> players = Lists.newArrayList(
+                RegisteredPlayer.forCommander(deck).setPlayer(new LobbyPlayerAi("attacker", null)),
+                RegisteredPlayer.forCommander(deck).setPlayer(new LobbyPlayerAi("p2", null)),
+                RegisteredPlayer.forCommander(deck).setPlayer(new LobbyPlayerAi("p3", null)));
+        GameRules rules = new GameRules(GameType.Commander);
+        Game game = new Game(players, rules, new Match(rules, players, "Test"));
+        for (Player p : game.getPlayers()) {
+            p.initVariantsZones(p.getRegisteredPlayer());
+        }
+        game.setAge(GameStage.Play);
+        Player attacker = game.getPlayers().get(0);
+
+        Card commander = attacker.getCardsIn(ZoneType.Command).stream()
+                .filter(Card::isCommander).findFirst().get();
+        commander = game.getAction().moveToPlay(commander, null, null);
+        commander.setSickness(false);
+        game.getPhaseHandler().devModeSet(PhaseType.COMBAT_DECLARE_ATTACKERS, attacker);
+
+        Combat combat = new Combat(attacker);
+        Player defender = (Player) Iterables.getLast(combat.getDefenders());
+        AssertJUnit.assertNotSame(defender, combat.getDefenders().get(0));
+        Card bears = addCard("Grizzly Bears", defender);
+        // four damage from the commander now makes 21
+        defender.addCommanderDamage(commander, 17);
+        game.getAction().checkStateEffects(true);
+        combat.addAttacker(commander, defender);
+        game.getPhaseHandler().setCombat(combat);
+
+        ((PlayerControllerAi) defender.getController()).getAi().declareBlockersFor(defender, combat);
+
+        AssertJUnit.assertEquals("AI should chump block lethal commander damage",
+                Lists.newArrayList(bears), Lists.newArrayList(combat.getBlockers(commander)));
+    }
 }

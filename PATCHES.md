@@ -278,6 +278,11 @@ Upstream base: `660b3aaef61609545c680090407009683e2f8506`
 - Why: four Equip labels read "Equip Wizard you control" and prompted "you control you control"; Viconia lost one of two keywords.
 - Remove when: upstream fixes the scripts. `CardScriptLinterTest.equipRecipientsLeaveYouControlToThePrompt` covers the four Equip cards.
 
+### AI blocks a lethal commander at a table of three or more
+- Files: `AiBlockController.java`
+- Why: with a commander about to deal its 21st damage, the AI planned blocks against the attackers of the first defender in the combat, often another player, so it declared none, not even a block it had to make.
+- Remove when: `BasicBlockTests.blocksLethalCommanderWhenAnotherOpponentIsTheFirstDefender` passes on upstream.
+
 ## Automatic mana payment
 
 The largest patch, and the one most likely to conflict. Read the payment rule in `AGENTS.md` before extending it. Each entry goes when its tests pass with upstream's `ComputerUtilMana`; the test names say which board each one covers.
