@@ -206,6 +206,11 @@ Upstream base: `660b3aaef61609545c680090407009683e2f8506`
 - Why: where thread stacks are unavailable, as in a browser, printing one threw inside the timeout recovery.
 - Remove when: upstream guards or drops the dump.
 
+### Rally the Horde ends when the library runs out
+- Files: `rally_the_horde.txt`
+- Why: the process repeated until a land was the third card exiled, so it never ended once the library was empty.
+- Remove when: `RepeatUntilLandTest` passes on upstream.
+
 ## Fixes: wrong play
 
 ### AI can replay a spell an earlier check skipped
