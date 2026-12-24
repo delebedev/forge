@@ -1053,6 +1053,11 @@ public class GameAction {
 
         // run Game Commands early
         c.runChangeControllerCommands();
+        if (!oldBattlefield.equals(game.getZoneOf(c)) || !controller.equals(c.getController())) {
+            // a command already moved the card or changed who controls it
+            controllerChangeZoneCorrection(c);
+            return;
+        }
 
         game.getTriggerHandler().suppressMode(TriggerType.ChangesZone);
 

@@ -196,6 +196,11 @@ Upstream base: `660b3aaef61609545c680090407009683e2f8506`
 - Why: after Space Beleren left, a creature without a sector threw at declare blockers, and old sectors kept restricting blocks (CR 702.158b).
 - Remove when: `SectorBlockRestrictionTest` passes on upstream.
 
+### A control effect can end on the card that made it
+- Files: `Card.java`, `GameAction.java`
+- Why: a Roil Elemental that targeted itself, or two that held each other, ended the game with a stack overflow when another player took one. Ending "for as long as you control" ran before the card moved and led back to the same card.
+- Remove when: `ControlWhileYouControlTest` passes on upstream.
+
 ### Endless loops against a player who can't lose
 - Files: `Player.java`
 - Why: losing life reset the count that ends an endless loop as a draw, so a drain loop against Platinum Angel never ended (CR 104.4b).

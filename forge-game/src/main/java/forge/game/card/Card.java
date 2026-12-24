@@ -3651,10 +3651,12 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         facedownCommandList.clear();
     }
     public final void runChangeControllerCommands() {
-        for (final GameCommand c : changeControllerCommandList) {
+        // cleared first: a command can change this card's controller again and lead back here
+        final List<GameCommand> commands = Lists.newArrayList(changeControllerCommandList);
+        changeControllerCommandList.clear();
+        for (final GameCommand c : commands) {
             c.run();
         }
-        changeControllerCommandList.clear();
     }
     public final void runPhaseOutCommands() {
         for (final GameCommand c : phaseOutCommandList) {
