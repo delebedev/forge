@@ -352,6 +352,13 @@ The largest patch, and the one most likely to conflict. Read the payment rule in
 - Why: undoing a payment that went through a Signet left its land tapped or its mana in the pool.
 - Remove when: `ManaRefundServiceTest` passes on upstream.
 
+## Test switches
+
+### Test games can let the AI play cards marked `AI:RemoveDeck:All`
+- Files: `CardAiHints.java`
+- Why: the AI never weighs a marked card, so test games never reach the faults such cards cause. With `FORGE_AI_IGNORE_REMOVE_DECK=1` in the environment the mark is ignored. Off by default. `AiIgnoreRemoveDeckTest` covers both.
+- Remove when: no test games use it.
+
 ## Guards
 
 These keep a game alive in a state we have not reached by legal play. If the real cause turns up, fix that and delete the guard.
