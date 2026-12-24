@@ -147,6 +147,16 @@ Upstream base: `660b3aaef61609545c680090407009683e2f8506`
 - Why: a host asks at every priority which abilities the player can pay for, and each question scans the whole board for each mana source. Eight questions with 150 summoning-sick mana creatures took 18 ms without this and 1.6 ms with it (2026-12-22). Only code inside `withStableCantHappenChecks()` is affected.
 - Remove when: hosts stop asking for every ability at each priority.
 
+### Combat predictions and payment checks share their board searches
+- Files: `StaticAbilitySources.java`, `StableCantHappenChecks.java`, `ReplacementHandler.java`, `GameEntity.java`, `CardState.java`, `StaticAbilityAssignCombatDamageAsUnblocked.java`, `StaticAbilityAssignNoCombatDamage.java`, `StaticAbilityBlockRestrict.java`, `StaticAbilityCantAttackBlock.java`, `StaticAbilityCantPreventDamage.java`, `StaticAbilityCantRegenerate.java`, `StaticAbilityCombatDamageNegatePower.java`, `StaticAbilityCombatDamageToughness.java`, `StaticAbilityMustAttack.java`, `StaticAbilityWitherDamage.java`, `ComputerUtil.java`, `ComputerUtilCombat.java`, `ComputerUtilMana.java`, `AiAttackController.java`, `IterableUtil.java`
+- Why: the AI predicts the coming combats many times while it picks a spell, and each pair of creatures searched the whole board for the same few abilities. AI turns on four-player boards of 50 to 70 permanents took 30 s and more in a browser. Only the searches are shared, inside `withStableCantHappenChecks()`: whether an ability applies is asked every time, so choices and random draws stay the same.
+- Remove when: those boards are as fast on upstream.
+
+### Looking for ways to cast a spell skips effects that cannot add one
+- Files: `GameAction.java`, `GameActionUtil.java`
+- Why: with any effect that grants an ability to spells, upstream runs two full static ability checks for every card the player might cast. Effects that only grant ripple, cascade or the like never change how a spell can be cast.
+- Remove when: upstream makes that check cheap.
+
 ### Huge counter amounts skip triggers nobody has
 - Files: `Card.java`, `Player.java`, `TriggerHandler.java`
 - Why: upstream runs one trigger pass per counter, so doubling a creature with 2^26 counters took 2 to 3 s with no trigger listening. A trigger that counts each counter still sees them all.

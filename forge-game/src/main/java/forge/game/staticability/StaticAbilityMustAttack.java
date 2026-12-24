@@ -55,14 +55,12 @@ public class StaticAbilityMustAttack {
      */
     public static List<StaticAbility> mustAttackSources(final Card attacker) {
         final List<StaticAbility> result = new ArrayList<>();
-        for (final Card ca : attacker.getGame().getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)) {
-            for (final StaticAbility stAb : ca.getStaticAbilities()) {
-                if (!stAb.checkConditions(StaticAbilityMode.MustAttack)) {
-                    continue;
-                }
-                if (stAb.matchesValidParam("ValidCreature", attacker)) {
-                    result.add(stAb);
-                }
+        for (final StaticAbility stAb : StaticAbilitySources.withMode(attacker.getGame(), StaticAbilityMode.MustAttack)) {
+            if (!stAb.checkConditions(StaticAbilityMode.MustAttack)) {
+                continue;
+            }
+            if (stAb.matchesValidParam("ValidCreature", attacker)) {
+                result.add(stAb);
             }
         }
         return result;

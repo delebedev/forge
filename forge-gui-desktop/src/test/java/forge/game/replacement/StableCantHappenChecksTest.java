@@ -1,18 +1,27 @@
 package forge.game.replacement;
 
+import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.testng.AssertJUnit;
 import org.testng.annotations.Test;
 
 import forge.ai.AITest;
+import forge.ai.ComputerUtilCombat;
 import forge.ai.ComputerUtilMana;
+import forge.card.CardType;
 import forge.game.ability.AbilityFactory;
 import forge.game.ability.AbilityKey;
 import forge.game.Game;
 import forge.game.card.Card;
+import forge.game.card.CardCopyService;
+import forge.game.combat.CombatUtil;
 import forge.game.event.GameEventTurnEnded;
 import forge.game.player.Player;
+import forge.game.staticability.StaticAbility;
+import forge.game.staticability.StaticAbilityMode;
+import forge.game.staticability.StaticAbilitySources;
 
 /**
  * ReplacementHandler.withStableCantHappenChecks remembers Tap and Untap "can't happen" verdicts while the game does
@@ -162,5 +171,107 @@ public class StableCantHappenChecksTest extends AITest {
             AssertJUnit.assertEquals(2, ComputerUtilMana.getAvailableManaSources(p, true).size());
             return null;
         });
+    }
+
+    @Test
+    public void damagePreventionIsSearchedAgainAfterAChange() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(1);
+        Card bears = addCard("Grizzly Bears", p);
+        Card host = addCard("Ornithopter", p);
+
+        game.getReplacementHandler().withStableCantHappenChecks(() -> {
+            AssertJUnit.assertEquals(2, p.staticDamagePrevention(2, 0, bears, true));
+            host.addReplacementEffect(ReplacementHandler.parseReplacement(
+                    "Event$ DamageDone | ActiveZones$ Battlefield | ValidTarget$ Player | Prevent$ True | Description$ Prevent all damage to players.",
+                    host, true));
+            AssertJUnit.assertEquals("remembered while nothing happened", 2, p.staticDamagePrevention(2, 0, bears, true));
+            game.fireEvent(new GameEventTurnEnded());
+            AssertJUnit.assertEquals(0, p.staticDamagePrevention(2, 0, bears, true));
+            return null;
+        });
+        AssertJUnit.assertEquals(0, p.staticDamagePrevention(2, 0, bears, true));
+    }
+
+    @Test
+    public void combatRestrictionsAreSearchedAgainAfterAChange() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(1);
+        Card bears = addCard("Grizzly Bears", p);
+        Card host = addCard("Ornithopter", p);
+
+        game.getReplacementHandler().withStableCantHappenChecks(() -> {
+            AssertJUnit.assertTrue(CombatUtil.canBlock(bears));
+            host.addStaticAbility("Mode$ CantBlock | ValidCard$ Creature | Description$ Creatures can't block.");
+            AssertJUnit.assertTrue("remembered while nothing happened", CombatUtil.canBlock(bears));
+            game.getAction().checkStaticAbilities();
+            AssertJUnit.assertFalse(CombatUtil.canBlock(bears));
+            return null;
+        });
+        AssertJUnit.assertFalse(CombatUtil.canBlock(bears));
+    }
+
+    @Test
+    public void whetherAStaticAbilityAppliesIsAskedEveryTime() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(1);
+        Card bears = addCard("Grizzly Bears", p);
+        Card host = addCard("Ornithopter", p);
+        host.addStaticAbility("Mode$ CantBlock | ValidCard$ Creature.powerGE3 | Description$ Creatures with power 3 or greater can't block.");
+
+        game.getReplacementHandler().withStableCantHappenChecks(() -> {
+            AssertJUnit.assertTrue(CombatUtil.canBlock(bears));
+            bears.addPTBoost(1, 0, game.getNextTimestamp(), 0);
+            AssertJUnit.assertFalse("only the search is remembered", CombatUtil.canBlock(bears));
+            return null;
+        });
+    }
+
+    @Test
+    public void aCopyInCombatStandsInForItsCard() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(1);
+        Card first = addCard("Ornithopter", p);
+        Card second = addCard("Ornithopter", p);
+        first.addStaticAbility("Mode$ CantBlock | ValidCard$ Creature | Description$ First.");
+        second.addStaticAbility("Mode$ CantBlock | ValidCard$ Creature | Description$ Second.");
+        Card copy = CardCopyService.getLKICopy(second);
+
+        List<StaticAbility> found = StaticAbilitySources.withModeFirst(StaticAbilityMode.CantBlock, copy);
+        AssertJUnit.assertEquals("each card once", 2, found.size());
+        AssertJUnit.assertSame("the copy is asked first", copy, found.get(0).getHostCard());
+        AssertJUnit.assertSame(first, found.get(1).getHostCard());
+    }
+
+    @Test
+    public void keywordAbilitiesAreCollectedAgainAfterAChange() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(1);
+        Card bears = addCard("Grizzly Bears", p);
+        List<String> firstStrike = List.of("First Strike");
+
+        game.getReplacementHandler().withStableCantHappenChecks(() -> {
+            AssertJUnit.assertFalse(ComputerUtilCombat.canGainKeyword(bears, firstStrike, null));
+            bears.addSpellAbility(AbilityFactory.getAbility("AB$ Pump | Cost$ 0 | Defined$ Self | KW$ First Strike", bears));
+            AssertJUnit.assertFalse("remembered while nothing happened", ComputerUtilCombat.canGainKeyword(bears, firstStrike, null));
+            game.fireEvent(new GameEventTurnEnded());
+            AssertJUnit.assertTrue(ComputerUtilCombat.canGainKeyword(bears, firstStrike, null));
+            return null;
+        });
+        AssertJUnit.assertTrue(ComputerUtilCombat.canGainKeyword(bears, firstStrike, null));
+    }
+
+    @Test
+    public void aCardThatBecomesASagaGetsItsReplacementEffect() {
+        Game game = initAndCreateGame();
+        Card bears = addCard("Grizzly Bears", game.getPlayers().get(1));
+
+        int before = bears.getReplacementEffects().size();
+        long timestamp = game.getNextTimestamp();
+        bears.addChangedCardTypes(CardType.parse("Enchantment Saga", false), null, false, Set.of(), timestamp, 0, false, false);
+        int asSaga = bears.getReplacementEffects().size();
+        bears.removeChangedCardTypes(timestamp, 0, false);
+        AssertJUnit.assertTrue("entering with a lore counter", asSaga > before);
+        AssertJUnit.assertEquals(before, bears.getReplacementEffects().size());
     }
 }

@@ -40,11 +40,9 @@ import forge.game.keyword.KeywordInterface;
 import forge.game.keyword.KeywordWithType;
 import forge.game.player.Player;
 import forge.game.replacement.ReplacementEffect;
-import forge.game.replacement.ReplacementType;
 import forge.game.spellability.SpellAbility;
 import forge.game.staticability.StaticAbility;
 import forge.game.staticability.StaticAbilityCantAttach;
-import forge.game.zone.ZoneType;
 import forge.trackable.TrackableProperty;
 import forge.util.Lang;
 
@@ -103,43 +101,39 @@ public abstract class GameEntity implements GameObject, IIdentifiable {
             }
         }
 
-        for (final Card ca : getGame().getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)) {
-            for (final ReplacementEffect re : ca.getReplacementEffects()) {
-                if (!re.getMode().equals(ReplacementType.DamageDone) ||
-                        (!re.hasParam("PreventionEffect") && !re.hasParam("Prevent"))) {
+        for (final Pair<Card, ReplacementEffect> prevention : getGame().getReplacementHandler().getDamagePreventionSources()) {
+            final Card ca = prevention.getLeft();
+            final ReplacementEffect re = prevention.getRight();
+            if (!re.zonesCheck(getGame().getZoneOf(ca))) {
+                continue;
+            }
+            if (!re.requirementsCheck(getGame())) {
+                continue;
+            }
+            // Immortal Coil prevents the damage but has a similar negative effect
+            if ("Immortal Coil".equals(ca.getName())) {
+                continue;
+            }
+            if (!re.matchesValidParam("ValidSource", source)) {
+                continue;
+            }
+            if (!re.matchesValidParam("ValidTarget", this)) {
+                continue;
+            }
+            if (re.hasParam("IsCombat")) {
+                if (re.getParam("IsCombat").equals("True") != isCombat) {
                     continue;
                 }
-                if (!re.zonesCheck(getGame().getZoneOf(ca))) {
-                    continue;
+            }
+            if (re.hasParam("Prevent")) {
+                return 0;
+            } else if (re.getOverridingAbility() != null) {
+                SpellAbility repSA = re.getOverridingAbility();
+                if (repSA.getApi() == ApiType.ReplaceDamage) {
+                    damage = Math.max(0, damage - AbilityUtils.calculateAmount(ca, repSA.getParam("Amount"), repSA));
                 }
-                if (!re.requirementsCheck(getGame())) {
-                    continue;
-                }
-                // Immortal Coil prevents the damage but has a similar negative effect
-                if ("Immortal Coil".equals(ca.getName())) {
-                    continue;
-                }
-                if (!re.matchesValidParam("ValidSource", source)) {
-                    continue;
-                }
-                if (!re.matchesValidParam("ValidTarget", this)) {
-                    continue;
-                }
-                if (re.hasParam("IsCombat")) {
-                    if (re.getParam("IsCombat").equals("True") != isCombat) {
-                        continue;
-                    }
-                }
-                if (re.hasParam("Prevent")) {
-                    return 0;
-                } else if (re.getOverridingAbility() != null) {
-                    SpellAbility repSA = re.getOverridingAbility();
-                    if (repSA.getApi() == ApiType.ReplaceDamage) {
-                        damage = Math.max(0, damage - AbilityUtils.calculateAmount(ca, repSA.getParam("Amount"), repSA));
-                    }
-                } else {
-                    return 0;
-                }
+            } else {
+                return 0;
             }
         }
 

@@ -24,11 +24,9 @@ import forge.game.Game;
 import forge.game.GameEntity;
 import forge.game.ability.AbilityUtils;
 import forge.game.card.Card;
-import forge.game.card.CardCollection;
 import forge.game.cost.Cost;
 import forge.game.keyword.Keyword;
 import forge.game.player.Player;
-import forge.game.zone.ZoneType;
 
 /**
  * The Class StaticAbility_CantBeCast.
@@ -52,15 +50,13 @@ public class StaticAbilityCantAttackBlock {
      * @return the first CantAttack static ability preventing attacker from attacking defender, or null
      */
     public static StaticAbility findCantAttackAbility(final Card attacker, final GameEntity defender) {
-        for (final Card ca : attacker.getGame().getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)) {
-            for (final StaticAbility stAb : ca.getStaticAbilities()) {
-                if (!stAb.checkConditions(StaticAbilityMode.CantAttack)) {
-                    continue;
-                }
+        for (final StaticAbility stAb : StaticAbilitySources.withMode(attacker.getGame(), StaticAbilityMode.CantAttack)) {
+            if (!stAb.checkConditions(StaticAbilityMode.CantAttack)) {
+                continue;
+            }
 
-                if (applyCantAttackAbility(stAb, attacker, defender)) {
-                    return stAb;
-                }
+            if (applyCantAttackAbility(stAb, attacker, defender)) {
+                return stAb;
             }
         }
         return null;
@@ -131,15 +127,13 @@ public class StaticAbilityCantAttackBlock {
     }
 
     public static boolean canAttackDefender(final Card card, final GameEntity target) {
-        for (final Card ca : card.getGame().getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)) {
-            for (final StaticAbility stAb : ca.getStaticAbilities()) {
-                if (!stAb.checkConditions(StaticAbilityMode.CanAttackDefender)) {
-                    continue;
-                }
+        for (final StaticAbility stAb : StaticAbilitySources.withMode(card.getGame(), StaticAbilityMode.CanAttackDefender)) {
+            if (!stAb.checkConditions(StaticAbilityMode.CanAttackDefender)) {
+                continue;
+            }
 
-                if (applyCanAttackDefenderAbility(stAb, card, target)) {
-                    return true;
-                }
+            if (applyCanAttackDefenderAbility(stAb, card, target)) {
+                return true;
             }
         }
         return false;
@@ -162,16 +156,12 @@ public class StaticAbilityCantAttackBlock {
             return true;
         }
 
-        CardCollection list = new CardCollection(blocker);
-        list.addAll(blocker.getGame().getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES));
-        for (final Card ca : list) {
-            for (final StaticAbility stAb : ca.getStaticAbilities()) {
-                if (!stAb.checkConditions(StaticAbilityMode.CantBlock)) {
-                    continue;
-                }
-                if (applyCantBlockAbility(stAb, blocker)) {
-                    return true;
-                }
+        for (final StaticAbility stAb : StaticAbilitySources.withModeFirst(StaticAbilityMode.CantBlock, blocker)) {
+            if (!stAb.checkConditions(StaticAbilityMode.CantBlock)) {
+                continue;
+            }
+            if (applyCantBlockAbility(stAb, blocker)) {
+                return true;
             }
         }
         return false;
@@ -189,15 +179,13 @@ public class StaticAbilityCantAttackBlock {
 
     public static boolean canBlockTapped(final Card card)  {
         final Game game = card.getGame();
-        for (final Card ca : game.getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)) {
-            for (final StaticAbility stAb : ca.getStaticAbilities()) {
-                if (!stAb.checkConditions(StaticAbilityMode.BlockTapped)) {
-                    continue;
-                }
+        for (final StaticAbility stAb : StaticAbilitySources.withMode(game, StaticAbilityMode.BlockTapped)) {
+            if (!stAb.checkConditions(StaticAbilityMode.BlockTapped)) {
+                continue;
+            }
 
-                if (applyBlockTapped(stAb, card)) {
-                    return true;
-                }
+            if (applyBlockTapped(stAb, card)) {
+                return true;
             }
         }
         return false;
@@ -212,19 +200,12 @@ public class StaticAbilityCantAttackBlock {
 
     public static boolean cantBlockBy(final Card attacker, final Card blocker) {
         // add attacker and blocker first in case of LKI
-        CardCollection list = new CardCollection(attacker);
-        if (blocker != null) {
-            list.add(blocker);
-        }
-        list.addAll(attacker.getGame().getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES));
-        for (final Card ca : list) {
-            for (final StaticAbility stAb : ca.getStaticAbilities()) {
-                if (!stAb.checkConditions(StaticAbilityMode.CantBlockBy)) {
-                    continue;
-                }
-                if (applyCantBlockByAbility(stAb, attacker, blocker)) {
-                    return true;
-                }
+        for (final StaticAbility stAb : StaticAbilitySources.withModeFirst(StaticAbilityMode.CantBlockBy, attacker, blocker)) {
+            if (!stAb.checkConditions(StaticAbilityMode.CantBlockBy)) {
+                continue;
+            }
+            if (applyCantBlockByAbility(stAb, attacker, blocker)) {
+                return true;
             }
         }
         return false;
@@ -284,14 +265,12 @@ public class StaticAbilityCantAttackBlock {
     }
 
     public static boolean canBlockIfReach(final Card attacker, final Card blocker) {
-        for (final Card ca : attacker.getGame().getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)) {
-            for (final StaticAbility stAb : ca.getStaticAbilities()) {
-                if (!stAb.checkConditions(StaticAbilityMode.CanBlockIfReach)) {
-                    continue;
-                }
-                if (applyCanBlockIfReachAbility(stAb, attacker, blocker)) {
-                    return true;
-                }
+        for (final StaticAbility stAb : StaticAbilitySources.withMode(attacker.getGame(), StaticAbilityMode.CanBlockIfReach)) {
+            if (!stAb.checkConditions(StaticAbilityMode.CanBlockIfReach)) {
+                continue;
+            }
+            if (applyCanBlockIfReachAbility(stAb, attacker, blocker)) {
+                return true;
             }
         }
         return false;
@@ -308,14 +287,12 @@ public class StaticAbilityCantAttackBlock {
     }
 
     public static boolean canBlockIfShadow(final Card attacker, final Card blocker) {
-        for (final Card ca : attacker.getGame().getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)) {
-            for (final StaticAbility stAb : ca.getStaticAbilities()) {
-                if (!stAb.checkConditions(StaticAbilityMode.CanBlockIfShadow)) {
-                    continue;
-                }
-                if (applyCanBlockIfShadowAbility(stAb, attacker, blocker)) {
-                    return true;
-                }
+        for (final StaticAbility stAb : StaticAbilitySources.withMode(attacker.getGame(), StaticAbilityMode.CanBlockIfShadow)) {
+            if (!stAb.checkConditions(StaticAbilityMode.CanBlockIfShadow)) {
+                continue;
+            }
+            if (applyCanBlockIfShadowAbility(stAb, attacker, blocker)) {
+                return true;
             }
         }
         return false;
@@ -408,14 +385,12 @@ public class StaticAbilityCantAttackBlock {
         if (!attacker.isSick()) {
             return true;
         }
-        for (final Card ca : game.getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)) {
-            for (final StaticAbility stAb : ca.getStaticAbilities()) {
-                if (!stAb.checkConditions(StaticAbilityMode.CanAttackIfHaste)) {
-                    continue;
-                }
-                if (applyCanAttackHasteAbility(stAb, attacker, defender)) {
-                    return true;
-                }
+        for (final StaticAbility stAb : StaticAbilitySources.withMode(game, StaticAbilityMode.CanAttackIfHaste)) {
+            if (!stAb.checkConditions(StaticAbilityMode.CanAttackIfHaste)) {
+                continue;
+            }
+            if (applyCanAttackHasteAbility(stAb, attacker, defender)) {
+                return true;
             }
         }
         return false;
@@ -441,13 +416,11 @@ public class StaticAbilityCantAttackBlock {
         }
 
         final Game game = attacker.getGame();
-        for (final Card ca : game.getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)) {
-            for (final StaticAbility stAb : ca.getStaticAbilities()) {
-                if (!stAb.checkConditions(StaticAbilityMode.MinMaxBlocker)) {
-                    continue;
-                }
-                applyMinMaxBlockerAbility(stAb, attacker, defender, result);
+        for (final StaticAbility stAb : StaticAbilitySources.withMode(game, StaticAbilityMode.MinMaxBlocker)) {
+            if (!stAb.checkConditions(StaticAbilityMode.MinMaxBlocker)) {
+                continue;
             }
+            applyMinMaxBlockerAbility(stAb, attacker, defender, result);
         }
         return result;
     }
@@ -475,15 +448,13 @@ public class StaticAbilityCantAttackBlock {
 
     public static boolean attackVigilance(final Card card)  {
         final Game game = card.getGame();
-        for (final Card ca : game.getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)) {
-            for (final StaticAbility stAb : ca.getStaticAbilities()) {
-                if (!stAb.checkConditions(StaticAbilityMode.AttackVigilance)) {
-                    continue;
-                }
+        for (final StaticAbility stAb : StaticAbilitySources.withMode(game, StaticAbilityMode.AttackVigilance)) {
+            if (!stAb.checkConditions(StaticAbilityMode.AttackVigilance)) {
+                continue;
+            }
 
-                if (applyAttackVigilanceAbility(stAb, card)) {
-                    return true;
-                }
+            if (applyAttackVigilanceAbility(stAb, card)) {
+                return true;
             }
         }
         return false;

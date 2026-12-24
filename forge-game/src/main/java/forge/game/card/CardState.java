@@ -65,6 +65,8 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
     private String name = "";
     private CardType type = new CardType(false);
     private CardTypeView changedType = null;
+    // the part of replacementFlags that depends on type and changedType; forgotten whenever they change
+    private volatile Integer replacementTypeFlags = null;
     private ManaCost manaCost = ManaCost.NO_COST;
     // Track mana cost after adjustments from perpetual cost-changing effects for display
     private ManaCost perpetualAdjustedManaCost = null;
@@ -165,6 +167,7 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
 
     public void updateTypes() {
         this.changedType = getType().getTypeWithChanges(card.getChangedCardTypes());
+        this.replacementTypeFlags = null;
     }
     public void updateTypesForView() {
         view.updateType(this);
@@ -876,18 +879,31 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
     /** Everything besides the tables, lists and keywords that decides what buildReplacementEffects returns. */
     private int replacementFlags(final boolean rulesHost) {
         int flags = card.hasRemoveIntrinsic() ? 1 : 0; // LandTraitChanges
-        final CardTypeView typeWithChanges = getTypeWithChanges(); // LandTraitChanges
-        if (typeWithChanges.isPlaneswalker()) flags |= 2;
-        if (typeWithChanges.isBattle()) flags |= 4;
-        if (typeWithChanges.isSaga()) flags |= 8;
+        final int typeFlags = replacementTypeFlags();
+        flags |= typeFlags & (2 | 4 | 8); // LandTraitChanges
         if (rulesHost) {
-            if (type.hasSubtype("Adventure")) flags |= 16;
-            if (type.hasSubtype("Omen")) flags |= 32;
+            flags |= typeFlags & (16 | 32);
             // Card.updateReplacementEffects
             if (card.getCounters(CounterEnumType.SHIELD) > 0) flags |= 64;
             if (card.getCounters(CounterEnumType.STUN) > 0) flags |= 128;
             if (card.getCounters(CounterEnumType.FINALITY) > 0) flags |= 256;
         }
+        return flags;
+    }
+
+    private int replacementTypeFlags() {
+        final Integer known = replacementTypeFlags;
+        if (known != null) {
+            return known;
+        }
+        int flags = 0;
+        final CardTypeView typeWithChanges = getTypeWithChanges();
+        if (typeWithChanges.isPlaneswalker()) flags |= 2;
+        if (typeWithChanges.isBattle()) flags |= 4;
+        if (typeWithChanges.isSaga()) flags |= 8;
+        if (type.hasSubtype("Adventure")) flags |= 16;
+        if (type.hasSubtype("Omen")) flags |= 32;
+        replacementTypeFlags = flags;
         return flags;
     }
 
@@ -1135,6 +1151,7 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
         staticAbilitiesVersion++;
         if (lki) {
             this.changedType = source.changedType;
+            this.replacementTypeFlags = null;
             if (source.landAbility != null) {
                 landAbility = source.landAbility.copy(card, true);
             }

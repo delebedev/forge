@@ -2,23 +2,17 @@ package forge.game.staticability;
 
 import forge.game.GameEntity;
 import forge.game.card.Card;
-import forge.game.card.CardCollection;
-import forge.game.zone.ZoneType;
 
 public class StaticAbilityCantPreventDamage {
 
     // target is null when the caller only knows the source (AI forecasts)
     public static boolean cantPreventDamage(final Card source, final GameEntity target, final boolean isCombat) {
-        CardCollection list = new CardCollection(source.getGame().getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES));
-        list.add(source);
-        for (final Card ca : list) {
-            for (final StaticAbility stAb : ca.getStaticAbilities()) {
-                if (!stAb.checkConditions(StaticAbilityMode.CantPreventDamage)) {
-                    continue;
-                }
-                if (applyCantPreventDamage(stAb, source, target, isCombat)) {
-                    return true;
-                }
+        for (final StaticAbility stAb : StaticAbilitySources.withModeAnd(StaticAbilityMode.CantPreventDamage, source)) {
+            if (!stAb.checkConditions(StaticAbilityMode.CantPreventDamage)) {
+                continue;
+            }
+            if (applyCantPreventDamage(stAb, source, target, isCombat)) {
+                return true;
             }
         }
         return false;

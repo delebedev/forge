@@ -100,15 +100,16 @@ public final class GameActionUtil {
 
             Card newHost = sa.getAlternateHost(source);
             if (newHost != null) {
+                // this check and the reset below are full static checks: skip both when they provably change nothing
+                lkicheck = newHost.clearStaticChangedCardKeywords(false)
+                        || game.getAction().canStaticsTellApart(newHost, source);
                 source = newHost;
-                lkicheck = true;
             }
 
             // CR 601.3e
             if (lkicheck) {
                 // double freeze tracker, so it doesn't update view
                 game.getTracker().freeze();
-                source.clearStaticChangedCardKeywords(false);
                 CardCollection preList = new CardCollection(source);
                 game.getAction().checkStaticAbilities(false, Sets.newHashSet(source), preList);
             }
@@ -250,7 +251,9 @@ public final class GameActionUtil {
                 final Map<StaticAbility, CardPlayOption> oldMayPlay = source.getMayPlay();
                 final Zone oldZone = source.getLastKnownZone();
                 Card stackCopy = source;
-                boolean checkOnStack = game.getAction().hasStaticAbilityAffectingZone(ZoneType.Stack, StaticAbilityLayer.ABILITIES);
+                boolean checkOnStack = source.isLKI()
+                        ? game.getAction().hasStaticAbilityAffectingZone(ZoneType.Stack, StaticAbilityLayer.ABILITIES)
+                        : game.getAction().canStaticsChangeHowToCast();
                 if (checkOnStack) {
                     if (!source.isLKI()) {
                         stackCopy = CardCopyService.getLKICopy(source);

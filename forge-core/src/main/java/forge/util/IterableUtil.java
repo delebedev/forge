@@ -37,11 +37,11 @@ public class IterableUtil {
     }
 
     public static <T> Iterable<T> filter(Iterable<T> iterable, Predicate<? super T> filter) {
-        return () -> StreamSupport.stream(iterable.spliterator(), false).filter(filter).iterator();
+        return () -> Iterators.filter(iterable.iterator(), filter::test);
     }
 
     public static <T> Iterable<T> filter(Collection<T> iterable, Predicate<? super T> filter) {
-        return () -> iterable.stream().filter(filter).iterator();
+        return () -> Iterators.filter(iterable.iterator(), filter::test);
     }
 
     public static <T> Iterable<T> filter(final Iterable<?> iterable, final Class<T> desiredType) {
@@ -51,11 +51,21 @@ public class IterableUtil {
     }
 
     public static <T> boolean any(Iterable<T> iterable, Predicate<? super T> test) {
-        return StreamSupport.stream(iterable.spliterator(), false).anyMatch(test);
+        for (final T element : iterable) {
+            if (test.test(element)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static <T> boolean all(Iterable<T> iterable, Predicate<? super T> test) {
-        return StreamSupport.stream(iterable.spliterator(), false).allMatch(test);
+        for (final T element : iterable) {
+            if (!test.test(element)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     @SuppressWarnings("OptionalGetWithoutIsPresent")

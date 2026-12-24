@@ -2,7 +2,6 @@ package forge.game.staticability;
 
 import forge.game.Game;
 import forge.game.card.Card;
-import forge.game.zone.ZoneType;
 
 public class StaticAbilityAssignCombatDamageAsUnblocked {
 
@@ -12,19 +11,17 @@ public class StaticAbilityAssignCombatDamageAsUnblocked {
 
     public static boolean assignCombatDamageAsUnblocked(final Card card, final boolean optional)  {
         final Game game = card.getGame();
-        for (final Card ca : game.getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)) {
-            for (final StaticAbility stAb : ca.getStaticAbilities()) {
-                if (!stAb.checkConditions(StaticAbilityMode.AssignCombatDamageAsUnblocked)) {
-                    continue;
-                }
+        for (final StaticAbility stAb : StaticAbilitySources.withMode(game, StaticAbilityMode.AssignCombatDamageAsUnblocked)) {
+            if (!stAb.checkConditions(StaticAbilityMode.AssignCombatDamageAsUnblocked)) {
+                continue;
+            }
 
-                if (stAb.hasParam("Optional") != optional) {
-                    continue;
-                }
+            if (stAb.hasParam("Optional") != optional) {
+                continue;
+            }
 
-                if (applyAssignCombatDamageAsUnblocked(stAb, card)) {
-                    return true;
-                }
+            if (applyAssignCombatDamageAsUnblocked(stAb, card)) {
+                return true;
             }
         }
         return false;

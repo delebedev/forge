@@ -3808,6 +3808,9 @@ public class ComputerUtil {
      * 2 = in serious danger (would lose), 1 = in danger, 0 = neither.
      */
     public static int predictNextCombatsDanger(Player ai, final List<Player> opps) {
+        return ai.getGame().getReplacementHandler().withStableCantHappenChecks(() -> findDanger(ai, opps));
+    }
+    private static int findDanger(Player ai, final List<Player> opps) {
         if (ai.cantLose()) {
             return 0;
         }
@@ -3831,6 +3834,11 @@ public class ComputerUtil {
         return predictNextCombatsRemainingLife(ai, serious, checkDiff, payment, excludedBlockers, ai.getOpponents());
     }
     public static int predictNextCombatsRemainingLife(Player ai, boolean serious, boolean checkDiff, int payment, final CardCollection excludedBlockers, final List<Player> opps) {
+        // a prediction changes nothing in the game, and asks the same of every attacker and blocker
+        return ai.getGame().getReplacementHandler().withStableCantHappenChecks(
+                () -> findRemainingLife(ai, serious, checkDiff, payment, excludedBlockers, opps));
+    }
+    private static int findRemainingLife(Player ai, boolean serious, boolean checkDiff, int payment, final CardCollection excludedBlockers, final List<Player> opps) {
         // life won't change
         int remainingLife = Integer.MAX_VALUE;
 

@@ -158,6 +158,33 @@ public class StaticLookaheadTest extends SimulationTest {
     }
 
     @Test
+    public void testOnlyGrantsThatChangeCastingNeedALookAtTheStack() {
+        Player[] p = new Player[1];
+        Game game = setup(p);
+        Card creature = addCardToZone("Air Elemental", p[0], ZoneType.Hand);
+        addCard("Thrumming Stone", p[0]); // ripple
+        addCard("Maelstrom Nexus", p[0]); // cascade
+        game.getAction().checkStateEffects(true);
+        AssertJUnit.assertFalse(game.getAction().canStaticsChangeHowToCast());
+        AssertJUnit.assertTrue(GameActionUtil.getAlternativeCosts(creature.getFirstSpellAbility(), p[0], false).isEmpty());
+
+        Card typeChanger = addCard("Ornithopter", p[0]);
+        typeChanger.addStaticAbility("Mode$ Continuous | Affected$ Permanent.nonLand+YouCtrl | AffectedZone$ Battlefield,Stack | AddType$ Enchantment");
+        AssertJUnit.assertTrue("the type can change the cost", game.getAction().canStaticsChangeHowToCast());
+        game.getAction().exile(typeChanger, null, null);
+        AssertJUnit.assertFalse(game.getAction().canStaticsChangeHowToCast());
+
+        addCard("Henzie \"Toolbox\" Torre", p[0]); // blitz
+        game.getAction().checkStateEffects(true);
+        AssertJUnit.assertTrue(game.getAction().canStaticsChangeHowToCast());
+        AssertJUnit.assertEquals("blitz", 1, GameActionUtil.getAlternativeCosts(creature.getFirstSpellAbility(), p[0], false).size());
+
+        Card stackCreature = game.getAction().moveToStack(creature, null);
+        game.getAction().checkStateEffects(true);
+        AssertJUnit.assertTrue(stackCreature.hasKeyword("Cascade"));
+    }
+
+    @Test
     public void testLandEnteringUnderUrborgIsASwampAndEntersTappedWhenItShould() {
         Player[] p = new Player[1];
         Game game = setup(p);

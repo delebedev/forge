@@ -31,7 +31,7 @@ final class StableCantHappenChecks {
     private final Map<Key, Boolean> verdicts = new HashMap<>();
     private final Map<Object, Object> remembered = new HashMap<>();
     private int verdictsChanges = -1;
-    // The CantHappen effects getReplacementList would try for a Tap or Untap event, with their card's zone.
+    // Every effect getReplacementList would try, in its order, with its card's zone.
     private List<Pair<ReplacementEffect, Zone>> effects = null;
 
     StableCantHappenChecks(final Game game, final ReplacementHandler handler) {
@@ -74,21 +74,39 @@ final class StableCantHappenChecks {
                 runParams.get(AbilityKey.IsCombat), runParams.get(AbilityKey.Player));
         Boolean known = verdicts.get(key);
         if (known == null) {
-            if (effects == null) {
-                effects = findEffects();
-            }
             final List<ReplacementEffect> found = new ArrayList<>(1);
-            for (final Pair<ReplacementEffect, Zone> effect : effects) {
-                if (!handler.collectReplacer(effect.getLeft(), event, runParams, ReplacementLayer.CantHappen, effect.getRight(), found)) {
-                    break;
-                }
-            }
+            collect(event, runParams, ReplacementLayer.CantHappen, found);
             known = !found.isEmpty();
             if (gameChanges == changes) {
                 verdicts.put(key, known);
             }
         }
         return known;
+    }
+
+    /**
+     * Inside {@link #run}, on its thread, does what getReplacementList does for this event without searching every card
+     * for effects again. Only the search is shared: whether each effect applies is asked every time.
+     * @return false when the caller must search itself
+     */
+    boolean collect(final ReplacementType event, final Map<AbilityKey, Object> runParams, final ReplacementLayer layer,
+            final List<ReplacementEffect> found) {
+        // a Moved event may look at copies of the cards instead
+        if (owner != Thread.currentThread() || event == ReplacementType.Moved) {
+            return false;
+        }
+        forgetIfChanged();
+        if (effects == null) {
+            effects = findEffects();
+        }
+        // asking an effect may start another search, so keep reading the same list
+        for (final Pair<ReplacementEffect, Zone> effect : effects) {
+            if (!ReplacementHandler.skipsManaEventZone(event, effect.getRight())
+                    && !handler.collectReplacer(effect.getLeft(), event, runParams, layer, effect.getRight(), found)) {
+                break;
+            }
+        }
+        return true;
     }
 
     /**
@@ -124,7 +142,7 @@ final class StableCantHappenChecks {
         return changes;
     }
 
-    /** The CantHappen effects in the cards getReplacementList visits for a Tap or Untap event, in its order. */
+    /** The effects of the cards getReplacementList visits, in its order. */
     private List<Pair<ReplacementEffect, Zone>> findEffects() {
         final List<Pair<ReplacementEffect, Zone>> result = new ArrayList<>();
         game.forEachCardInGame(c -> {
@@ -133,13 +151,8 @@ final class StableCantHappenChecks {
                 return true;
             }
             final Zone cardZone = game.getZoneOf(c);
-            if (ReplacementHandler.skipsManaEventZone(ReplacementType.Tap, cardZone)) { // Tap and Untap share the rule
-                return true;
-            }
             for (final ReplacementEffect re : cardEffects) {
-                if (re.getLayer() == ReplacementLayer.CantHappen) {
-                    result.add(Pair.of(re, cardZone));
-                }
+                result.add(Pair.of(re, cardZone));
             }
             return true;
         }, false);
