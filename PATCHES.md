@@ -171,6 +171,11 @@ Upstream base: `660b3aaef61609545c680090407009683e2f8506`
 
 ## Fixes: games that ended or hung
 
+### Games in one process can look up tokens at the same time
+- Files: `TokenDb.java`
+- Why: every game shares the token database, which fills plain collections during lookups. Two games making tokens at once could throw, or one could pick from a printing list the other had only half loaded.
+- Remove when: `TokenDbSharedLookupTest` passes on upstream.
+
 ### AI copies of a copy no longer overflow the stack
 - Files: `CopySpellAbilityAi.java`
 - Why: with Jeska's Will on the stack and Reverberate in hand, weighing the copy weighed the copy again without end.

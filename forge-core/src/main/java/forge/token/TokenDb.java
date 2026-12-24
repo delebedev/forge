@@ -1,9 +1,8 @@
 package forge.token;
 
-import com.google.common.collect.HashMultimap;
+import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.Iterables;
-import com.google.common.collect.Maps;
-import com.google.common.collect.Multimap;
+import com.google.common.collect.Lists;
 import com.google.common.collect.Sets;
 
 import forge.card.CardDb;
@@ -14,6 +13,8 @@ import forge.item.PaperToken;
 import forge.util.Aggregates;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentSkipListMap;
 import java.util.function.Predicate;
 
 public class TokenDb implements ITokenDatabase {
@@ -30,8 +31,10 @@ public class TokenDb implements ITokenDatabase {
 
     // The image names should be the same as the script name + _set
     // If that isn't found, consider falling back to the original token
-    private final Multimap<String, PaperToken> allTokenByName = HashMultimap.create();
-    private final Map<String, PaperToken> extraTokensByName = Maps.newTreeMap(String.CASE_INSENSITIVE_ORDER);
+    // Filled as tokens are looked up, by every game in the process: a key's printings are published all at once.
+    // A set keeps Aggregates.random drawing once per printing; a List would change what a seed picks.
+    private final Map<String, ImmutableSet<PaperToken>> allTokenByName = new ConcurrentHashMap<>();
+    private final Map<String, PaperToken> extraTokensByName = new ConcurrentSkipListMap<>(String.CASE_INSENSITIVE_ORDER);
 
     private final CardEdition.Collection editions;
     private final Map<String, CardRules> rulesByName;
@@ -84,12 +87,8 @@ public class TokenDb implements ITokenDatabase {
 
     public void preloadTokens() {
         for (CardEdition edition : this.editions) {
-            for (Map.Entry<String, Collection<CardEdition.EditionEntry>> inSet : edition.getTokens().asMap().entrySet()) {
-                String name = inSet.getKey();
-                String fullName = String.format("%s_%s", name, edition.getCode().toLowerCase());
-                for (CardEdition.EditionEntry t : inSet.getValue()) {
-                    allTokenByName.put(fullName, addTokenInSet(edition, name, t));
-                }
+            for (String name : edition.getTokens().keySet()) {
+                loadTokenFromSet(edition, name);
             }
         }
     }
@@ -103,9 +102,11 @@ public class TokenDb implements ITokenDatabase {
             return false;
         }
 
+        ImmutableSet.Builder<PaperToken> printings = ImmutableSet.builder();
         for (CardEdition.EditionEntry t : edition.getTokens().get(name)) {
-            allTokenByName.put(fullName, addTokenInSet(edition, name, t));
+            printings.add(addTokenInSet(edition, name, t));
         }
+        allTokenByName.putIfAbsent(fullName, printings.build());
         return true;
     }
 
@@ -207,8 +208,8 @@ public class TokenDb implements ITokenDatabase {
         if (!extraTokensByName.containsKey(fullName) && cr != null) {
             try {
                 PaperToken pt = new PaperToken(cr, realEdition, tokenName, "", IPaperCard.NO_ARTIST_NAME);
-                extraTokensByName.put(fullName, pt);
-                return pt;
+                PaperToken earlier = extraTokensByName.putIfAbsent(fullName, pt);
+                return earlier != null ? earlier : pt;
             } catch(Exception e) {
                 throw e;
             }
@@ -259,7 +260,7 @@ public class TokenDb implements ITokenDatabase {
 
     @Override
     public List<PaperToken> getAllTokens() {
-        return new ArrayList<>(allTokenByName.values());
+        return Lists.newArrayList(iterator());
     }
 
     @Override
@@ -279,7 +280,7 @@ public class TokenDb implements ITokenDatabase {
 
     @Override
     public Iterator<PaperToken> iterator() {
-        return allTokenByName.values().iterator();
+        return Iterables.concat(allTokenByName.values()).iterator();
     }
 
     public Map<String, CardRules> getRules() { return this.rulesByName;}
