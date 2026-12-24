@@ -60,6 +60,11 @@ Upstream base: `660b3aaef61609545c680090407009683e2f8506`
 - Why: a host refreshes its screen at the points where the engine has finished a step of work, which no event marks. A host installs up to five callbacks: before the main loop, after each loop step, after attackers and after blockers are declared, and after combat ends. Unset callbacks do nothing.
 - Remove when: upstream has such a callback.
 
+### Hosts can ask which creatures still have to block
+- Files: `CombatUtil.java`
+- Why: `validateBlocks` stops at the first creature that does not block as it must. A host that marks every such creature asks about each one through the same check.
+- Remove when: upstream answers for one creature, or no host reads it.
+
 ### Abilities keep one identity across copies
 - Files: `Ability.java`, `SpellAbility.java`, `SpellAbilityView.java`, `StaticAbility.java`, `Trigger.java`, `WrappedAbility.java`
 - Why: upstream gives every copy of an ability a new ID, so a host can't tell that the ability on the stack is the one the player chose, or which trigger made it.

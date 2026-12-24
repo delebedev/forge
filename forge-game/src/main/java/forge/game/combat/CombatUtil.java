@@ -685,13 +685,32 @@ public class CombatUtil {
      * @return a boolean.
      */
     public static String validateBlocks(final Combat combat, final Player defending) {
+        final String unmet = validateBlockRequirements(combat, defending, defending.getCreaturesInPlay());
+        if (unmet != null) {
+            return unmet;
+        }
+
+        // CR 805.10d: a team declares one combined block, which the game checks once all its players have declared
+        if (defending.getGame().getRules().hasSharedTeamTurns()) {
+            return null;
+        }
+        return validateBlockRestrictions(combat, defending, CardLists.filterControlledBy(combat.getAllBlockers(), defending));
+    }
+
+    /**
+     * Whether each of the given creatures of the defending player blocks as it must (CR 509.1c), leaving out
+     * restrictions on the blocks as a whole.
+     *
+     * @return null if they all do, otherwise what the first that does not still has to do.
+     */
+    public static String validateBlockRequirements(final Combat combat, final Player defending, final Iterable<Card> creatures) {
         final List<Card> defendersArmy = defending.getCreaturesInPlay();
         final List<Card> attackers = combat.getAttackers();
         final List<Card> blockers = CardLists.filterControlledBy(combat.getAllBlockers(), defending);
         final List<Card> freeBlockers = findFreeBlockers(defendersArmy, combat);
 
         // if a creature does not block but should, return false
-        for (final Card blocker : defendersArmy) {
+        for (final Card blocker : creatures) {
             if (!blocker.getMustBlockCards().isEmpty()) {
                 final CardCollectionView blockedSoFar = combat.getAttackersBlockedBy(blocker);
                 for (Card cardToBeBlocked : blocker.getMustBlockCards()) {
@@ -747,11 +766,7 @@ public class CombatUtil {
             }
         }
 
-        // CR 805.10d: a team declares one combined block, which the game checks once all its players have declared
-        if (defending.getGame().getRules().hasSharedTeamTurns()) {
-            return null;
-        }
-        return validateBlockRestrictions(combat, defending, blockers);
+        return null;
     }
 
     /** Checks the combined block of the defender's team, which must be legal as a whole once all its players have declared (CR 805.10d). */
