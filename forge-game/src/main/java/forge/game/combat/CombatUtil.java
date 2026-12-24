@@ -774,28 +774,42 @@ public class CombatUtil {
         return validateBlockRestrictions(combat, defender, CardLists.filterControlledBy(combat.getAllBlockers(), defender.getSharedTeam()));
     }
 
+    /**
+     * Whether a creature may block together with the given blockers, itself among them (CR 509.1b), leaving out
+     * limits on the number of blockers.
+     *
+     * @return null if it may, otherwise what it still needs.
+     */
+    public static String validateBlockRestriction(final Card blocker, final List<Card> blockers) {
+        boolean cantBlockAlone = blocker.hasKeyword("CARDNAME can't attack or block alone.") || blocker.hasKeyword("CARDNAME can't block alone.");
+        if (blockers.size() < 2 && cantBlockAlone) {
+            return TextUtil.concatWithSpace(blocker.toString(), "can't block alone.");
+        } else if (blockers.size() < 3 && blocker.hasKeyword("CARDNAME can't block unless at least two other creatures block.")) {
+            return TextUtil.concatWithSpace(blocker.toString(), "can't block unless at least two other creatures block.");
+        } else if (blocker.hasKeyword("CARDNAME can't block unless a creature with greater power also blocks.")) {
+            boolean found = false;
+            int power = blocker.getNetPower();
+            // Note: This is O(n^2), but there shouldn't generally be many creatures with the above keyword.
+            for (Card blocker2 : blockers) {
+                if (blocker2.getNetPower() > power) {
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) {
+                return TextUtil.concatWithSpace(blocker.toString(), "can't block unless a creature with greater power also blocks.");
+            }
+        }
+        return null;
+    }
+
     /** Checks the restrictions that depend on the other blockers and on the number of blockers per attacker. */
     public static String validateBlockRestrictions(final Combat combat, final Player defending, final List<Card> blockers) {
         // Creatures that aren't allowed to block unless certain restrictions are met.
         for (final Card blocker : blockers) {
-            boolean cantBlockAlone = blocker.hasKeyword("CARDNAME can't attack or block alone.") || blocker.hasKeyword("CARDNAME can't block alone.");
-            if (blockers.size() < 2 && cantBlockAlone) {
-                return TextUtil.concatWithSpace(blocker.toString(), "can't block alone.");
-            } else if (blockers.size() < 3 && blocker.hasKeyword("CARDNAME can't block unless at least two other creatures block.")) {
-                return TextUtil.concatWithSpace(blocker.toString(), "can't block unless at least two other creatures block.");
-            } else if (blocker.hasKeyword("CARDNAME can't block unless a creature with greater power also blocks.")) {
-                boolean found = false;
-                int power = blocker.getNetPower();
-                // Note: This is O(n^2), but there shouldn't generally be many creatures with the above keyword.
-                for (Card blocker2 : blockers) {
-                    if (blocker2.getNetPower() > power) {
-                        found = true;
-                        break;
-                    }
-                }
-                if (!found) {
-                    return TextUtil.concatWithSpace(blocker.toString(), "can't block unless a creature with greater power also blocks.");
-                }
+            final String broken = validateBlockRestriction(blocker, blockers);
+            if (broken != null) {
+                return broken;
             }
         }
 

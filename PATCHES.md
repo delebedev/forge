@@ -65,6 +65,11 @@ Upstream base: `660b3aaef61609545c680090407009683e2f8506`
 - Why: `validateBlocks` stops at the first creature that does not block as it must. A host that marks every such creature asks about each one through the same check.
 - Remove when: upstream answers for one creature, or no host reads it.
 
+### Ask whether one creature may block with the others
+- Files: `CombatUtil.java`
+- Why: `validateBlockRestrictions` gives one text for the first problem. A host that names every creature that can't block alone, or needs others to block too, asks about each one through the same check.
+- Remove when: upstream offers a check per creature, or hosts stop calling `validateBlockRestriction`.
+
 ### Abilities keep one identity across copies
 - Files: `Ability.java`, `SpellAbility.java`, `SpellAbilityView.java`, `StaticAbility.java`, `Trigger.java`, `WrappedAbility.java`
 - Why: upstream gives every copy of an ability a new ID, so a host can't tell that the ability on the stack is the one the player chose, or which trigger made it.
