@@ -31,7 +31,17 @@ public class CardAiHints {
      * @return the rem ai decks
      */
     public boolean getRemAIDecks() {
-        return this.isRemovedFromAIDecks;
+        return this.isRemovedFromAIDecks && !ignoreRemoveDeckAll;
+    }
+
+    /**
+     * Test switch, off by default: every card counts as unmarked, so the AI weighs cards marked AI:RemoveDeck:All
+     * like any other and AI decks may hold them. For test games that look for cards the AI cannot handle.
+     */
+    private static volatile boolean ignoreRemoveDeckAll = "1".equals(System.getenv("FORGE_AI_IGNORE_REMOVE_DECK"));
+
+    public static void setIgnoreRemoveDeckAll(final boolean ignore) {
+        ignoreRemoveDeckAll = ignore;
     }
 
     /**
