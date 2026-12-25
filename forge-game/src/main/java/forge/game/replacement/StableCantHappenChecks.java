@@ -23,8 +23,8 @@ import forge.util.collect.FCollectionView;
  * <li>what callers keep with {@link #remember}, such as the cards with a static ability of one mode.
  * </ul>
  * Apart from the tap and untap answers, whether an effect applies is asked every time. Any game event, static ability
- * check, replacement run or change of the attackers forgets what was remembered, so a probe that changes the game and
- * restores it gets fresh answers.
+ * check, replacement run or change of who attacks or blocks forgets what was remembered, so a probe that changes the
+ * game and restores it gets fresh answers.
  */
 final class StableCantHappenChecks {
     private final Game game;

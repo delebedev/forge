@@ -132,7 +132,7 @@ public class Combat {
         return gc == null || gc == this;   // only skip while ANOTHER combat is the real one
     }
 
-    /** Who attacks in the game's own combat decides what can pay, so searches remembered before are out of date. */
+    /** Who attacks and blocks in the game's own combat decides what can pay and what applies, so searches remembered before are out of date. */
     private void forgetIfGameCombat() {
         final Game game = getAttackingPlayer().getGame();
         if (game.getCombat() == this) {
@@ -416,11 +416,13 @@ public class Combat {
     // Some cards in Alpha may UNBLOCK an attacker, so second parameter is not always-true
     public final void setBlocked(final Card attacker, boolean value) {
         getBandOfAttackerNotNull(attacker).setBlocked(value); // called by Curtain of Light, Dazzling Beauty, Trap Runner
+        forgetIfGameCombat();
     }
 
     public final void addBlocker(final Card attacker, final Card blocker) {
         final AttackingBand band = getBandOfAttackerNotNull(attacker);
         blockedBands.get().put(band, blocker);
+        forgetIfGameCombat();
         // If damage is already assigned, add this blocker as a "late entry"
         if (blockersOrderedForDamageAssignment.get().containsKey(attacker)) {
             addBlockerToDamageAssignmentOrder(attacker, blocker);
@@ -437,6 +439,7 @@ public class Combat {
         if (cc != null) {
             cc.remove(blocker);
         }
+        forgetIfGameCombat();
         if (isRealCombat()) {
             blocker.updateBlockingForView();
         }
@@ -446,6 +449,7 @@ public class Combat {
     public final void undoBlockingAssignment(final Card blocker) {
         CardCollection toRemove = new CardCollection(blocker);
         blockedBands.get().values().removeAll(toRemove);
+        forgetIfGameCombat();
         if (isRealCombat()) {
             blocker.updateBlockingForView();
         }
@@ -691,6 +695,7 @@ public class Combat {
 
         // remove card from map
         while (blockedBands.get().values().remove(c));
+        forgetIfGameCombat();
         if (isRealCombat()) {
             c.updateBlockingForView();
         }

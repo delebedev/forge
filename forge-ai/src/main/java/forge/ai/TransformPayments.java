@@ -52,7 +52,7 @@ final class TransformPayments {
         if (known == null) {
             asking = true;
             try {
-                known = ComputerUtilCost.canPayCost(transform, card.getController(), false);
+                known = RecursionGuards.inside(() -> ComputerUtilCost.canPayCost(transform, card.getController(), false));
             } finally {
                 asking = false;
             }

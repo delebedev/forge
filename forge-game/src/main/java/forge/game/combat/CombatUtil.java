@@ -42,6 +42,7 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -849,7 +850,17 @@ public class CombatUtil {
 
         final CardCollection requirementCards = new CardCollection();
         final Player defender = blocker.getController();
+        final Map<Card, Boolean> lures = blocker.getGame().getReplacementHandler().rememberWhileStable(LURES, IdentityHashMap::new);
         for (final Card attacker : attackers) {
+            // few attackers have a lure, and this asks about every attacker for every pair of creatures
+            Boolean lure = lures.get(attacker);
+            if (lure == null) {
+                lure = hasLure(attacker);
+                lures.put(attacker, lure);
+            }
+            if (!lure) {
+                continue;
+            }
             // the lure check reads the attacker's own keywords; getBlockCost walks every card in the game
             if (attackerLureSatisfied(attacker, blocker, combat.getBlockers(attacker))) {
                 continue;
@@ -923,6 +934,15 @@ public class CombatUtil {
         }
 
         return Collections.disjoint(combat.getAttackersBlockedBy(blocker), requirementCards);
+    }
+
+    private static final Object LURES = new Object();
+
+    /** Whether this has one of the keywords that {@link #attackerLureSatisfied} reads. */
+    private static boolean hasLure(final Card attacker) {
+        return attacker.hasStartOfKeyword("All creatures able to block CARDNAME do so.")
+                || attacker.hasStartOfKeyword("CARDNAME must be blocked ")
+                || attacker.hasStartOfKeyword("MustBeBlockedBy");
     }
 
     private static boolean attackerLureSatisfied(final Card attacker, final Card blocker, final CardCollection blockers) {

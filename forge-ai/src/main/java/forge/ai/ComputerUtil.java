@@ -3901,10 +3901,9 @@ public class ComputerUtil {
         CHECKING_THREATENED_SACRIFICE.set(Boolean.TRUE);
         try {
             Combat combat = ai.getGame().getCombat();
-            boolean isThreatened = (c.isCreature() && ComputerUtil.predictCreatureWillDieThisTurn(ai, c, sa, false)
+            return RecursionGuards.inside(() -> (c.isCreature() && ComputerUtil.predictCreatureWillDieThisTurn(ai, c, sa, false)
                     && !ComputerUtilCombat.willOpposingCreatureDieInCombat(ai, c, combat) && !ComputerUtilCombat.isDangerousToSacInCombat(ai, c, combat))
-                    || (!c.isCreature() && ComputerUtil.predictThreatenedObjects(ai, sa).contains(c));
-            return isThreatened;
+                    || (!c.isCreature() && ComputerUtil.predictThreatenedObjects(ai, sa).contains(c)));
         } finally {
             CHECKING_THREATENED_SACRIFICE.remove();
         }
@@ -3922,7 +3921,7 @@ public class ComputerUtil {
             }
         }
         try {
-            return loopableMethod.get();
+            return unskip ? RecursionGuards.inside(loopableMethod) : loopableMethod.get();
         } finally {
             // also on an exception, or the ability would stay skipped for the rest of the game
             if (unskip) {

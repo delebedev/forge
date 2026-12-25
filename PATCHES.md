@@ -318,6 +318,11 @@ Upstream base: `16a4481bfee22f3f9a43fc8a709b990ca57794bc`
 - Why: rerolling an opponent's Die token used its controller's reroll abilities, uninstalling one stored result erased them all, a Die copy with no results left threw while its power was computed, and a die taken over by a reroll got the wrong "third die each turn" number.
 - Remove when: `StoredDiceTest` passes on upstream.
 
+### Combat predictions work out each pair of creatures once
+- Files: `RecursionGuards.java`, `ComputerUtilCombat.java`, `ComputerUtil.java`, `ComputerUtilCost.java`, `ReplayProbe.java`, `TransformPayments.java`, `AiBlockController.java`, `StaticAbilityCantAttackBlock.java`, `CombatUtil.java`, `Combat.java`, `StableCantHappenChecks.java`
+- Why: an attack decision predicts one enemy combat for each creature that might stay home, and each prediction asked again which creature of every pair can block or destroy the other. With 48 creatures against 40 one decision took 4.5 s on a JVM, and about seven times that in a browser. The answers are now shared inside `withStableCantHappenChecks()`, and those given inside a recursion guard stay there, so choices stay the same. A cost check that draws a random number can now draw it once where it drew it for each repeat.
+- Remove when: `AiCombatPredictionRepeatTest` passes on upstream.
+
 ### AI remembers whether a creature can pay to transform
 - Files: `TransformPayments.java`, `ComputerUtilCombat.java`, `AiBlockController.java`, `AiAttackController.java`
 - Why: combat predictions asked this for every pair of creatures. With Aang, Swift Savior each answer predicts all blocks again, so spell and attack decisions on large boards reached the AI's time limit. Now each prediction asks once per creature, and planning that payment ignores other transforms.

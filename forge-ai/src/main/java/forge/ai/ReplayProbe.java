@@ -25,7 +25,7 @@ final class ReplayProbe {
             return fallback;
         }
         try {
-            return evaluate.get();
+            return RecursionGuards.inside(evaluate);
         } finally {
             active.remove(original);
             if (active.isEmpty()) {
