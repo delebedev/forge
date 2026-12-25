@@ -10,7 +10,8 @@ import forge.game.zone.ZoneType;
 /**
  * Finds the cards that have a static ability of one mode and can have it active. Combat asks for the same few modes for
  * every pair of creatures, so inside {@link forge.game.replacement.ReplacementHandler#withStableCantHappenChecks} the
- * board is searched once per mode. Whether an ability applies is never remembered: callers check its conditions.
+ * board is searched once per mode. Only the search is remembered here, not whether an ability applies: callers check its
+ * conditions, and may remember their own answer, as {@link StaticAbilityCantAttackBlock#cantBlockBy} does.
  */
 final class StaticAbilitySources {
     private StaticAbilitySources() { }

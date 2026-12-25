@@ -134,7 +134,7 @@ public class ComputerUtilCost {
         }
         ASKING.set(true);
         try {
-            return SpellApiToAi.Converter.get(ab).canPlayWithSubs(ai, ab).willingToPlay();
+            return RecursionGuards.inside(() -> SpellApiToAi.Converter.get(ab).canPlayWithSubs(ai, ab).willingToPlay());
         } catch (final RuntimeException e) {
             return true; // not known: the card stays protected
         } finally {

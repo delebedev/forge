@@ -42,6 +42,7 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -537,8 +538,7 @@ public class CombatUtil {
 
         boolean cantBlockAlone = blocker.hasKeyword("CARDNAME can't attack or block alone.") || blocker.hasKeyword("CARDNAME can't block alone.");
 
-        final List<Card> list = blocker.getController().getCreaturesInPlay();
-        return list.size() >= 2 || !cantBlockAlone;
+        return !cantBlockAlone || blocker.getController().getCreaturesInPlay().size() >= 2;
     }
 
     public static boolean canBlockMoreCreatures(final Card blocker, final CardCollectionView blockedBy) {
@@ -849,7 +849,17 @@ public class CombatUtil {
 
         final CardCollection requirementCards = new CardCollection();
         final Player defender = blocker.getController();
+        final Map<Card, Boolean> lures = blocker.getGame().getReplacementHandler().rememberWhileStable(LURES, IdentityHashMap::new);
         for (final Card attacker : attackers) {
+            // few attackers have a lure, and this asks about every attacker for every pair of creatures
+            Boolean lure = lures.get(attacker);
+            if (lure == null) {
+                lure = hasLure(attacker);
+                lures.put(attacker, lure);
+            }
+            if (!lure) {
+                continue;
+            }
             // the lure check reads the attacker's own keywords; getBlockCost walks every card in the game
             if (attackerLureSatisfied(attacker, blocker, combat.getBlockers(attacker))) {
                 continue;
@@ -925,13 +935,28 @@ public class CombatUtil {
         return Collections.disjoint(combat.getAttackersBlockedBy(blocker), requirementCards);
     }
 
+    private static final Object LURES = new Object();
+
+    // starts of the keywords that force a block
+    private static final String LURES_ALL = "All creatures able to block CARDNAME do so.";
+    private static final String LURES_SOME = "CARDNAME must be blocked ";
+    private static final String LURES_VALID = "MustBeBlockedBy";
+
+    /** Whether this has one of the keywords that {@link #attackerLureSatisfied} reads. */
+    private static boolean hasLure(final Card attacker) {
+        return attacker.hasStartOfKeyword(LURES_ALL)
+                || attacker.hasStartOfKeyword(LURES_SOME)
+                || attacker.hasStartOfKeyword(LURES_VALID);
+    }
+
     private static boolean attackerLureSatisfied(final Card attacker, final Card blocker, final CardCollection blockers) {
-        if (attacker.hasStartOfKeyword("All creatures able to block CARDNAME do so.")
-                || (attacker.hasStartOfKeyword("CARDNAME must be blocked if able.")
+        // hasLure must cover every keyword read here: an attacker it says no to never gets this far
+        if (attacker.hasStartOfKeyword(LURES_ALL)
+                || (attacker.hasStartOfKeyword(LURES_SOME + "if able.")
                         && blockers.isEmpty())
-                || (attacker.hasStartOfKeyword("CARDNAME must be blocked by exactly one creature if able.")
+                || (attacker.hasStartOfKeyword(LURES_SOME + "by exactly one creature if able.")
                         && blockers.size() != 1)
-                || (attacker.hasStartOfKeyword("CARDNAME must be blocked by two or more creatures if able.")
+                || (attacker.hasStartOfKeyword(LURES_SOME + "by two or more creatures if able.")
                         && blockers.size() < 2)) {
             return false;
         }
@@ -940,15 +965,15 @@ public class CombatUtil {
         for (KeywordInterface inst : attacker.getKeywords()) {
             String keyword = inst.getOriginal();
             // MustBeBlockedBy <valid>
-            if (keyword.startsWith("MustBeBlockedBy ")) {
-                final String valid = keyword.substring("MustBeBlockedBy ".length());
+            if (keyword.startsWith(LURES_VALID + " ")) {
+                final String valid = keyword.substring(LURES_VALID.length() + 1);
                 if (blocker.isValid(valid, null, null, null) &&
                         CardLists.getValidCardCount(blockers, valid, null, null, null) == 0) {
                     return false;
                 }
             }
             // MustBeBlockedByAll:<valid>
-            if (keyword.startsWith("MustBeBlockedByAll")) {
+            if (keyword.startsWith(LURES_VALID + "All")) {
                 final String valid = keyword.split(":")[1];
                 if (blocker.isValid(valid, null, null, null)) {
                     return false;

@@ -210,6 +210,24 @@ public class StaticAbilityCantAttackBlock {
     }
 
     public static boolean cantBlockBy(final Card attacker, final Card blocker) {
+        return attacker.getGame().getReplacementHandler().rememberWhileStable(new CantBlockByKey(attacker, blocker),
+                () -> findCantBlockBy(attacker, blocker));
+    }
+
+    /** By identity: a copy with other characteristics shares its card's id, and so its equals. */
+    private record CantBlockByKey(Card attacker, Card blocker) {
+        @Override
+        public boolean equals(final Object o) {
+            return o instanceof CantBlockByKey k && attacker == k.attacker && blocker == k.blocker;
+        }
+
+        @Override
+        public int hashCode() {
+            return System.identityHashCode(attacker) * 31 + System.identityHashCode(blocker);
+        }
+    }
+
+    private static boolean findCantBlockBy(final Card attacker, final Card blocker) {
         // add attacker and blocker first in case of LKI
         CardCollection list = new CardCollection(attacker);
         if (blocker != null) {

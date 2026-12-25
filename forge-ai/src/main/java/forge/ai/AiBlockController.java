@@ -1115,10 +1115,11 @@ public class AiBlockController {
      * @param possibleBlockers list of blockers to be considered
      */
     private void assignBlockers(final Combat combat, List<Card> possibleBlockers) {
-        TransformPayments.remember(() -> {
+        // every pass asks the same of every attacker and blocker; the game only changes when its own combat gets a block, which forgets
+        ai.getGame().getReplacementHandler().withStableCantHappenChecks(() -> TransformPayments.remember(() -> {
             assignBlockersInPrediction(combat, possibleBlockers);
             return null;
-        });
+        }));
     }
 
     private void assignBlockersInPrediction(final Combat combat, List<Card> possibleBlockers) {

@@ -1237,7 +1237,7 @@ public class ComputerUtil {
 
         final Player controller = card.getController();
         final Game game = controller.getGame();
-        final CardCollectionView l = controller.getCardsIn(ZoneType.Battlefield);
+        final List<Card> l = CombatPredictionAnswers.cardsWithActivated(controller, ApiType.Regenerate);
         for (final Card c : l) {
             for (final SpellAbility sa : c.getSpellAbilities()) {
                 if (!sa.isActivatedAbility() || sa.getApi() != ApiType.Regenerate) {
@@ -1289,7 +1289,7 @@ public class ComputerUtil {
         final Player controller = card.getController();
         final Game game = controller.getGame();
 
-        final CardCollectionView l = controller.getCardsIn(ZoneType.Battlefield);
+        final List<Card> l = CombatPredictionAnswers.cardsWithActivated(controller, ApiType.PreventDamage);
         for (final Card c : l) {
             for (final SpellAbility sa : c.getSpellAbilities()) {
                 // if SA is from AF_Counter don't add to getPlayable
@@ -3901,10 +3901,9 @@ public class ComputerUtil {
         CHECKING_THREATENED_SACRIFICE.set(Boolean.TRUE);
         try {
             Combat combat = ai.getGame().getCombat();
-            boolean isThreatened = (c.isCreature() && ComputerUtil.predictCreatureWillDieThisTurn(ai, c, sa, false)
+            return RecursionGuards.inside(() -> (c.isCreature() && ComputerUtil.predictCreatureWillDieThisTurn(ai, c, sa, false)
                     && !ComputerUtilCombat.willOpposingCreatureDieInCombat(ai, c, combat) && !ComputerUtilCombat.isDangerousToSacInCombat(ai, c, combat))
-                    || (!c.isCreature() && ComputerUtil.predictThreatenedObjects(ai, sa).contains(c));
-            return isThreatened;
+                    || (!c.isCreature() && ComputerUtil.predictThreatenedObjects(ai, sa).contains(c)));
         } finally {
             CHECKING_THREATENED_SACRIFICE.remove();
         }
@@ -3922,7 +3921,7 @@ public class ComputerUtil {
             }
         }
         try {
-            return loopableMethod.get();
+            return unskip ? RecursionGuards.inside(loopableMethod) : loopableMethod.get();
         } finally {
             // also on an exception, or the ability would stay skipped for the rest of the game
             if (unskip) {
