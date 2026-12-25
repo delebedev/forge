@@ -1,7 +1,12 @@
 package forge.ai;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.testng.AssertJUnit;
 import org.testng.annotations.Test;
@@ -128,5 +133,25 @@ public class AiCombatPredictionRepeatTest extends AITest {
             AssertJUnit.assertFalse("a creature was assigned to block", CombatUtil.canBlock(second, blocker));
             return null;
         });
+    }
+
+    /** A name that is missing there would silently lose its rule. */
+    @Test
+    public void everyCardThatReplacesDamageIsLookedFor() throws IOException {
+        final Path source = Path.of("../forge-game/src/main/java/forge/game");
+        final String entity = Files.readString(source.resolve("GameEntity.java"));
+        final int from = entity.indexOf("REPLACES_DAMAGE = Set.of(");
+        final String lookedFor = entity.substring(from, entity.indexOf(");", from));
+        int names = 0;
+        for (final String file : new String[] {"card/Card.java", "player/Player.java"}) {
+            final String code = Files.readString(source.resolve(file));
+            final int start = code.indexOf("int staticReplaceDamage(");
+            final Matcher name = Pattern.compile("\\bc\\.getName\\(\\)\\.equals\\((\"[^\"]+\")\\)").matcher(code.substring(start, code.indexOf("\n    }", start)));
+            while (name.find()) {
+                names++;
+                AssertJUnit.assertTrue(name.group(1), lookedFor.contains(name.group(1)));
+            }
+        }
+        AssertJUnit.assertTrue("found the names", names > 20);
     }
 }

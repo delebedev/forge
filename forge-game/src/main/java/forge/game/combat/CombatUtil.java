@@ -538,8 +538,7 @@ public class CombatUtil {
 
         boolean cantBlockAlone = blocker.hasKeyword("CARDNAME can't attack or block alone.") || blocker.hasKeyword("CARDNAME can't block alone.");
 
-        final List<Card> list = blocker.getController().getCreaturesInPlay();
-        return list.size() >= 2 || !cantBlockAlone;
+        return !cantBlockAlone || blocker.getController().getCreaturesInPlay().size() >= 2;
     }
 
     public static boolean canBlockMoreCreatures(final Card blocker, final CardCollectionView blockedBy) {

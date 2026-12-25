@@ -1237,50 +1237,63 @@ public class ComputerUtil {
 
         final Player controller = card.getController();
         final Game game = controller.getGame();
-        final CardCollectionView l = controller.getCardsIn(ZoneType.Battlefield);
-        for (final Card c : l) {
-            for (final SpellAbility sa : c.getSpellAbilities()) {
-                if (!sa.isActivatedAbility() || sa.getApi() != ApiType.Regenerate) {
+        for (final AbilityOnBoard on : activatedAbilities(controller, ApiType.Regenerate)) {
+            final SpellAbility sa = on.sa;
+            // Combat prediction asks this for many creatures. Rule out
+            // unrelated regeneration abilities before evaluating their costs.
+            final TargetRestrictions tgt = sa.getTargetRestrictions();
+            if (tgt != null) {
+                if (!CardLists.getValidCards(game.getCardsIn(ZoneType.Battlefield), tgt.getValidTgts(), controller, sa.getHostCard(), sa).contains(card)) {
                     continue;
                 }
-
-                // Combat prediction asks this for many creatures. Rule out
-                // unrelated regeneration abilities before evaluating their costs.
-                final TargetRestrictions tgt = sa.getTargetRestrictions();
-                if (tgt != null) {
-                    if (!CardLists.getValidCards(game.getCardsIn(ZoneType.Battlefield), tgt.getValidTgts(), controller, sa.getHostCard(), sa).contains(card)) {
-                        continue;
-                    }
-                } else if (!AbilityUtils.getDefinedCards(sa.getHostCard(), sa.getParam("Defined"), sa).contains(card)) {
-                    continue;
-                }
-
-                sa.setActivatingPlayer(controller);
-                // Paying the cost can sacrifice a permanent for mana, which asks whether that permanent is
-                // threatened, which predicts combat, which asks canRegenerate again: guard against that loop (#13121)
-                if (!ComputerUtil.protectRecursion(sa, () -> sa.canPlay() && ComputerUtilCost.canPayCost(sa, controller, false), false)) {
-                    continue;
-                }
-
-                if (controller == ai) {
-                    final Cost abCost = sa.getPayCosts();
-                    if (abCost != null) {
-                        if (!ComputerUtilCost.checkLifeCost(controller, abCost, c, 4, sa)) {
-                            continue; // Won't play ability
-                        }
-
-                        if (ComputerUtil.protectRecursion(sa, () -> !ComputerUtilCost.checkSacrificeCost(controller, abCost, c, sa)
-                                || !ComputerUtilCost.checkCreatureSacrificeCost(controller, abCost, c, sa), true)) {
-                            continue; // Won't play ability
-                        }
-                    }
-                }
-
-                return true;
+            } else if (!AbilityUtils.getDefinedCards(sa.getHostCard(), sa.getParam("Defined"), sa).contains(card)) {
+                continue;
             }
+
+            sa.setActivatingPlayer(controller);
+            // Paying the cost can sacrifice a permanent for mana, which asks whether that permanent is
+            // threatened, which predicts combat, which asks canRegenerate again: guard against that loop (#13121)
+            if (!ComputerUtil.protectRecursion(sa, () -> sa.canPlay() && ComputerUtilCost.canPayCost(sa, controller, false), false)) {
+                continue;
+            }
+
+            if (controller == ai) {
+                final Cost abCost = sa.getPayCosts();
+                if (abCost != null) {
+                    if (!ComputerUtilCost.checkLifeCost(controller, abCost, on.card, 4, sa)) {
+                        continue; // Won't play ability
+                    }
+
+                    if (ComputerUtil.protectRecursion(sa, () -> !ComputerUtilCost.checkSacrificeCost(controller, abCost, on.card, sa)
+                            || !ComputerUtilCost.checkCreatureSacrificeCost(controller, abCost, on.card, sa), true)) {
+                        continue; // Won't play ability
+                    }
+                }
+            }
+
+            return true;
         }
 
         return false;
+    }
+
+    private record AbilitiesKey(Player controller, ApiType api) { }
+
+    private record AbilityOnBoard(Card card, SpellAbility sa) { }
+
+    /** The activated abilities of this kind on this player's permanents. Combat predictions ask this for every pair of creatures. */
+    private static List<AbilityOnBoard> activatedAbilities(final Player controller, final ApiType api) {
+        return controller.getGame().getReplacementHandler().rememberWhileStable(new AbilitiesKey(controller, api), () -> {
+            final List<AbilityOnBoard> found = new ArrayList<>();
+            for (final Card c : controller.getCardsIn(ZoneType.Battlefield)) {
+                for (final SpellAbility sa : c.getSpellAbilities()) {
+                    if (sa.isActivatedAbility() && sa.getApi() == api) {
+                        found.add(new AbilityOnBoard(c, sa));
+                    }
+                }
+            }
+            return found;
+        });
     }
 
     public static int possibleDamagePrevention(final Card card) {
@@ -1288,27 +1301,19 @@ public class ComputerUtil {
 
         final Player controller = card.getController();
         final Game game = controller.getGame();
+        for (final AbilityOnBoard on : activatedAbilities(controller, ApiType.PreventDamage)) {
+            final SpellAbility sa = on.sa;
+            if (!(sa.canPlay() && ComputerUtilCost.canPayCost(sa, controller, false))) {
+                continue;
+            }
 
-        final CardCollectionView l = controller.getCardsIn(ZoneType.Battlefield);
-        for (final Card c : l) {
-            for (final SpellAbility sa : c.getSpellAbilities()) {
-                // if SA is from AF_Counter don't add to getPlayable
-                if (!sa.isActivatedAbility() || sa.getApi() != ApiType.PreventDamage) {
-                    continue;
-                }
-
-                if (!(sa.canPlay() && ComputerUtilCost.canPayCost(sa, controller, false))) {
-                    continue;
-                }
-
-                if (AbilityUtils.getDefinedCards(sa.getHostCard(), sa.getParam("Defined"), sa).contains(card)) {
+            if (AbilityUtils.getDefinedCards(sa.getHostCard(), sa.getParam("Defined"), sa).contains(card)) {
+                prevented += AbilityUtils.calculateAmount(sa.getHostCard(), sa.getParam("Amount"), sa);
+            }
+            final TargetRestrictions tgt = sa.getTargetRestrictions();
+            if (tgt != null) {
+                if (CardLists.getValidCards(game.getCardsIn(ZoneType.Battlefield), tgt.getValidTgts(), controller, sa.getHostCard(), sa).contains(card)) {
                     prevented += AbilityUtils.calculateAmount(sa.getHostCard(), sa.getParam("Amount"), sa);
-                }
-                final TargetRestrictions tgt = sa.getTargetRestrictions();
-                if (tgt != null) {
-                    if (CardLists.getValidCards(game.getCardsIn(ZoneType.Battlefield), tgt.getValidTgts(), controller, sa.getHostCard(), sa).contains(card)) {
-                        prevented += AbilityUtils.calculateAmount(sa.getHostCard(), sa.getParam("Amount"), sa);
-                    }
                 }
             }
         }

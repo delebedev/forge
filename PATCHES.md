@@ -319,8 +319,9 @@ Upstream base: `16a4481bfee22f3f9a43fc8a709b990ca57794bc`
 - Remove when: `StoredDiceTest` passes on upstream.
 
 ### Combat predictions work out each pair of creatures once
-- Files: `RecursionGuards.java`, `ComputerUtilCombat.java`, `ComputerUtil.java`, `ComputerUtilCost.java`, `ReplayProbe.java`, `TransformPayments.java`, `AiBlockController.java`, `StaticAbilityCantAttackBlock.java`, `CombatUtil.java`, `Combat.java`, `StableCantHappenChecks.java`
+- Files: `RecursionGuards.java`, `ComputerUtilCombat.java`, `ComputerUtil.java`, `ComputerUtilCost.java`, `ReplayProbe.java`, `TransformPayments.java`, `AiBlockController.java`, `StaticAbilityCantAttackBlock.java`, `CombatUtil.java`, `Combat.java`, `StableCantHappenChecks.java`, `GameEntity.java`, `Card.java`, `Player.java`
 - Why: an attack decision predicts one enemy combat for each creature that might stay home, and each prediction asked again which creature of every pair can block or destroy the other. With 48 creatures against 40 one decision took 4.5 s on a JVM, and about seven times that in a browser. The answers are now shared inside `withStableCantHappenChecks()`, and those given inside a recursion guard stay there, so choices stay the same. A cost check that draws a random number can now draw it once where it drew it for each repeat.
+- On sync: a card name that upstream adds to `staticReplaceDamage` in `Card.java` or `Player.java` also goes into `GameEntity.REPLACES_DAMAGE`; `AiCombatPredictionRepeatTest` fails until it does.
 - Remove when: `AiCombatPredictionRepeatTest` passes on upstream.
 
 ### AI remembers whether a creature can pay to transform
