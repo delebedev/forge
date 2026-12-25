@@ -78,4 +78,24 @@ public class AiTransformPaymentTest extends AITest {
 
         AssertJUnit.assertSame(aang, ComputerUtilCombat.canTransform(aang));
     }
+
+    @Test
+    public void samePredictionAsksAgainWhenAnAttackerJoins() {
+        Game game = boardWithWaterbenders(2, PhaseType.COMBAT_DECLARE_ATTACKERS);
+        Player attacker = game.getPlayers().get(0);
+        Card aang = findCardWithName(game, "Aang, Swift Savior");
+        Combat combat = new Combat(attacker);
+        game.getPhaseHandler().setCombat(combat);
+
+        TransformPayments.remember(() -> {
+            AssertJUnit.assertNotSame(aang, ComputerUtilCombat.canTransform(aang));
+            attacker.getLandsInPlay().forEach(land -> land.setTapped(true));
+            AssertJUnit.assertNotSame(aang, ComputerUtilCombat.canTransform(aang)); // remembered
+
+            combat.addAttacker(findCardWithName(game, "Hill Giant"), game.getPlayers().get(1));
+
+            AssertJUnit.assertSame(aang, ComputerUtilCombat.canTransform(aang));
+            return null;
+        });
+    }
 }
