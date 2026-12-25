@@ -11,6 +11,7 @@ import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.zip.ZipEntry;
@@ -90,9 +91,11 @@ public class CardStorageReaderIndexTest {
                 script("s/shock.txt", "s/shock.txt"),
                 script("r/regrowth.txt", "r/regrowth.txt")));
         final Path index = cardsfolder.resolve("cardsfolder.index");
-        CardStorageReader.writeZipNameIndex(cardsfolder.toString(), index.toString());
+        final int aliases = CardStorageReader.writeZipNameIndex(cardsfolder.toString(), index.toString());
         final byte[] bytes = Files.readAllBytes(index);
         ByteBuffer.wrap(bytes).putInt(Integer.BYTES, 1);
+        // Without face rows, an index accepted despite its version would find no instants.
+        Arrays.fill(bytes, bytes.length - 2 * Character.BYTES * aliases, bytes.length, (byte) 0);
         Files.write(index, bytes);
 
         CardStorageReader reader = new CardStorageReader(cardsfolder.toString(), null, true);
