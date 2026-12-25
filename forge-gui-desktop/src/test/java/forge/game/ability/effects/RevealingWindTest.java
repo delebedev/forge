@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.testng.Assert.assertEquals;
+import static org.testng.Assert.assertTrue;
 
 /**
  * Revealing Wind lets its caster look at each face-down attacker or blocker once, or at none,
@@ -43,7 +44,7 @@ public class RevealingWindTest extends AITest {
         public CardCollectionView chooseCardsForEffect(final CardCollectionView sourceList, final SpellAbility sa,
                 final String title, final int min, final int max, final boolean isOptional, final Map<String, Object> params) {
             if (declines) {
-                assertEquals(min, 0, "looking is optional");
+                assertTrue(isOptional, "looking is optional");
                 return new CardCollection();
             }
             final CardCollection chosen = new CardCollection();
