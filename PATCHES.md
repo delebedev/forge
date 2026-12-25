@@ -2,7 +2,7 @@
 
 What this fork changes on top of Card-Forge/forge. The rules for adding, keeping and removing an entry are in `AGENTS.md`; `.github/scripts/check_patches.py` compares the file names here with the real difference.
 
-Upstream base: `660b3aaef61609545c680090407009683e2f8506`
+Upstream base: `16a4481bfee22f3f9a43fc8a709b990ca57794bc`
 
 "Host" means a program that runs Forge's engine with its own screens instead of the desktop client. A "Remove when" that names a test means: when the board that test plays gives the same result on upstream's code. Some of these tests use classes or methods only this fork has and must be adapted first; failing to compile on upstream is not a reason to keep a patch.
 
@@ -236,16 +236,6 @@ Upstream base: `660b3aaef61609545c680090407009683e2f8506`
 - Why: where thread stacks are unavailable, as in a browser, printing one threw inside the timeout recovery.
 - Remove when: upstream guards or drops the dump.
 
-### Rally the Horde ends when the library runs out
-- Files: `rally_the_horde.txt`
-- Why: the process repeated until a land was the third card exiled, so it never ended once the library was empty.
-- Remove when: `RepeatUntilLandTest` passes on upstream.
-
-### Revealing Wind looks at each face-down creature once
-- Files: `revealing_wind.txt`
-- Why: the look repeated while a creature had been chosen and offered the same ones again, so an AI player never finished the spell.
-- Remove when: `RevealingWindTest` passes on upstream.
-
 ## Fixes: wrong play
 
 ### AI can replay a spell an earlier check skipped
@@ -277,11 +267,6 @@ Upstream base: `660b3aaef61609545c680090407009683e2f8506`
 - Files: `BidLifeEffect.java`
 - Why: Pain's Reward and similar cards offered only raises of one to nine.
 - Remove when: `BidLifeEffectTest` passes on upstream.
-
-### A declined Discover cast puts the card into hand
-- Files: `DiscoverEffect.java`
-- Why: declining the cast at the play prompt left the card in exile.
-- Remove when: upstream's `DiscoverEffect` handles a declined cast.
 
 ### Library searches that end in the same library
 - Files: `GameAction.java`
