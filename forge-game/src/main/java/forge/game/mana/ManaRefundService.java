@@ -1,5 +1,6 @@
 package forge.game.mana;
 
+import forge.game.card.Card;
 import forge.game.event.EventValueChangeType;
 import forge.game.event.GameEventZone;
 import forge.game.player.Player;
@@ -31,6 +32,11 @@ public class ManaRefundService {
         }
 
         sa.getPayingMana().clear();
+
+        for (final Card c : sa.getTappedToPayMana()) {
+            c.setTapped(false);
+        }
+        sa.getTappedToPayMana().clear();
 
         List<SpellAbility> payingAbilities = sa.getPayingManaAbilities();
 

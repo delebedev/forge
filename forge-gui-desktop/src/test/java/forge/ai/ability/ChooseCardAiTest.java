@@ -3,6 +3,7 @@ package forge.ai.ability;
 import forge.ai.AITest;
 import forge.ai.AiPlayDecision;
 import forge.ai.PlayerControllerAi;
+import forge.ai.simulation.ActivationGuard;
 import forge.game.Game;
 import forge.game.card.Card;
 import forge.game.card.CounterEnumType;
@@ -32,11 +33,15 @@ public class ChooseCardAiTest extends AITest {
         game.getPhaseHandler().devModeSet(phase, ai);
     }
 
-    private AiPlayDecision decision(final Card host) {
+    private SpellAbility activated(final Card host) {
         final SpellAbility sa = host.getSpellAbilities().stream()
                 .filter(s -> s.isActivatedAbility()).findFirst().orElseThrow();
         sa.setActivatingPlayer(ai);
-        return ((PlayerControllerAi) ai.getController()).getAi().canPlaySa(sa);
+        return sa;
+    }
+
+    private AiPlayDecision decision(final Card host) {
+        return ((PlayerControllerAi) ai.getController()).getAi().canPlaySa(activated(host));
     }
 
     @Test
@@ -81,5 +86,75 @@ public class ChooseCardAiTest extends AITest {
         final Card garruk = addCard("Garruk, Wrath of the Wilds", ai);
         garruk.setCounters(CounterEnumType.LOYALTY, 3);
         AssertJUnit.assertNotSame(AiPlayDecision.CantPlayAi, decision(garruk));
+    }
+
+    private Card exiledWith(final Card koh, final String name) {
+        final Card c = addCardToZone(name, ai, ZoneType.Exile);
+        koh.addExiledCard(c);
+        c.setExiledWith(koh);
+        return c;
+    }
+
+    private Card koh() {
+        setUp(PhaseType.MAIN2);
+        final Card koh = addCard("Koh, the Face Stealer", ai);
+        ai.setLife(40, null);
+        game.getAction().checkStateEffects(true);
+        return koh;
+    }
+
+    /** Lets the AI play and its abilities resolve until it passes with an empty stack. */
+    private void playOut() {
+        for (int i = 0; i < 10; i++) {
+            final List<SpellAbility> chosen = ((PlayerControllerAi) ai.getController()).chooseSpellAbilityToPlay();
+            if (chosen != null && !chosen.isEmpty()) {
+                chosen.forEach(sa -> ((PlayerControllerAi) ai.getController()).playChosenSpellAbility(sa));
+            } else if (game.getStack().isEmpty()) {
+                return;
+            } else {
+                game.getStack().resolveStack();
+            }
+        }
+    }
+
+    @Test
+    public void kohPaysOnceForTheSameCard() {
+        final Card koh = koh();
+        final Card bears = exiledWith(koh, "Grizzly Bears");
+        playOut();
+        AssertJUnit.assertEquals(List.of(bears), List.copyOf(koh.getChosenCards()));
+        AssertJUnit.assertEquals(39, ai.getLife());
+    }
+
+    @Test
+    public void kohDoesNotPayAgainForTheCardItWouldChooseAnyway() {
+        final Card koh = koh();
+        exiledWith(koh, "Grizzly Bears");
+        koh.setChosenCards(List.of(exiledWith(koh, "Shivan Dragon")));
+        AssertJUnit.assertEquals(AiPlayDecision.CantPlayAi, decision(koh));
+        AssertJUnit.assertEquals("nothing-to-affect", ActivationGuard.problem(ai, activated(koh)));
+    }
+
+    @Test
+    public void kohPaysForABetterCardExiledLater() {
+        final Card koh = koh();
+        koh.setChosenCards(List.of(exiledWith(koh, "Grizzly Bears")));
+        final Card dragon = exiledWith(koh, "Shivan Dragon");
+        playOut();
+        AssertJUnit.assertEquals(List.of(dragon), List.copyOf(koh.getChosenCards()));
+        AssertJUnit.assertEquals(39, ai.getLife());
+    }
+
+    @Test
+    public void aChoiceThatIsActedOnMayRepeat() {
+        // Akiri protects the creature again, though it was the last one chosen
+        setUp(PhaseType.MAIN2);
+        final Card akiri = addCard("Akiri, Fearless Voyager", ai);
+        final Card bear = addCard("Grizzly Bears", ai);
+        addCard("Short Sword", ai).attachToEntity(bear, null);
+        addCards("Plains", 3, ai);
+        akiri.setChosenCards(List.of(bear));
+        game.getAction().checkStateEffects(true);
+        AssertJUnit.assertNotSame(AiPlayDecision.CantPlayAi, decision(akiri));
     }
 }

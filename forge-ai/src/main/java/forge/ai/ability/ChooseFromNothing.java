@@ -1,5 +1,6 @@
 package forge.ai.ability;
 
+import forge.ai.ComputerUtilCard;
 import forge.game.ability.AbilityUtils;
 import forge.game.card.Card;
 import forge.game.card.CardCollectionView;
@@ -15,7 +16,7 @@ import forge.game.zone.ZoneType;
 
 import java.util.List;
 
-/** Tells {@link ChooseCardAi} and the simulation AI when a {@code ChooseCard} has nothing to choose. */
+/** Tells {@link ChooseCardAi} and the simulation AI when a {@code ChooseCard} has nothing, or nothing new, to choose. */
 public final class ChooseFromNothing {
     private ChooseFromNothing() { }
 
@@ -26,9 +27,30 @@ public final class ChooseFromNothing {
      * not read.
      */
     public static boolean choosesFromNothing(final Player ai, final SpellAbility sa) {
+        final CardCollectionView choices = choices(ai, sa);
+        return choices != null && choices.isEmpty();
+    }
+
+    /**
+     * Whether an ability that does nothing but choose a card would choose the one it has already chosen (Koh, the Face
+     * Stealer). An ability that goes on to act on the choice may well repeat it.
+     */
+    public static boolean repeatsItsChoice(final Player ai, final SpellAbility sa) {
+        final Card host = sa.getHostCard();
+        if (sa.getRootAbility() != sa || sa.getSubAbility() != null || sa.hasParam("AILogic") || !host.hasChosenCard()
+                || !"1".equals(sa.getParamOrDefault("Amount", "1"))) {
+            return false;
+        }
+        final CardCollectionView choices = choices(ai, sa);
+        // the card ChooseCardAi picks without an AILogic
+        return choices != null && !choices.isEmpty() && host.hasChosenCard(ComputerUtilCard.getBestAI(choices));
+    }
+
+    /** The cards to choose from, or null when they can't be read before the ability resolves. */
+    private static CardCollectionView choices(final Player ai, final SpellAbility sa) {
         if (sa.hasParam("AllCards") || sa.hasParam("IncludeSpellsOnStack")
                 || sa.hasParam("Choices") && readsRuntime(sa.getParam("Choices"))) {
-            return false;
+            return null;
         }
         final Card host = sa.getHostCard();
         CardCollectionView choices;
@@ -49,7 +71,7 @@ public final class ChooseFromNothing {
         if (costMovesHost(sa)) {
             choices = CardLists.filter(choices, c -> !c.equals(host));
         }
-        return choices.isEmpty();
+        return choices;
     }
 
     /** A cost that exiles, discards, sacrifices or returns the ability's own host (Holographic Double from hand). */

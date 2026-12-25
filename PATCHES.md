@@ -278,6 +278,11 @@ Upstream base: `16a4481bfee22f3f9a43fc8a709b990ca57794bc`
 - Why: the AI spent every spare white mana on Akiri with no equipped creature. `ActivationGuard.chooseCard()` is no longer reached; carry upstream changes to it into `ChooseFromNothing`.
 - Remove when: `ChooseCardAiTest` passes on upstream.
 
+### AI doesn't pay to choose the same card again
+- Files: `ChooseCardAi.java`, `ChooseFromNothing.java`, `ActivationGuard.java`
+- Why: the AI paid life to Koh, the Face Stealer again and again for the card it had already chosen.
+- Remove when: `ChooseCardAiTest.kohPaysOnceForTheSameCard` passes on upstream.
+
 ### A Background can't be the only commander
 - Files: `DeckFormat.java`
 - Why: such a deck passed the check.
@@ -366,6 +371,11 @@ The largest patch, and the one most likely to conflict. Read the payment rule in
 - Files: `ManaRefundService.java`, `ManaPool.java`, `ComputerUtilMana.java`
 - Why: undoing a payment that went through a Signet left its land tapped or its mana in the pool.
 - Remove when: `ManaRefundServiceTest` passes on upstream.
+
+### Permanents tapped to help pay untap when the payment is taken back
+- Files: `ManaRefundService.java`, `SpellAbility.java`, `CostAdjustment.java`, `GameActionUtil.java`
+- Why: only creatures tapped to convoke a spell untapped. Those tapped for improvise, waterbend or the cost of an activated ability stayed tapped. `GameActionUtil.rollbackAbility()` no longer untaps the convoke record; `ManaRefundService` untaps what was tapped for the payment.
+- Remove when: `TakenBackPaymentTest` passes on upstream.
 
 ## Test switches
 
