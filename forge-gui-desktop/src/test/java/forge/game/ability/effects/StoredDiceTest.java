@@ -30,7 +30,7 @@ import static org.testng.Assert.assertTrue;
 public class StoredDiceTest extends AITest {
 
     /** A player who uses the first dice modifier offered, once, on the first die. */
-    private static final class Rerolls extends PlayerControllerAi {
+    static final class Rerolls extends PlayerControllerAi {
         private Card used;
 
         Rerolls(final Game game, final Player player) {
@@ -122,9 +122,15 @@ public class StoredDiceTest extends AITest {
         final Rerolls yours = rerolls(you);
         final Rerolls theirs = rerolls(opponent);
 
+        final DieResultEventTest.Recorder recorder = new DieResultEventTest.Recorder();
+        game.subscribeToEvents(recorder);
         final SpellAbility reroll = storedRollAbility(die, you);
         assertTrue(pay(reroll, die.getStoredRolls().get(0)));
         AbilityUtils.resolve(reroll);
+
+        assertEquals(recorder.results.size(), 1);
+        assertEquals(recorder.results.get(0).sa(), reroll.getView());
+        assertEquals(List.of(recorder.results.get(0).result()), die.getStoredRolls());
 
         assertEquals(yours.used, wall);
         assertEquals(theirs.used, null);

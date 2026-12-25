@@ -28,6 +28,11 @@ Upstream base: `16a4481bfee22f3f9a43fc8a709b990ca57794bc`
 - Why: these changes happen without any upstream event, so a host's screen stayed wrong. The desktop's network game drops the first two with a logged warning.
 - Remove when: upstream fires an event for each.
 
+### New event: a die's final result
+- Files: `GameEventDieResult.java`, `IGameEventVisitor.java`, `RollDiceEffect.java`, `CostRemoveStoredRoll.java`
+- Why: a host shows who rolled, for which ability, and the number the effect uses. Upstream's `GameEventRollDie` has only the sides and the number thrown, and fires before dice are ignored, rerolled or modified.
+- Remove when: an upstream event carries the roller, the ability and the final result of each die, or no host reads it.
+
 ### Player counter changes report each counter type
 - Files: `Player.java`
 - Why: replacing or clearing all of a player's counters fired one event without a type or an amount.

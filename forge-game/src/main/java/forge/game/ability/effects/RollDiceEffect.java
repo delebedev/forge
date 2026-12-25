@@ -8,6 +8,7 @@ import forge.game.ability.AbilityUtils;
 import forge.game.ability.SpellAbilityEffect;
 import forge.game.card.*;
 import forge.game.cost.Cost;
+import forge.game.event.GameEventDieResult;
 import forge.game.event.GameEventRollDice;
 import forge.game.event.GameEventRollDie;
 import forge.game.player.Player;
@@ -203,12 +204,14 @@ public class RollDiceEffect extends SpellAbilityEffect {
         Set<Card> dicePTExchanges = new HashSet<>();
 
         List<Integer> ignored = new ArrayList<>();
-        List<Integer> naturalRolls = rollAction(amount, sides, ignore, ignored, ignoreChosenMap, dicePTExchanges, player);
+        List<Integer> rolled = new ArrayList<>();
+        List<Integer> naturalRolls = rollAction(amount, sides, ignore, ignored, ignoreChosenMap, dicePTExchanges, player, rolled);
 
         if (sa != null && sa.hasParam("UseHighestRoll")) {
             naturalRolls.subList(0, naturalRolls.size() - 1).clear();
         }
         List<DieRollResult> resultsList = getResultsList(naturalRolls, sides, player);
+        List<DieRollResult> dice = inRollOrder(rolled, resultsList, sides, player);
         List<StaticAbility> modsUsed = new ArrayList<>();
 
         // Reroll Phase:
@@ -311,6 +314,9 @@ public class RollDiceEffect extends SpellAbilityEffect {
                 countMaxRolls++;
             }
         }
+        for (DieRollResult die : dice) {
+            player.getGame().fireEvent(new GameEventDieResult(die.getPlayer(), sa, sides, die.getNaturalValue(), die.getModifiedValue(), !resultsList.contains(die)));
+        }
         if (sa != null) {
             if (sa.hasParam("EvenOddResults")) {
                 sa.setSVar("EvenResults", Integer.toString(evenResults));
@@ -372,10 +378,11 @@ public class RollDiceEffect extends SpellAbilityEffect {
      * @param ignored         list to store ignored roll results
      * @param ignoreChosenMap mapping of players to number of rolls they can choose to ignore
      * @param player          the player performing the roll
+     * @param rolled          list to store every roll in the order rolled, ignored ones included
      * @return list of final roll results after applying ignores and replacements, sorted in ascending order
      */
     @SuppressWarnings("unchecked")
-    private static List<Integer> rollAction(int amount, int sides, int ignore, List<Integer> ignored, Map<Player, Integer> ignoreChosenMap, Set<Card> dicePTExchanges, Player player) {
+    private static List<Integer> rollAction(int amount, int sides, int ignore, List<Integer> ignored, Map<Player, Integer> ignoreChosenMap, Set<Card> dicePTExchanges, Player player, List<Integer> rolled) {
         final Map<AbilityKey, Object> repParams = AbilityKey.mapFromAffected(player);
         repParams.put(AbilityKey.Sides, sides);
         repParams.put(AbilityKey.Number, amount);
@@ -405,6 +412,7 @@ public class RollDiceEffect extends SpellAbilityEffect {
             naturalRolls.add(roll);
         }
         player.getGame().fireEvent(new GameEventRollDice(sides, naturalRolls));
+        rolled.addAll(naturalRolls);
 
         naturalRolls.sort(null);
 
@@ -425,6 +433,24 @@ public class RollDiceEffect extends SpellAbilityEffect {
         }
 
         return naturalRolls;
+    }
+
+    /** The dice in the order they were rolled: the kept ones from {@code kept}, which is sorted, and a new entry for each ignored one. */
+    private static List<DieRollResult> inRollOrder(List<Integer> rolled, List<DieRollResult> kept, int sides, Player player) {
+        List<DieRollResult> unmatched = new ArrayList<>(kept);
+        List<DieRollResult> dice = new ArrayList<>();
+        for (int natural : rolled) {
+            DieRollResult die = new DieRollResult(-1, natural, natural, sides, player);
+            for (DieRollResult k : unmatched) {
+                if (k.getNaturalValue() == natural) {
+                    die = k;
+                    break;
+                }
+            }
+            unmatched.remove(die);
+            dice.add(die);
+        }
+        return dice;
     }
 
     private static void resolveSub(SpellAbility sa, int num) {
