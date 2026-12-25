@@ -297,7 +297,9 @@ public class StaticData {
      */
     public ICardFace getRandomFace(Predicate<ICardFace> filter) {
         if (!cardReader.isLoadingCardsLazily()) {
-            return commonCards.streamAllFaces().filter(filter).collect(StreamUtil.random()).orElse(null);
+            // a card with flavor names is listed once for each of them
+            return commonCards.streamAllFaces().filter(filter).map(ICardFace::getName).distinct()
+                    .collect(StreamUtil.random()).map(commonCards::getFaceByName).orElse(null);
         }
         // custom cards are always loaded and are not in the index
         final Map<String, String> customFaces = new TreeMap<>();

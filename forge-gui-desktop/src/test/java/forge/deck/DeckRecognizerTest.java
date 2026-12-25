@@ -3532,4 +3532,15 @@ public class DeckRecognizerTest extends CardMockTestCase {
         assertEquals(parsedTokens.get(2).getTokenSection(), DeckSection.Commander);
     }
 
+    @Test
+    void testCardNameEndingInParentheses() {
+        DeckRecognizer recognizer = new DeckRecognizer();
+        for (String line : new String[] { "2 B.O.B. (Bevy of Beebles)", "2 B.O.B. (Bevy of Beebles) (UND) 18" }) {
+            Token token = recognizer.recognizeLine(line, null);
+            assertNotNull(token, line);
+            assertEquals(token.getType(), TokenType.LEGAL_CARD, line);
+            assertEquals(token.getQuantity(), 2, line);
+            assertEquals(token.getCard().getName(), "B.O.B. (Bevy of Beebles)", line);
+        }
+    }
 }

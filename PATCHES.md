@@ -308,6 +308,11 @@ Upstream base: `16a4481bfee22f3f9a43fc8a709b990ca57794bc`
 - Why: about 20 cards, such as Goblin Bruiser, are in no edition file. A full load gives them the unknown edition; loading one on demand did not, so it could be in neither a deck nor a game.
 - Remove when: `RandomCardNameLazyLoadingTest` passes on upstream.
 
+### A deck line can name a card with words in parentheses
+- Files: `DeckRecognizer.java`
+- Why: "B.O.B. (Bevy of Beebles)" was not recognised as a card name, so a deck with it was refused.
+- Remove when: `DeckRecognizerTest.testCardNameEndingInParentheses` passes on upstream.
+
 ### Card scripts
 - Files: `wizards_staff.txt`, `hulkbuster_armor.txt`, `bilbos_ring.txt`, `mjolnir_hammer_of_thor.txt`, `viconia_nightsingers_disciple.txt`
 - Why: four Equip labels read "Equip Wizard you control" and prompted "you control you control"; Viconia lost one of two keywords.
