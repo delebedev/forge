@@ -145,6 +145,7 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
 
     protected ApiType api = null;
     private List<Mana> payingMana = Lists.newArrayList();
+    private CardCollection tappedToPayMana = new CardCollection();
     private List<SpellAbility> paidAbilities = Lists.newArrayList();
     private Integer xManaCostPaid = null;
     private TreeBasedTable<String, Boolean, CardCollection> paidLists = TreeBasedTable.create();
@@ -903,6 +904,12 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
     }
     public final void clearManaPaid() {
         payingMana.clear();
+        tappedToPayMana.clear();
+    }
+
+    /** The cards tapped in place of paying mana (convoke, improvise, waterbend), until the payment is taken back. */
+    public final CardCollection getTappedToPayMana() {
+        return tappedToPayMana;
     }
 
     public final int getSpendPhyrexianMana() {
@@ -1313,6 +1320,7 @@ public abstract class SpellAbility extends CardTraitBase implements ISpellAbilit
             }
 
             clone.payingMana = Lists.newArrayList(payingMana);
+            clone.tappedToPayMana = new CardCollection(tappedToPayMana);
             clone.paidAbilities = Lists.newArrayList();
             clone.setPaidHash(getPaidHash());
 
