@@ -119,4 +119,10 @@ public class CardDbLazyCardLoadingCardMockTestCase extends CardMockTestCase {
         assertEquals(helmsDeep.getDisplayName(), "Helm's Deep");
         assertEquals(helmsDeep.getEdition(), "LTC");
     }
+
+    @Test
+    public void cardWithoutAPrintingLoadsOnDemand() {
+        assertNotNull(this.cardDb.getCard("Goblin Bruiser"));
+        assertNotNull(this.cardDb.getCard("B.O.B. (Bevy of Beebles)"));
+    }
 }

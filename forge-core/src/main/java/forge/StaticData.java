@@ -28,6 +28,7 @@ import java.util.function.BiPredicate;
 import java.util.function.IntConsumer;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * The class holding game invariants, such as cards, editions, game formats. All that data, which is not supposed to be changed by player
@@ -293,13 +294,13 @@ public class StaticData {
 
     /**
      * A random face of a common card that passes the filter, or null when none does. Every such face is equally likely.
-     * A lazily loaded database looks for them in its index and loads only the card it picks.
+     * A lazily loaded database looks for them in its index and loads only the card it picks. The filter then sees a
+     * face with only its types, its mana cost and an index name, and later the loaded card. So it may reject a face
+     * for its types or mana cost at once, but for anything else, such as the printed name, only on the loaded card.
      */
     public ICardFace getRandomFace(Predicate<ICardFace> filter) {
         if (!cardReader.isLoadingCardsLazily()) {
-            // a card with flavor names is listed once for each of them
-            return commonCards.streamAllFaces().filter(filter).map(ICardFace::getName).distinct()
-                    .collect(StreamUtil.random()).map(commonCards::getFaceByName).orElse(null);
+            return loadedFaceNames(filter).stream().collect(StreamUtil.random()).map(commonCards::getFaceByName).orElse(null);
         }
         // custom cards are always loaded and are not in the index
         final Map<String, String> customFaces = new TreeMap<>();
@@ -323,6 +324,11 @@ public class StaticData {
             }
         }
         return null;
+    }
+
+    /** Each name once: the database lists a card with flavor names once for each of them. */
+    List<String> loadedFaceNames(Predicate<ICardFace> filter) {
+        return commonCards.streamAllFaces().filter(filter).map(ICardFace::getName).distinct().collect(Collectors.toList());
     }
 
     private void loadAllCardsEntry(CardRules rules) {

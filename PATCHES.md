@@ -134,7 +134,7 @@ Upstream base: `16a4481bfee22f3f9a43fc8a709b990ca57794bc`
 
 ### A random card name is picked without reading every card
 - Files: `CardFaceIndex.java`, `CardStorageReader.java`, `StaticData.java`, `ChooseCardNameEffect.java`
-- Why: with cards loaded on demand, an effect that names a random card first read every script, which stops a browser game for 30 to 60 seconds. The index now also holds each face's types and mana cost, so the filter needs no scripts.
+- Why: with cards loaded on demand, an effect that names a random card first read every script, which stopped a browser game for 14 to 20 seconds, and up to a minute on a busy machine. The index now also holds each face's types and mana cost, so the filter needs no scripts.
 - Remove when: `RandomCardNameLazyLoadingTest` passes on upstream.
 
 ### Dependency loops are found without jgrapht
@@ -306,7 +306,7 @@ Upstream base: `16a4481bfee22f3f9a43fc8a709b990ca57794bc`
 ### A card without a printing loads on demand
 - Files: `StaticData.java`, `CardDb.java`
 - Why: about 20 cards, such as Goblin Bruiser, are in no edition file. A full load gives them the unknown edition; loading one on demand did not, so it could be in neither a deck nor a game.
-- Remove when: `RandomCardNameLazyLoadingTest` passes on upstream.
+- Remove when: `CardDbLazyCardLoadingCardMockTestCase.cardWithoutAPrintingLoadsOnDemand` passes on upstream.
 
 ### A deck line can name a card with words in parentheses
 - Files: `DeckRecognizer.java`

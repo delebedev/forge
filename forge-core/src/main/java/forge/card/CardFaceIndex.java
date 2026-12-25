@@ -36,7 +36,8 @@ public final class CardFaceIndex {
 
     /**
      * The names whose face passes the filter, in index order. The filter sees a face with only its types and
-     * mana cost, named by its index name: check a filter that reads anything else again on the loaded card.
+     * mana cost, named by its index name. A filter that reads anything else must accept such a face and be checked again
+     * on the loaded card: that check can drop a name, but not bring back one the filter rejected here.
      */
     public List<String> matching(Collection<String> names, Predicate<ICardFace> filter) {
         final List<CardType> parsedTypes = new ArrayList<>(types.size());

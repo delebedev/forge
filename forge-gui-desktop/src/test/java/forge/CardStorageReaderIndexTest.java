@@ -1,5 +1,6 @@
 package forge;
 
+import forge.card.CardFacePredicates;
 import forge.util.Lang;
 import org.testng.annotations.AfterMethod;
 import org.testng.annotations.BeforeMethod;
@@ -7,6 +8,7 @@ import org.testng.annotations.Test;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
@@ -67,6 +69,7 @@ public class CardStorageReaderIndexTest {
         assertEquals(reader.attemptToLoadCard("Lim Duls Vault").getPath(), "e/lim_duls_vault.txt");
         assertEquals(reader.attemptToLoadCard("Regrowth").getPath(), "b/regrowth.txt");
         assertEquals(reader.attemptToLoadCard("Emeritus of Abundance").getPath(), "a/emeritus.txt");
+        assertEquals(instantsForOneMana(reader), List.of("lightning_bolt", "tear"));
     }
 
     @Test
@@ -77,6 +80,28 @@ public class CardStorageReaderIndexTest {
         CardStorageReader reader = new CardStorageReader(cardsfolder.toString(), null, true);
 
         assertEquals(reader.attemptToLoadCard("Lightning Bolt").getName(), "Lightning Bolt");
+        assertEquals(instantsForOneMana(reader), List.of("lightning_bolt"));
+    }
+
+    @Test
+    public void indexOfAnOlderVersionIsRebuilt() throws IOException {
+        writeArchive(List.of(
+                script("l/lightning_bolt.txt", "l/lightning_bolt.txt"),
+                script("s/shock.txt", "s/shock.txt"),
+                script("r/regrowth.txt", "r/regrowth.txt")));
+        final Path index = cardsfolder.resolve("cardsfolder.index");
+        CardStorageReader.writeZipNameIndex(cardsfolder.toString(), index.toString());
+        final byte[] bytes = Files.readAllBytes(index);
+        ByteBuffer.wrap(bytes).putInt(Integer.BYTES, 1);
+        Files.write(index, bytes);
+
+        CardStorageReader reader = new CardStorageReader(cardsfolder.toString(), null, true);
+
+        assertEquals(instantsForOneMana(reader), List.of("lightning_bolt", "shock"));
+    }
+
+    private static List<String> instantsForOneMana(CardStorageReader reader) {
+        return reader.findFaces(CardFacePredicates.valid("Instant.cmcEQ1")).stream().sorted().toList();
     }
 
     @Test

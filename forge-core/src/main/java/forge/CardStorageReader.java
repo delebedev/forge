@@ -157,7 +157,7 @@ public class CardStorageReader {
     // Note: This is custom coded for efficiency, since it allows
     // to do the relevant transformation in a single pass with just
     // a single char array allocation.
-    static String transformName(String cardName) {
+    private static String transformName(String cardName) {
         char[] chars = new char[cardName.length()];
         int charIndex = 0;
         for (int i = 0; i < cardName.length(); i++) {
@@ -186,7 +186,7 @@ public class CardStorageReader {
     }
 
     public final CardRules attemptToLoadCard(String cardName) {
-        final String transformedName = transformName(StringUtils.stripAccents(cardName));
+        final String transformedName = indexNameOf(cardName);
         if (transformedName.isEmpty()) {
             return null;
         }
@@ -416,7 +416,7 @@ public class CardStorageReader {
     }
 
     private <T> void putName(Map<String, T> index, String name, T source) {
-        final String key = transformName(StringUtils.stripAccents(name));
+        final String key = indexNameOf(name);
         if (!key.isEmpty()) {
             index.putIfAbsent(key, source);
         }

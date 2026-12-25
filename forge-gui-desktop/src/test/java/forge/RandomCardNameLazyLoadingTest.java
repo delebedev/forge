@@ -17,6 +17,7 @@ import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Predicate;
@@ -24,7 +25,6 @@ import java.util.stream.Collectors;
 
 import static org.testng.Assert.assertEquals;
 import static org.testng.Assert.assertFalse;
-import static org.testng.Assert.assertNotNull;
 import static org.testng.Assert.assertTrue;
 
 /** With cards loaded on demand, a random card name must not load every card first. */
@@ -91,20 +91,32 @@ public class RandomCardNameLazyLoadingTest extends AITest {
     }
 
     @Test
-    public void cardWithoutAPrintingLoadsOnDemand() {
-        CardMockTestCase.setStaticDataInstance(lazy);
-        assertNotNull(lazy.getCommonCards().getCard("Goblin Bruiser"));
-        assertNotNull(lazy.getCommonCards().getCard("B.O.B. (Bevy of Beebles)"));
+    public void namesARandomCardWithEveryCardLoaded() {
+        final ICardFace face = eager.getCommonCards().getFaceByName(nameRandomCard("Creature.cmcEQ3", eager));
+        assertTrue(face.getType().isCreature(), face.getName());
+        assertEquals(face.getManaCost().getCMC(), 3, face.getName());
+    }
+
+    @Test
+    public void cardWithFlavorNamesCountsOnce() {
+        final Predicate<ICardFace> bolt = face -> face.getName().equals("Lightning Bolt");
+        assertTrue(eager.getCommonCards().streamAllFaces().filter(bolt).count() > 1);
+        assertEquals(eager.loadedFaceNames(bolt), List.of("Lightning Bolt"));
+        assertEquals(eager.getRandomFace(bolt).getName(), "Lightning Bolt");
     }
 
     private String nameRandomCard(String valid) {
+        return nameRandomCard(valid, lazy);
+    }
+
+    private String nameRandomCard(String valid, StaticData cards) {
         final Game game = initAndCreateGame();
         final Player player = game.getPlayers().get(0);
         final Card host = addCard("Island", player);
         final SpellAbility ability = AbilityFactory.getAbility(
                 "DB$ NameCard | Defined$ You | AtRandom$ True | ValidCards$ " + valid, host);
         ability.setActivatingPlayer(player);
-        CardMockTestCase.setStaticDataInstance(lazy);
+        CardMockTestCase.setStaticDataInstance(cards);
         ability.resolve();
         return host.getNamedCard();
     }
