@@ -43,6 +43,15 @@ public class SetStateAi extends SpellAbilityAi {
     }
 
     @Override
+    protected AiAbilityDecision doTriggerNoCost(final Player aiPlayer, final SpellAbility sa, final boolean mandatory) {
+        // It happens whatever the AI thinks of it, so don't compare both faces in predicted combats.
+        if (mandatory && !sa.usesTargeting() && !sa.getSVar("X").equals("Count$xPaid")) {
+            return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+        }
+        return super.doTriggerNoCost(aiPlayer, sa, mandatory);
+    }
+
+    @Override
     public AiAbilityDecision chkDrawback(Player aiPlayer, SpellAbility sa) {
         // Gross generalization, but this always considers alternate states more powerful
         return sa.getHostCard().isInAlternateState() ? new AiAbilityDecision(0, AiPlayDecision.CantPlayAi) : new AiAbilityDecision(100, AiPlayDecision.WillPlay);
