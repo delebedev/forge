@@ -17,10 +17,8 @@
  */
 package forge.game;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -45,7 +43,6 @@ import forge.game.replacement.ReplacementEffect;
 import forge.game.spellability.SpellAbility;
 import forge.game.staticability.StaticAbility;
 import forge.game.staticability.StaticAbilityCantAttach;
-import forge.game.zone.ZoneType;
 import forge.trackable.TrackableProperty;
 import forge.util.Lang;
 
@@ -141,29 +138,6 @@ public abstract class GameEntity implements GameObject, IIdentifiable {
         }
 
         return Math.max(0, damage - possiblePrevention);
-    }
-
-    /** Every name that {@link #staticReplaceDamage} asks for. */
-    private static final Set<String> REPLACES_DAMAGE = Set.of(
-            "Sulfuric Vapors", "Pyromancer's Swath", "Furnace of Rath", "Dictate of the Twin Gods",
-            "Gratuitous Violence", "Fire Servant", "Gisela, Blade of Goldnight", "Inquisitor's Flail",
-            "Ghosts of the Innocent", "Benevolent Unicorn", "Divine Presence", "Lashknife Barrier", "Insult Effect",
-            "Stronghold Furnace", "Mishra", "Pyromancer's Gauntlet", "Curse of Bloodletting", "Forethought Amulet",
-            "Elderscale Wurm", "Obosh, the Preypiercer");
-
-    private record ReplacesDamageKey(ZoneType zone) { }
-
-    /** The cards in this zone that {@link #staticReplaceDamage} has a rule for. Combat predictions ask this for every pair of creatures. */
-    protected final List<Card> cardsThatReplaceDamage(final ZoneType zone) {
-        return getGame().getReplacementHandler().rememberWhileStable(new ReplacesDamageKey(zone), () -> {
-            final List<Card> cards = new ArrayList<>();
-            for (final Card c : getGame().getCardsIn(zone)) {
-                if (REPLACES_DAMAGE.contains(c.getName())) {
-                    cards.add(c);
-                }
-            }
-            return cards;
-        });
     }
 
     // This should be also usable by the AI to forecast an effect (so it must

@@ -3,6 +3,7 @@ package forge.ai;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
@@ -135,13 +136,51 @@ public class AiCombatPredictionRepeatTest extends AITest {
         });
     }
 
+    @Test
+    public void takingABlockBackInTheGamesOwnCombatMakesItAskAgain() {
+        final List<TakeBack> ways = List.of(
+                (combat, attacker, blocker) -> combat.removeFromCombat(blocker),
+                Combat::removeBlockAssignment,
+                (combat, attacker, blocker) -> combat.undoBlockingAssignment(blocker));
+        for (int i = 0; i < ways.size(); i++) {
+            final TakeBack way = ways.get(i);
+            final String name = "way " + i;
+            final Game game = initAndCreateGame();
+            final Player ai = game.getPlayers().get(1);
+            final Player opp = game.getPlayers().get(0);
+            final Card first = addCard("Grizzly Bears", opp);
+            final Card second = addCard("Grizzly Bears", opp);
+            final Card blocker = addCard("Centaur Courser", ai);
+            final Card other = addCard("Ornithopter", ai);
+            game.getPhaseHandler().devModeSet(PhaseType.COMBAT_DECLARE_BLOCKERS, opp);
+            final Combat combat = attackWith(opp, ai);
+            game.getPhaseHandler().setCombat(combat);
+            combat.addBlocker(first, other);
+            // the search for this mode is remembered too, so the card must be among its results from the start
+            other.addStaticAbility("Mode$ CantBlockBy | ValidAttacker$ Creature.Black | ValidBlocker$ Creature"
+                    + " | Description$ Black creatures can't be blocked.");
+
+            game.getReplacementHandler().withStableCantHappenChecks(() -> {
+                AssertJUnit.assertTrue(name, CombatUtil.canBlock(second, blocker));
+                other.addStaticAbility("Mode$ CantBlockBy | ValidAttacker$ Creature | ValidBlocker$ Creature"
+                        + " | Description$ Creatures can't be blocked.");
+                AssertJUnit.assertTrue(name + ": remembered while nothing happened", CombatUtil.canBlock(second, blocker));
+                way.takeBack(combat, first, other);
+                AssertJUnit.assertFalse(name + ": the block was taken back", CombatUtil.canBlock(second, blocker));
+                return null;
+            });
+        }
+    }
+
+    private interface TakeBack {
+        void takeBack(Combat combat, Card attacker, Card blocker);
+    }
+
     /** A name that is missing there would silently lose its rule. */
     @Test
     public void everyCardThatReplacesDamageIsLookedFor() throws IOException {
         final Path source = Path.of("../forge-game/src/main/java/forge/game");
-        final String entity = Files.readString(source.resolve("GameEntity.java"));
-        final int from = entity.indexOf("REPLACES_DAMAGE = Set.of(");
-        final String lookedFor = entity.substring(from, entity.indexOf(");", from));
+        final String lookedFor = Files.readString(source.resolve("NamedDamageReplacers.java"));
         int names = 0;
         for (final String file : new String[] {"card/Card.java", "player/Player.java"}) {
             final String code = Files.readString(source.resolve(file));

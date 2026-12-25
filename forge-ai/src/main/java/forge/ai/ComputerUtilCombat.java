@@ -37,9 +37,7 @@ import forge.game.replacement.ReplacementEffect;
 import forge.game.replacement.ReplacementLayer;
 import forge.game.replacement.ReplacementType;
 import forge.game.spellability.SpellAbility;
-import forge.game.staticability.StaticAbility;
 import forge.game.staticability.StaticAbilityAssignCombatDamageAsUnblocked;
-import forge.game.staticability.StaticAbilityMode;
 import forge.game.staticability.StaticAbilityMustAttack;
 import forge.game.trigger.Trigger;
 import forge.game.trigger.TriggerType;
@@ -47,7 +45,6 @@ import forge.game.zone.ZoneType;
 import forge.util.IterableUtil;
 import forge.util.MyRandom;
 import forge.util.TextUtil;
-import forge.util.collect.FCollection;
 import forge.util.collect.FCollectionView;
 
 import org.apache.commons.lang3.tuple.Pair;
@@ -183,8 +180,6 @@ public class ComputerUtilCombat {
         return damageIfUnblocked(attacker, attacked, combat, withoutAbilities, Integer.valueOf(attackerDamageBonus));
     }
 
-    private record UnblockedKey(Object guard, CardRef attacker, Player attacked, boolean poison) { }
-
     private static int damageIfUnblocked(final Card attacker, final GameEntity attacked, final Combat combat,
             boolean withoutAbilities, final Integer predictedAttackBonus) {
         int damage = attacker.getNetCombatDamage();
@@ -302,7 +297,7 @@ public class ComputerUtilCombat {
             }
             // TODO always applies full prevention shields for each, so this might wrongly lower the result
             sum += attacker.getGame().getReplacementHandler().rememberWhileStable(
-                    new UnblockedKey(RecursionGuards.current(), new CardRef(attacker), attacked, false),
+                    CombatPredictionAnswers.unblocked(attacker, attacked, false),
                     () -> damageIfUnblocked(attacker, attacked, null, false));
         }
         return sum;
@@ -323,7 +318,7 @@ public class ComputerUtilCombat {
         int sum = 0;
         for (final Card attacker : attackers) {
             sum += attacker.getGame().getReplacementHandler().rememberWhileStable(
-                    new UnblockedKey(RecursionGuards.current(), new CardRef(attacker), attacked, true), () -> poisonIfUnblocked(attacker, attacked));
+                    CombatPredictionAnswers.unblocked(attacker, attacked, true), () -> poisonIfUnblocked(attacker, attacked));
         }
         return sum;
     }
@@ -794,102 +789,6 @@ public class ComputerUtilCombat {
         return totalDamageOfBlockers(attacker, blockers) >= getDamageToKill(attacker, false);
     }
 
-    /** A card by identity: a copy with other characteristics shares its card's id, and so its equals. */
-    private record CardRef(Card card) {
-        @Override
-        public boolean equals(final Object o) {
-            return o instanceof CardRef r && card == r.card;
-        }
-
-        @Override
-        public int hashCode() {
-            return System.identityHashCode(card);
-        }
-    }
-
-    /**
-     * Whether one creature of an attacker-blocker pair destroys the other. Of the combat, the answer depends on who
-     * attacks, on whom this attacker attacks and on what else this blocker blocks, but not on the other blocks.
-     */
-    private record DestroyQuestion(Object guard, boolean attackerDies, Player ai, CardRef attacker, CardRef blocker,
-            boolean withoutAbilities, boolean withoutAttackerStaticAbilities,
-            List<Card> attackers, GameEntity attacked, List<Card> alsoBlocked) {
-        static DestroyQuestion of(final boolean attackerDies, final Player ai, final Card attacker, final Card blocker,
-                final Combat combat, final boolean withoutAbilities, final boolean withoutAttackerStaticAbilities) {
-            return new DestroyQuestion(RecursionGuards.current(), attackerDies, ai, new CardRef(attacker), new CardRef(blocker),
-                    withoutAbilities, withoutAttackerStaticAbilities,
-                    combat == null ? null : combat.getAttackers(),
-                    combat == null ? null : combat.getDefenderByAttacker(attacker),
-                    combat == null ? null : combat.getAttackersBlockedBy(blocker));
-        }
-    }
-
-    private record CombatTriggersKey(List<ZoneType> zones) { }
-
-    /**
-     * The triggers of every card in these zones that {@link #combatTriggerWillTrigger} can say yes to, then those of
-     * {@code extra} that are not among them. The caller must not change the list.
-     */
-    private static FCollectionView<Trigger> combatTriggers(final Game game, final Card extra, final ZoneType... zones) {
-        final FCollectionView<Trigger> board = game.getReplacementHandler().rememberWhileStable(new CombatTriggersKey(List.of(zones)), () -> {
-            final FCollection<Trigger> triggers = new FCollection<>();
-            for (final ZoneType zone : zones) {
-                for (final Card card : game.getCardsIn(zone)) {
-                    addCombatTriggers(card, triggers);
-                }
-            }
-            return triggers;
-        });
-        if (extra == null) {
-            return board;
-        }
-        final FCollection<Trigger> extras = new FCollection<>();
-        addCombatTriggers(extra, extras);
-        if (board.containsAll(extras)) {
-            return board;
-        }
-        final FCollection<Trigger> all = new FCollection<>(board);
-        all.addAll(extras);
-        return all;
-    }
-
-    private static void addCombatTriggers(final Card card, final FCollection<Trigger> triggers) {
-        for (final Trigger trigger : card.getTriggers()) {
-            if (isCombatTrigger(trigger.getMode())) {
-                triggers.add(trigger);
-            }
-        }
-    }
-
-    private static boolean isCombatTrigger(final TriggerType mode) {
-        return mode == TriggerType.Attacks || mode == TriggerType.AttackerUnblocked || mode == TriggerType.Blocks
-                || mode == TriggerType.AttackerBlocked || mode == TriggerType.AttackerBlockedByCreature
-                || mode == TriggerType.DamageDone;
-    }
-
-    private record CombatStaticsKey(List<ZoneType> zones) { }
-
-    private record CombatStatic(Card card, StaticAbility stAb, String affected) { }
-
-    /** The continuous static abilities of cards in these zones that affect attacking, blocking or untapped cards. */
-    private static List<CombatStatic> combatStatics(final Game game, final ZoneType... zones) {
-        return game.getReplacementHandler().rememberWhileStable(new CombatStaticsKey(List.of(zones)), () -> {
-            final List<CombatStatic> statics = new ArrayList<>();
-            for (final ZoneType zone : zones) {
-                for (final Card card : game.getCardsIn(zone)) {
-                    for (final StaticAbility stAb : card.getStaticAbilities()) {
-                        final String affected = stAb.getParamOrDefault("Affected", "");
-                        if (stAb.checkMode(StaticAbilityMode.Continuous) && (affected.contains("attacking")
-                                || affected.contains("blocking") || affected.contains("untapped"))) {
-                            statics.add(new CombatStatic(card, stAb, affected));
-                        }
-                    }
-                }
-            }
-            return statics;
-        });
-    }
-
     /**
      * <p>
      * combatTriggerWillTrigger.
@@ -931,7 +830,7 @@ public class ComputerUtilCombat {
         TriggerType mode = trigger.getMode();
         // every other mode ends in false below; the requirements check runs a
         // valid-card filter per trigger on the battlefield per attacker-blocker pair
-        if (!isCombatTrigger(mode)) {
+        if (!CombatPredictionAnswers.isCombatTrigger(mode)) {
             return false;
         }
         if (mode == TriggerType.AttackerUnblocked && !includeUnblockedTriggers) {
@@ -1083,17 +982,17 @@ public class ComputerUtilCombat {
 
         final Game game = attacker.getGame();
         // look out for continuous static abilities that only care for blocking creatures
-        for (final CombatStatic st : combatStatics(game, ZoneType.Battlefield, ZoneType.Command)) {
-            if (!st.stAb.hasParam("AddPower") || !st.affected.contains("blocking")) {
+        for (final CombatPredictionAnswers.CombatStatic st : CombatPredictionAnswers.combatStatics(game, ZoneType.Battlefield, ZoneType.Command)) {
+            if (!st.stAb().hasParam("AddPower") || !st.affected().contains("blocking")) {
                 continue;
             }
-            final String valid = TextUtil.fastReplace(st.affected, "blocking", "Creature");
-            if (blocker.isValid(valid, st.card.getController(), st.card, st.stAb)) {
-                power += AbilityUtils.calculateAmount(st.card, st.stAb.getParam("AddPower"), st.stAb);
+            final String valid = TextUtil.fastReplace(st.affected(), "blocking", "Creature");
+            if (blocker.isValid(valid, st.card().getController(), st.card(), st.stAb())) {
+                power += AbilityUtils.calculateAmount(st.card(), st.stAb().getParam("AddPower"), st.stAb());
             }
         }
 
-        final FCollectionView<Trigger> theTriggers = combatTriggers(game, attacker, ZoneType.Battlefield, ZoneType.Command);
+        final FCollectionView<Trigger> theTriggers = CombatPredictionAnswers.combatTriggers(game, attacker, ZoneType.Battlefield, ZoneType.Command);
         for (final Trigger trigger : theTriggers) {
             final Card source = trigger.getHostCard();
 
@@ -1195,7 +1094,7 @@ public class ComputerUtilCombat {
         }
 
         final Game game = attacker.getGame();
-        final FCollectionView<Trigger> theTriggers = combatTriggers(game, attacker, ZoneType.Battlefield, ZoneType.Command);
+        final FCollectionView<Trigger> theTriggers = CombatPredictionAnswers.combatTriggers(game, attacker, ZoneType.Battlefield, ZoneType.Command);
         for (final Trigger trigger : theTriggers) {
             final Card source = trigger.getHostCard();
 
@@ -1328,7 +1227,7 @@ public class ComputerUtilCombat {
         }
 
         final Game game = attacker.getGame();
-        final FCollectionView<Trigger> theTriggers = combatTriggers(game, blocker, ZoneType.Battlefield, ZoneType.Command);
+        final FCollectionView<Trigger> theTriggers = CombatPredictionAnswers.combatTriggers(game, blocker, ZoneType.Battlefield, ZoneType.Command);
         // if the defender has first strike and wither the attacker will deal
         // less damage than expected
         if (null != blocker) {
@@ -1344,13 +1243,13 @@ public class ComputerUtilCombat {
 
         // look out for continuous static abilities that only care for attacking creatures
         if (!withoutCombatStaticAbilities) {
-            for (final CombatStatic st : combatStatics(game, ZoneType.Battlefield, ZoneType.Command)) {
-                if (!st.stAb.hasParam("AddPower") || !st.affected.contains("attacking")) {
+            for (final CombatPredictionAnswers.CombatStatic st : CombatPredictionAnswers.combatStatics(game, ZoneType.Battlefield, ZoneType.Command)) {
+                if (!st.stAb().hasParam("AddPower") || !st.affected().contains("attacking")) {
                     continue;
                 }
-                final String valid = TextUtil.fastReplace(st.affected, "attacking", "Creature");
-                if (attacker.isValid(valid, st.card.getController(), st.card, st.stAb)) {
-                    power += AbilityUtils.calculateAmount(st.card, st.stAb.getParam("AddPower"), st.stAb);
+                final String valid = TextUtil.fastReplace(st.affected(), "attacking", "Creature");
+                if (attacker.isValid(valid, st.card().getController(), st.card(), st.stAb())) {
+                    power += AbilityUtils.calculateAmount(st.card(), st.stAb().getParam("AddPower"), st.stAb());
                 }
             }
         }
@@ -1522,27 +1421,27 @@ public class ComputerUtilCombat {
         }
 
         final Game game = attacker.getGame();
-        final FCollectionView<Trigger> theTriggers = combatTriggers(game, blocker, ZoneType.Battlefield, ZoneType.Command);
+        final FCollectionView<Trigger> theTriggers = CombatPredictionAnswers.combatTriggers(game, blocker, ZoneType.Battlefield, ZoneType.Command);
 
         // look out for continuous static abilities that only care for attacking creatures
         if (!withoutCombatStaticAbilities) {
-            for (final CombatStatic st : combatStatics(game, ZoneType.Battlefield)) {
-                if (!st.stAb.hasParam("AddToughness")) {
+            for (final CombatPredictionAnswers.CombatStatic st : CombatPredictionAnswers.combatStatics(game, ZoneType.Battlefield)) {
+                if (!st.stAb().hasParam("AddToughness")) {
                     continue;
                 }
-                final Card card = st.card;
-                final String addT = st.stAb.getParam("AddToughness");
-                if (st.affected.contains("attacking")) {
-                    final String valid = TextUtil.fastReplace(st.affected, "attacking", "Creature");
+                final Card card = st.card();
+                final String addT = st.stAb().getParam("AddToughness");
+                if (st.affected().contains("attacking")) {
+                    final String valid = TextUtil.fastReplace(st.affected(), "attacking", "Creature");
                     if (attacker.isValid(valid, card.getController(), card, null)) {
-                        toughness += AbilityUtils.calculateAmount(card, addT, st.stAb, true);
+                        toughness += AbilityUtils.calculateAmount(card, addT, st.stAb(), true);
                     }
-                } else if (st.affected.contains("untapped")) {
-                    final String valid = TextUtil.fastReplace(st.affected, "untapped", "Creature");
+                } else if (st.affected().contains("untapped")) {
+                    final String valid = TextUtil.fastReplace(st.affected(), "untapped", "Creature");
                     if (attacker.isValid(valid, card.getController(), card, null)
                             && !attacker.hasKeyword(Keyword.VIGILANCE)) {
                         // remove the bonus, because it will no longer be granted
-                        toughness -= AbilityUtils.calculateAmount(card, addT, st.stAb, true);
+                        toughness -= AbilityUtils.calculateAmount(card, addT, st.stAb(), true);
                     }
                 }
             }
@@ -1720,7 +1619,7 @@ public class ComputerUtilCombat {
         }
 
         // check Destroy triggers (Cockatrice and friends)
-        for (Trigger trigger : combatTriggers(attacker.getGame(), null, ZoneType.Battlefield)) {
+        for (Trigger trigger : CombatPredictionAnswers.combatTriggers(attacker.getGame(), null, ZoneType.Battlefield)) {
             final Card source = trigger.getHostCard();
 
             if (!combatTriggerWillTrigger(attacker, blocker, trigger, null)) {
@@ -1793,7 +1692,7 @@ public class ComputerUtilCombat {
     public static boolean canDestroyAttacker(final Player ai, final Card attacker, final Card blocker, final Combat combat,
             final boolean withoutAbilities, final boolean withoutAttackerStaticAbilities) {
         return attacker.getGame().getReplacementHandler().rememberWhileStable(
-                DestroyQuestion.of(true, ai, attacker, blocker, combat, withoutAbilities, withoutAttackerStaticAbilities),
+                CombatPredictionAnswers.destroys(true, ai, attacker, blocker, combat, withoutAbilities, withoutAttackerStaticAbilities),
                 () -> findCanDestroyAttacker(ai, attacker, blocker, combat, withoutAbilities, withoutAttackerStaticAbilities));
     }
     private static boolean findCanDestroyAttacker(final Player ai, Card attacker, Card blocker, final Combat combat,
@@ -1983,7 +1882,7 @@ public class ComputerUtilCombat {
         }
 
         final Game game = blocker.getGame();
-        for (Trigger trigger : combatTriggers(game, null, ZoneType.Battlefield)) {
+        for (Trigger trigger : CombatPredictionAnswers.combatTriggers(game, null, ZoneType.Battlefield)) {
             final Card source = trigger.getHostCard();
 
             if (!combatTriggerWillTrigger(attacker, blocker, trigger, null)) {
@@ -2037,7 +1936,7 @@ public class ComputerUtilCombat {
     public static boolean canDestroyBlocker(final Player ai, final Card blocker, final Card attacker, final Combat combat,
             final boolean withoutAbilities, final boolean withoutAttackerStaticAbilities) {
         return attacker.getGame().getReplacementHandler().rememberWhileStable(
-                DestroyQuestion.of(false, ai, attacker, blocker, combat, withoutAbilities, withoutAttackerStaticAbilities),
+                CombatPredictionAnswers.destroys(false, ai, attacker, blocker, combat, withoutAbilities, withoutAttackerStaticAbilities),
                 () -> findCanDestroyBlocker(ai, blocker, attacker, combat, withoutAbilities, withoutAttackerStaticAbilities));
     }
     private static boolean findCanDestroyBlocker(final Player ai, Card blocker, Card attacker, final Combat combat,

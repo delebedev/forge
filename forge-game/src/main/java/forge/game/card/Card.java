@@ -6290,7 +6290,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     @Override
     public final int staticReplaceDamage(final int damage, final Card source, final boolean isCombat) {
         int restDamage = damage;
-        for (Card c : cardsThatReplaceDamage(ZoneType.Battlefield)) {
+        for (Card c : NamedDamageReplacers.in(getGame(), ZoneType.Battlefield)) {
             if (c.getName().equals("Sulfuric Vapors")) {
                 if (source.isSpell() && source.isRed()) {
                     restDamage += 1;
@@ -6345,7 +6345,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
 
         // TODO: improve such that this can be predicted from the replacement effect itself
         // (+ move this function out into ComputerUtilCombat?)
-        for (Card c : cardsThatReplaceDamage(ZoneType.Command)) {
+        for (Card c : NamedDamageReplacers.in(getGame(), ZoneType.Command)) {
             if (c.getName().equals("Insult Effect")) {
                 if (c.getController().equals(source.getController())) {
                     restDamage *= 2;
