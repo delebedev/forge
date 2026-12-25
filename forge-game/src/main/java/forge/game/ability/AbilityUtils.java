@@ -2784,7 +2784,7 @@ public class AbilityUtils implements IHasForgeParams {
             List<Integer> storedRolls = c.getStoredRolls();
             if (storedRolls == null)
                 return 0;
-            int sum = storedRolls.stream().reduce(Integer::sum).get();
+            int sum = storedRolls.stream().reduce(0, Integer::sum);
             return doXMath(sum, expr, c, ctb);
         }
 

@@ -325,14 +325,20 @@ public class RollDiceEffect extends SpellAbilityEffect {
         }
         SpellAbility sourceSA = sa != null ? sa.getRootAbility() : null;
         int rollNum = 1;
+        Map<Player, Integer> takenOver = Maps.newHashMap();
         for (DieRollResult roll : resultsList) {
             Player p = roll.getPlayer();
+            int number = p.getNumRollsThisTurn() - amount + rollNum;
+            if (!p.equals(player)) {
+                // a reroll gave this die to p, whose count has nothing to do with the original roll
+                number = p.getNumRollsThisTurn() - getFinalResults(resultsList, p).size() + takenOver.merge(p, 1, Integer::sum);
+            }
             final Map<AbilityKey, Object> runParams = AbilityKey.mapFromPlayer(p);
             runParams.put(AbilityKey.Sides, sides);
             runParams.put(AbilityKey.Result, roll.getModifiedValue());
             runParams.put(AbilityKey.NaturalResult, roll.getNaturalValue());
             runParams.put(AbilityKey.RolledToVisitAttractions, toVisitAttractions);
-            runParams.put(AbilityKey.Number, p.getNumRollsThisTurn() - amount + rollNum);
+            runParams.put(AbilityKey.Number, number);
             runParams.put(AbilityKey.SourceSA, sourceSA);
             p.getGame().getTriggerHandler().runTrigger(TriggerType.RolledDie, runParams, false);
             rollNum++;

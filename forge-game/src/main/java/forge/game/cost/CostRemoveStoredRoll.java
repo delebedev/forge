@@ -95,12 +95,13 @@ public class CostRemoveStoredRoll extends CostPart {
         }
         Card hostCard = sa.getHostCard();
         Player controller = hostCard.getController();
-        List<Integer> storedRolls = hostCard.getStoredRolls();
         if (mode.equals("Remove")) {
             if (getAmount().equals("All")) {
                 hostCard.replaceStoredRoll(List.of());
                 return true;
-            } else if (validResult != null) {
+            }
+            List<Integer> storedRolls = new ArrayList<>(hostCard.getStoredRolls());
+            if (validResult != null) {
                 int valid = Integer.parseInt(validResult);
                 if (storedRolls.contains(valid)) {
                     storedRolls.remove(Integer.valueOf(valid));
@@ -123,13 +124,15 @@ public class CostRemoveStoredRoll extends CostPart {
         List<RollDiceEffect.DieRollResult> storedResults = RollDiceEffect.getResultsList(List.of(pd.c), sides, controller);
         List<StaticAbility> modsUsed = new ArrayList<>();
         String message = Localizer.getInstance().getMessage("lblChooseAbilityToPlay");
-        RollDiceEffect.doModifications(message, storedResults, RollDiceReroll, payer, controller, modsUsed);
-        RollDiceEffect.doModifications(message, storedResults, RollDiceIncrement, payer, controller, modsUsed);
-        RollDiceEffect.doModifications(message, storedResults, RollDiceReplace, payer, controller, modsUsed);
+        RollDiceEffect.doModifications(message, storedResults, RollDiceReroll, controller, payer, modsUsed);
+        RollDiceEffect.doModifications(message, storedResults, RollDiceIncrement, controller, payer, modsUsed);
+        RollDiceEffect.doModifications(message, storedResults, RollDiceReplace, controller, payer, modsUsed);
         modsUsed.removeIf(st -> !st.hasParam("Cost"));
         if (modsUsed.isEmpty()) {
             return false;
         }
+        List<Integer> storedRolls = new ArrayList<>(hostCard.getStoredRolls());
+        storedRolls.remove(Integer.valueOf(pd.c));
         hostCard.replaceStoredRoll(storedRolls);
         if (sa instanceof SpellAbility.EmptySa) {
             hostCard.setSVar(resultSVar, Integer.toString(storedResults.get(0).getModifiedValue()));
