@@ -64,6 +64,7 @@ public interface IGameEventVisitor<T> {
     T visit(GameEventSnapshotRestored gameEventSnapshotRestored);
     T visit(GameEventAddLog event);
     T visit(GameEventControllerChanged event);
+    default T visit(GameEventDieResult event) { return null; }
 
     // This is base class for all visitors.
     class Base<T> implements IGameEventVisitor<T>{
