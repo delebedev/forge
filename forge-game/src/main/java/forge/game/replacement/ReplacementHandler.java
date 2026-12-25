@@ -24,6 +24,7 @@ import forge.game.card.*;
 import forge.game.phase.PhaseType;
 
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 
 import com.google.common.collect.Iterables;
 import com.google.common.collect.Lists;
@@ -117,6 +118,9 @@ public class ReplacementHandler {
         }
 
         final List<ReplacementEffect> possibleReplacers = Lists.newArrayList();
+        if (stableChecks.collect(event, runParams, layer, possibleReplacers)) {
+            return possibleReplacers;
+        }
 
         // Round up Static replacement effects
         game.forEachCardInGame(crd -> {
@@ -1037,19 +1041,35 @@ public class ReplacementHandler {
     public final boolean isPreventCombatDamageThisTurn() {
         // a fog effect can only be active from a zone in STATIC_ABILITIES_SOURCE_ZONES
         // (zonesCheck below rejects other zones), so don't scan libraries and hands
-        for (final Card c : game.getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)) {
-            for (final ReplacementEffect re : c.getReplacementEffects()) {
-                if (re.getMode() == ReplacementType.DamageDone
-                        && re.getLayer() == ReplacementLayer.Other
-                        && "True".equals(re.getParam("Prevent"))
-                        && "True".equals(re.getParam("IsCombat"))
-                        && !re.hasParam("ValidSource") && !re.hasParam("ValidTarget")
-                        && re.zonesCheck(game.getZoneOf(c))) {
-                    return true;
-                }
+        for (final Pair<Card, ReplacementEffect> source : getDamagePreventionSources()) {
+            final Card c = source.getLeft();
+            final ReplacementEffect re = source.getRight();
+            if (re.getLayer() == ReplacementLayer.Other
+                    && "True".equals(re.getParam("Prevent"))
+                    && "True".equals(re.getParam("IsCombat"))
+                    && !re.hasParam("ValidSource") && !re.hasParam("ValidTarget")
+                    && re.zonesCheck(game.getZoneOf(c))) {
+                return true;
             }
         }
         return false;
+    }
+
+    private static final Object DAMAGE_PREVENTION = new Object();
+
+    /** The effects that prevent damage, active or not, with their cards; the same for every creature in a combat. */
+    public final List<Pair<Card, ReplacementEffect>> getDamagePreventionSources() {
+        return rememberWhileStable(DAMAGE_PREVENTION, () -> {
+            final List<Pair<Card, ReplacementEffect>> result = new ArrayList<>();
+            for (final Card c : game.getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)) {
+                for (final ReplacementEffect re : c.getReplacementEffects()) {
+                    if (re.getMode() == ReplacementType.DamageDone && (re.hasParam("PreventionEffect") || re.hasParam("Prevent"))) {
+                        result.add(Pair.of(c, re));
+                    }
+                }
+            }
+            return result;
+        });
     }
 
     public boolean isReplacing() {

@@ -79,8 +79,9 @@ public class ComputerUtilMana {
 
     public static boolean canPayManaCost(ManaCostBeingPaid cost, final SpellAbility sa, final Player ai, final boolean effect) {
         //check copy of cost so it doesn't modify the exist cost being paid
-        cost = new ManaCostBeingPaid(cost);
-        return payManaCost(cost, sa, ai, true, true, effect) != null;
+        final ManaCostBeingPaid copy = new ManaCostBeingPaid(cost);
+        return ai.getGame().getReplacementHandler().withStableCantHappenChecks(
+                () -> payManaCost(copy, sa, ai, true, true, effect) != null);
     }
     public static boolean canPayManaCost(final SpellAbility sa, final Player ai, final int extraMana, final boolean effect) {
         return canPayManaCost(sa.getPayCosts(), sa, ai, extraMana, effect);
@@ -124,7 +125,9 @@ public class ComputerUtilMana {
     }
 
     public static boolean canPayManaCost(final Cost cost, final SpellAbility sa, final Player ai, final int extraMana, final boolean effect) {
-        return payManaCost(cost, sa, ai, true, extraMana, true, effect);
+        // every mana source is asked whether it can be tapped, which searches the whole game
+        return ai.getGame().getReplacementHandler().withStableCantHappenChecks(
+                () -> payManaCost(cost, sa, ai, true, extraMana, true, effect));
     }
 
     public static boolean payManaCost(ManaCostBeingPaid cost, final SpellAbility sa, final Player ai, final boolean effect) {

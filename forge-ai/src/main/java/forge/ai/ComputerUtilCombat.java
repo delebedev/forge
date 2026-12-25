@@ -49,6 +49,9 @@ import forge.util.MyRandom;
 import forge.util.TextUtil;
 import forge.util.collect.FCollection;
 
+import org.apache.commons.lang3.tuple.Pair;
+
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -785,6 +788,22 @@ public class ComputerUtilCombat {
         return totalDamageOfBlockers(attacker, blockers) >= getDamageToKill(attacker, false);
     }
 
+    private static final Object BOARD_TRIGGERS = new Object();
+
+    /** The triggers of every card on the battlefield and in the command zones, for the caller to add to. */
+    private static FCollection<Trigger> boardTriggers(final Game game) {
+        return new FCollection<>(game.getReplacementHandler().rememberWhileStable(BOARD_TRIGGERS, () -> {
+            final FCollection<Trigger> triggers = new FCollection<>();
+            for (final Card card : game.getCardsIn(ZoneType.Battlefield)) {
+                triggers.addAll(card.getTriggers());
+            }
+            for (final Card card : game.getCardsIn(ZoneType.Command)) {
+                triggers.addAll(card.getTriggers());
+            }
+            return triggers;
+        }));
+    }
+
     /**
      * <p>
      * combatTriggerWillTrigger.
@@ -999,13 +1018,7 @@ public class ComputerUtilCombat {
             }
         }
 
-        final FCollection<Trigger> theTriggers = new FCollection<>();
-        for (Card card : game.getCardsIn(ZoneType.Battlefield)) {
-            theTriggers.addAll(card.getTriggers());
-        }
-        for (Card card : game.getCardsIn(ZoneType.Command)) {
-            theTriggers.addAll(card.getTriggers());
-        }
+        final FCollection<Trigger> theTriggers = boardTriggers(game);
         theTriggers.addAll(attacker.getTriggers());
         for (final Trigger trigger : theTriggers) {
             final Card source = trigger.getHostCard();
@@ -1108,13 +1121,7 @@ public class ComputerUtilCombat {
         }
 
         final Game game = attacker.getGame();
-        final FCollection<Trigger> theTriggers = new FCollection<>();
-        for (Card card : game.getCardsIn(ZoneType.Battlefield)) {
-            theTriggers.addAll(card.getTriggers());
-        }
-        for (Card card : game.getCardsIn(ZoneType.Command)) {
-            theTriggers.addAll(card.getTriggers());
-        }
+        final FCollection<Trigger> theTriggers = boardTriggers(game);
         theTriggers.addAll(attacker.getTriggers());
         for (final Trigger trigger : theTriggers) {
             final Card source = trigger.getHostCard();
@@ -1248,13 +1255,7 @@ public class ComputerUtilCombat {
         }
 
         final Game game = attacker.getGame();
-        final FCollection<Trigger> theTriggers = new FCollection<>();
-        for (Card card : game.getCardsIn(ZoneType.Battlefield)) {
-            theTriggers.addAll(card.getTriggers());
-        }
-        for (Card card : game.getCardsIn(ZoneType.Command)) {
-            theTriggers.addAll(card.getTriggers());
-        }
+        final FCollection<Trigger> theTriggers = boardTriggers(game);
         // if the defender has first strike and wither the attacker will deal
         // less damage than expected
         if (null != blocker) {
@@ -1458,13 +1459,7 @@ public class ComputerUtilCombat {
         }
 
         final Game game = attacker.getGame();
-        final FCollection<Trigger> theTriggers = new FCollection<>();
-        for (Card card : game.getCardsIn(ZoneType.Battlefield)) {
-            theTriggers.addAll(card.getTriggers());
-        }
-        for (Card card : game.getCardsIn(ZoneType.Command)) {
-            theTriggers.addAll(card.getTriggers());
-        }
+        final FCollection<Trigger> theTriggers = boardTriggers(game);
         if (blocker != null) {
             theTriggers.addAll(blocker.getTriggers());
         }
@@ -2399,52 +2394,55 @@ public class ComputerUtilCombat {
         return false;
     }
 
+    private record KeywordPumpsKey(Player controller) { }
+
+    /** The activated abilities on this player's battlefield that can give a creature a keyword during combat. */
+    private static List<Pair<Card, SpellAbility>> keywordPumps(final Player controller) {
+        return controller.getGame().getReplacementHandler().rememberWhileStable(new KeywordPumpsKey(controller), () -> {
+            final List<Pair<Card, SpellAbility>> pumps = new ArrayList<>();
+            for (final Card c : controller.getCardsIn(ZoneType.Battlefield)) {
+                for (final SpellAbility ability : c.getAllSpellAbilities()) {
+                    if (ability.isActivatedAbility() && ability.getApi() == ApiType.Pump && ability.hasParam("KW")
+                            && !ability.hasParam("ActivationPhases") && !ability.hasParam("SorcerySpeed")) {
+                        pumps.add(Pair.of(c, ability));
+                    }
+                }
+            }
+            return pumps;
+        });
+    }
+
     public final static boolean canGainKeyword(final Card combatant, final List<String> keywords, final Combat combat) {
     	final Player controller = combatant.getController();
-    	for (Card c : controller.getCardsIn(ZoneType.Battlefield)) {
-	    	for (SpellAbility ability : c.getAllSpellAbilities()) {
-	            if (!ability.isActivatedAbility()) {
-	                continue;
-	            }
-	            if (ability.getApi() != ApiType.Pump) {
-	                continue;
-	            }
-	
-	            if (ability.hasParam("ActivationPhases") || ability.hasParam("SorcerySpeed")) {
-	                continue;
-	            }
-	
-	            if (!ability.hasParam("KW")) {
-	                continue;
-	            }
-	            // keyword match first, canPayCost last
-	            boolean grants = false;
-	            for (String keyword : keywords) {
-	            	if (ability.getParam("KW").contains(keyword)) {
-	            		grants = true;
-	            		break;
-	            	}
-	            }
-	            if (!grants) {
-	                continue;
-	            }
-	            if (c != combatant) {
-	            	if (!ability.usesTargeting() || !ability.canTarget(combatant)) {
-	            		continue;
-	            	}
-	            	//the AI will will fail to predict tapping of attackers
-	            	if (controller.getGame().getPhaseHandler().isPlayerTurn(controller)) {
-		            	if (combat == null || !combat.isAttacking(combatant) || combat.isAttacking(c)) {
-		            		continue;
-		            	}
-	            	}
-
-	            }
-	            if (ComputerUtilCost.canPayCost(ability, controller, false)) {
-	                return true;
-	            }
-	        }
-    	}
+        for (final Pair<Card, SpellAbility> pump : keywordPumps(controller)) {
+            final Card c = pump.getLeft();
+            final SpellAbility ability = pump.getRight();
+            // keyword match first, canPayCost last
+            boolean grants = false;
+            for (String keyword : keywords) {
+                if (ability.getParam("KW").contains(keyword)) {
+                    grants = true;
+                    break;
+                }
+            }
+            if (!grants) {
+                continue;
+            }
+            if (c != combatant) {
+                if (!ability.usesTargeting() || !ability.canTarget(combatant)) {
+                    continue;
+                }
+                //the AI will will fail to predict tapping of attackers
+                if (controller.getGame().getPhaseHandler().isPlayerTurn(controller)) {
+                    if (combat == null || !combat.isAttacking(combatant) || combat.isAttacking(c)) {
+                        continue;
+                    }
+                }
+            }
+            if (ComputerUtilCost.canPayCost(ability, controller, false)) {
+                return true;
+            }
+        }
 
         return false;
     }

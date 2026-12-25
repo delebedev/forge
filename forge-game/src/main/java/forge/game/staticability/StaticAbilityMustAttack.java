@@ -55,7 +55,7 @@ public class StaticAbilityMustAttack {
      */
     public static List<StaticAbility> mustAttackSources(final Card attacker) {
         final List<StaticAbility> result = new ArrayList<>();
-        for (final Card ca : attacker.getGame().getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)) {
+        for (final Card ca : StaticAbilitySources.cardsWithMode(attacker.getGame(), StaticAbilityMode.MustAttack)) {
             for (final StaticAbility stAb : ca.getStaticAbilities()) {
                 if (!stAb.checkConditions(StaticAbilityMode.MustAttack)) {
                     continue;

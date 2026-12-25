@@ -1317,6 +1317,11 @@ public class AiAttackController {
      * @return a {@link forge.game.combat.Combat} object.
      */
     public final int declareAttackers(final Combat combat) {
+        // asks the same of every attacker and blocker; the game only changes when an attacker joins the combat, which forgets
+        return ai.getGame().getReplacementHandler().withStableCantHappenChecks(() -> declareAttackersInTurn(combat));
+    }
+
+    private int declareAttackersInTurn(final Combat combat) {
         final int aggression = declareAttackersOn(combat);
         final PlayerCollection others = ai.getOpponents();
         others.remove(defendingOpponent);

@@ -158,6 +158,25 @@ public class StaticLookaheadTest extends SimulationTest {
     }
 
     @Test
+    public void testBlitzIsOfferedBesideRippleAndCascade() {
+        Player[] p = new Player[1];
+        Game game = setup(p);
+        Card creature = addCardToZone("Air Elemental", p[0], ZoneType.Hand);
+        addCard("Thrumming Stone", p[0]); // ripple
+        addCard("Maelstrom Nexus", p[0]); // cascade
+        game.getAction().checkStateEffects(true);
+        AssertJUnit.assertTrue(GameActionUtil.getAlternativeCosts(creature.getFirstSpellAbility(), p[0], false).isEmpty());
+
+        addCard("Henzie \"Toolbox\" Torre", p[0]); // blitz
+        game.getAction().checkStateEffects(true);
+        AssertJUnit.assertEquals("blitz", 1, GameActionUtil.getAlternativeCosts(creature.getFirstSpellAbility(), p[0], false).size());
+
+        Card stackCreature = game.getAction().moveToStack(creature, null);
+        game.getAction().checkStateEffects(true);
+        AssertJUnit.assertTrue(stackCreature.hasKeyword("Cascade"));
+    }
+
+    @Test
     public void testLandEnteringUnderUrborgIsASwampAndEntersTappedWhenItShould() {
         Player[] p = new Player[1];
         Game game = setup(p);

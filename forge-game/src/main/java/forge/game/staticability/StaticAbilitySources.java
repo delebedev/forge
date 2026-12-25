@@ -1,0 +1,51 @@
+package forge.game.staticability;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import forge.game.Game;
+import forge.game.card.Card;
+import forge.game.zone.ZoneType;
+
+/**
+ * Finds the cards that have a static ability of one mode and can have it active. Combat asks for the same few modes for
+ * every pair of creatures, so inside {@link forge.game.replacement.ReplacementHandler#withStableCantHappenChecks} the
+ * board is searched once per mode. Whether an ability applies is never remembered: callers check its conditions.
+ */
+final class StaticAbilitySources {
+    private StaticAbilitySources() { }
+
+    /** The cards with a static ability of this mode, in board order. The caller must not change the list. */
+    static List<Card> cardsWithMode(final Game game, final StaticAbilityMode mode) {
+        return game.getReplacementHandler().rememberWhileStable(mode, () -> {
+            final List<Card> result = new ArrayList<>();
+            for (final Card ca : game.getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)) {
+                if (hasMode(ca, mode)) {
+                    result.add(ca);
+                }
+            }
+            return result;
+        });
+    }
+
+    /** As cardsWithMode, with {@code card} last when it is not among the cards searched. */
+    static List<Card> cardsWithModeAnd(final Card card, final StaticAbilityMode mode) {
+        final Game game = card.getGame();
+        final List<Card> board = cardsWithMode(game, mode);
+        if (!hasMode(card, mode) || game.getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES).contains(card)) {
+            return board;
+        }
+        final List<Card> result = new ArrayList<>(board);
+        result.add(card);
+        return result;
+    }
+
+    private static boolean hasMode(final Card card, final StaticAbilityMode mode) {
+        for (final StaticAbility stAb : card.getStaticAbilities()) {
+            if (stAb.checkMode(mode)) {
+                return true;
+            }
+        }
+        return false;
+    }
+}
