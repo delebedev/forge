@@ -7,12 +7,14 @@ public class StaticAbilityCantPreventDamage {
 
     // target is null when the caller only knows the source (AI forecasts)
     public static boolean cantPreventDamage(final Card source, final GameEntity target, final boolean isCombat) {
-        for (final StaticAbility stAb : StaticAbilitySources.withModeAnd(StaticAbilityMode.CantPreventDamage, source)) {
-            if (!stAb.checkConditions(StaticAbilityMode.CantPreventDamage)) {
-                continue;
-            }
-            if (applyCantPreventDamage(stAb, source, target, isCombat)) {
-                return true;
+        for (final Card ca : StaticAbilitySources.cardsWithModeAnd(source, StaticAbilityMode.CantPreventDamage)) {
+            for (final StaticAbility stAb : ca.getStaticAbilities()) {
+                if (!stAb.checkConditions(StaticAbilityMode.CantPreventDamage)) {
+                    continue;
+                }
+                if (applyCantPreventDamage(stAb, source, target, isCombat)) {
+                    return true;
+                }
             }
         }
         return false;

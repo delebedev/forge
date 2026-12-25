@@ -6,13 +6,15 @@ import forge.game.card.Card;
 public class StaticAbilityCombatDamageNegatePower {
     public static boolean combatDamageNegatePower(final Card card)  {
         final Game game = card.getGame();
-        for (final StaticAbility stAb : StaticAbilitySources.withMode(game, StaticAbilityMode.CombatDamageNegatePower)) {
-            if (!stAb.checkConditions(StaticAbilityMode.CombatDamageNegatePower)) {
-                continue;
-            }
+        for (final Card ca : StaticAbilitySources.cardsWithMode(game, StaticAbilityMode.CombatDamageNegatePower)) {
+            for (final StaticAbility stAb : ca.getStaticAbilities()) {
+                if (!stAb.checkConditions(StaticAbilityMode.CombatDamageNegatePower)) {
+                    continue;
+                }
 
-            if (applyCombatDamageNegatePowerAbility(stAb, card)) {
-                return true;
+                if (applyCombatDamageNegatePowerAbility(stAb, card)) {
+                    return true;
+                }
             }
         }
         return false;

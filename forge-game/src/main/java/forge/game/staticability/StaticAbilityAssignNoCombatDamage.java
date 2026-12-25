@@ -5,12 +5,14 @@ import forge.game.card.Card;
 public class StaticAbilityAssignNoCombatDamage {
 
     public static boolean assignNoCombatDamage(final Card card) {
-        for (final StaticAbility stAb : StaticAbilitySources.withModeAnd(StaticAbilityMode.AssignNoCombatDamage, card)) {
-            if (!stAb.checkConditions(StaticAbilityMode.AssignNoCombatDamage)) {
-                continue;
-            }
-            if (applyAssignNoCombatDamage(stAb, card)) {
-                return true;
+        for (final Card ca : StaticAbilitySources.cardsWithModeAnd(card, StaticAbilityMode.AssignNoCombatDamage)) {
+            for (final StaticAbility stAb : ca.getStaticAbilities()) {
+                if (!stAb.checkConditions(StaticAbilityMode.AssignNoCombatDamage)) {
+                    continue;
+                }
+                if (applyAssignNoCombatDamage(stAb, card)) {
+                    return true;
+                }
             }
         }
         return false;

@@ -7,13 +7,15 @@ public class StaticAbilityCantRegenerate {
 
     public static boolean cantRegenerate(final Card card)  {
         final Game game = card.getGame();
-        for (final StaticAbility stAb : StaticAbilitySources.withMode(game, StaticAbilityMode.CantRegenerate)) {
-            if (!stAb.checkConditions(StaticAbilityMode.CantRegenerate)) {
-                continue;
-            }
+        for (final Card ca : StaticAbilitySources.cardsWithMode(game, StaticAbilityMode.CantRegenerate)) {
+            for (final StaticAbility stAb : ca.getStaticAbilities()) {
+                if (!stAb.checkConditions(StaticAbilityMode.CantRegenerate)) {
+                    continue;
+                }
 
-            if (applyCantRegenerateAbility(stAb, card)) {
-                return true;
+                if (applyCantRegenerateAbility(stAb, card)) {
+                    return true;
+                }
             }
         }
         return false;

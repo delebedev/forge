@@ -132,6 +132,14 @@ public class Combat {
         return gc == null || gc == this;   // only skip while ANOTHER combat is the real one
     }
 
+    /** Who attacks in the game's own combat decides what can pay, so searches remembered before are out of date. */
+    private void forgetIfGameCombat() {
+        final Game game = getAttackingPlayer().getGame();
+        if (game.getCombat() == this) {
+            game.getReplacementHandler().forgetCantHappenChecks();
+        }
+    }
+
     public void initConstraints() {
         attackableEntries.get().clear();
         // Create keys for all possible attack targets
@@ -296,6 +304,7 @@ public class Combat {
         } else {
             band.addAttacker(c);
         }
+        forgetIfGameCombat();
         if (isRealCombat()) {
             c.updateAttackingForView();
         }
@@ -648,6 +657,7 @@ public class Combat {
         if (ab != null) {
             unregisterAttacker(c, ab);
             ab.removeAttacker(c);
+            forgetIfGameCombat();
             if (isRealCombat()) {
                 c.updateAttackingForView();
             }

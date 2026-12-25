@@ -11,17 +11,19 @@ public class StaticAbilityAssignCombatDamageAsUnblocked {
 
     public static boolean assignCombatDamageAsUnblocked(final Card card, final boolean optional)  {
         final Game game = card.getGame();
-        for (final StaticAbility stAb : StaticAbilitySources.withMode(game, StaticAbilityMode.AssignCombatDamageAsUnblocked)) {
-            if (!stAb.checkConditions(StaticAbilityMode.AssignCombatDamageAsUnblocked)) {
-                continue;
-            }
+        for (final Card ca : StaticAbilitySources.cardsWithMode(game, StaticAbilityMode.AssignCombatDamageAsUnblocked)) {
+            for (final StaticAbility stAb : ca.getStaticAbilities()) {
+                if (!stAb.checkConditions(StaticAbilityMode.AssignCombatDamageAsUnblocked)) {
+                    continue;
+                }
 
-            if (stAb.hasParam("Optional") != optional) {
-                continue;
-            }
+                if (stAb.hasParam("Optional") != optional) {
+                    continue;
+                }
 
-            if (applyAssignCombatDamageAsUnblocked(stAb, card)) {
-                return true;
+                if (applyAssignCombatDamageAsUnblocked(stAb, card)) {
+                    return true;
+                }
             }
         }
         return false;

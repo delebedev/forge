@@ -16,17 +16,20 @@ import forge.game.ability.AbilityKey;
 import forge.game.Game;
 import forge.game.card.Card;
 import forge.game.card.CardCopyService;
+import forge.game.combat.Combat;
 import forge.game.combat.CombatUtil;
 import forge.game.event.GameEventTurnEnded;
+import forge.game.phase.PhaseType;
 import forge.game.player.Player;
-import forge.game.staticability.StaticAbility;
-import forge.game.staticability.StaticAbilityMode;
-import forge.game.staticability.StaticAbilitySources;
+import forge.game.staticability.StaticAbilityCantAttackBlock;
+import forge.game.trigger.TriggerHandler;
+import forge.game.zone.ZoneType;
 
 /**
- * ReplacementHandler.withStableCantHappenChecks remembers Tap and Untap "can't happen" verdicts while the game does
- * not change. Each test changes the game silently (adding an effect directly, without an event) to tell a remembered
- * verdict from a fresh one, then checks which kinds of change make the handler ask again.
+ * Inside ReplacementHandler.withStableCantHappenChecks the searches for replacement effects, static abilities, triggers,
+ * keyword pumps and mana sources, and the Tap and Untap "can't happen" verdicts, are remembered while the game does not
+ * change. Each test changes the game silently (adding an effect directly, without an event) to tell a remembered answer
+ * from a fresh one, then checks which kinds of change make the handler ask again.
  */
 public class StableCantHappenChecksTest extends AITest {
 
@@ -231,16 +234,60 @@ public class StableCantHappenChecksTest extends AITest {
     public void aCopyInCombatStandsInForItsCard() {
         Game game = initAndCreateGame();
         Player p = game.getPlayers().get(1);
-        Card first = addCard("Ornithopter", p);
-        Card second = addCard("Ornithopter", p);
-        first.addStaticAbility("Mode$ CantBlock | ValidCard$ Creature | Description$ First.");
-        second.addStaticAbility("Mode$ CantBlock | ValidCard$ Creature | Description$ Second.");
-        Card copy = CardCopyService.getLKICopy(second);
+        Card bears = addCard("Grizzly Bears", p);
+        Card copy = CardCopyService.getLKICopy(bears);
+        bears.addStaticAbility("Mode$ CantBlock | ValidCard$ Creature | Description$ Creatures can't block.");
 
-        List<StaticAbility> found = StaticAbilitySources.withModeFirst(StaticAbilityMode.CantBlock, copy);
-        AssertJUnit.assertEquals("each card once", 2, found.size());
-        AssertJUnit.assertSame("the copy is asked first", copy, found.get(0).getHostCard());
-        AssertJUnit.assertSame(first, found.get(1).getHostCard());
+        AssertJUnit.assertTrue(StaticAbilityCantAttackBlock.cantBlock(bears));
+        AssertJUnit.assertFalse("the copy is asked instead of its card", StaticAbilityCantAttackBlock.cantBlock(copy));
+    }
+
+    @Test
+    public void aDeclaredAttackerNoLongerPays() {
+        Game game = initAndCreateGame();
+        Player ai = game.getPlayers().get(1);
+        Card elves = addCard("Llanowar Elves", ai);
+        elves.setSickness(false);
+        game.getPhaseHandler().devModeSet(PhaseType.COMBAT_DECLARE_ATTACKERS, ai);
+        Combat combat = new Combat(ai);
+        game.getPhaseHandler().setCombat(combat);
+
+        game.getReplacementHandler().withStableCantHappenChecks(() -> {
+            AssertJUnit.assertTrue(ComputerUtilMana.getAvailableManaSources(ai, true).contains(elves));
+            combat.addAttacker(elves, game.getPlayers().get(0));
+            AssertJUnit.assertFalse("it will be tapped", ComputerUtilMana.getAvailableManaSources(ai, true).contains(elves));
+            combat.removeFromCombat(elves);
+            AssertJUnit.assertTrue(ComputerUtilMana.getAvailableManaSources(ai, true).contains(elves));
+            return null;
+        });
+    }
+
+    @Test
+    public void triggersAreCollectedAgainAfterAChange() {
+        Game game = initAndCreateGame();
+        Player p = game.getPlayers().get(1);
+        Card attacker = addCard("Grizzly Bears", game.getPlayers().get(0));
+        Card absent = addCardToZone("Grizzly Bears", game.getPlayers().get(0), ZoneType.Hand);
+        Card blocker = addCard("Grizzly Bears", p);
+        Card host = addCard("Ornithopter", p);
+        game.getPhaseHandler().setCombat(new Combat(game.getPlayers().get(0)));
+        addBlockPump(absent, "Hand");
+
+        game.getReplacementHandler().withStableCantHappenChecks(() -> {
+            AssertJUnit.assertEquals(2, ComputerUtilCombat.predictPowerBonusOfBlocker(absent, blocker, true));
+            AssertJUnit.assertEquals("another attacker's trigger is not kept", 0, ComputerUtilCombat.predictPowerBonusOfBlocker(attacker, blocker, true));
+            addBlockPump(host, "Battlefield");
+            AssertJUnit.assertEquals("remembered while nothing happened", 0, ComputerUtilCombat.predictPowerBonusOfBlocker(attacker, blocker, true));
+            game.fireEvent(new GameEventTurnEnded());
+            AssertJUnit.assertEquals(2, ComputerUtilCombat.predictPowerBonusOfBlocker(attacker, blocker, true));
+            return null;
+        });
+    }
+
+    private static void addBlockPump(Card host, String zone) {
+        host.setSVar("TrigPump", "DB$ Pump | Defined$ TriggeredBlocker | NumAtt$ 2");
+        host.addTrigger(TriggerHandler.parseTrigger("Mode$ Blocks | ValidCard$ Creature | TriggerZones$ " + zone
+                + " | Execute$ TrigPump | TriggerDescription$ Blocking creatures get +2/+0.", host, true));
     }
 
     @Test

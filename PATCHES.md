@@ -148,13 +148,13 @@ Upstream base: `660b3aaef61609545c680090407009683e2f8506`
 - Remove when: hosts stop asking for every ability at each priority.
 
 ### Combat predictions and payment checks share their board searches
-- Files: `StaticAbilitySources.java`, `StableCantHappenChecks.java`, `ReplacementHandler.java`, `GameEntity.java`, `CardState.java`, `StaticAbilityAssignCombatDamageAsUnblocked.java`, `StaticAbilityAssignNoCombatDamage.java`, `StaticAbilityBlockRestrict.java`, `StaticAbilityCantAttackBlock.java`, `StaticAbilityCantPreventDamage.java`, `StaticAbilityCantRegenerate.java`, `StaticAbilityCombatDamageNegatePower.java`, `StaticAbilityCombatDamageToughness.java`, `StaticAbilityMustAttack.java`, `StaticAbilityWitherDamage.java`, `ComputerUtil.java`, `ComputerUtilCombat.java`, `ComputerUtilMana.java`, `AiAttackController.java`, `IterableUtil.java`
-- Why: the AI predicts the coming combats many times while it picks a spell, and each pair of creatures searched the whole board for the same few abilities. AI turns on four-player boards of 50 to 70 permanents took 30 s and more in a browser. Only the searches are shared, inside `withStableCantHappenChecks()`: whether an ability applies is asked every time, so choices and random draws stay the same.
+- Files: `StaticAbilitySources.java`, `StableCantHappenChecks.java`, `ReplacementHandler.java`, `GameEntity.java`, `CardState.java`, `StaticAbilityAssignCombatDamageAsUnblocked.java`, `StaticAbilityAssignNoCombatDamage.java`, `StaticAbilityBlockRestrict.java`, `StaticAbilityCantAttackBlock.java`, `StaticAbilityCantPreventDamage.java`, `StaticAbilityCantRegenerate.java`, `StaticAbilityCombatDamageNegatePower.java`, `StaticAbilityCombatDamageToughness.java`, `StaticAbilityMustAttack.java`, `StaticAbilityWitherDamage.java`, `ComputerUtil.java`, `ComputerUtilCombat.java`, `ComputerUtilMana.java`, `AiAttackController.java`, `Combat.java`, `IterableUtil.java`
+- Why: the AI predicts the coming combats many times while it picks a spell, and each pair of creatures searched the whole board for the same few abilities. AI turns on four-player boards of 50 to 70 permanents took 30 s and more in a browser. The searches are shared only inside `withStableCantHappenChecks()`, and whether an ability applies is asked every time, so choices and random draws stay the same. Two smaller savings apply everywhere: `CardState` remembers which replacement effects a card's types give it, and `IterableUtil` filters without streams.
 - Remove when: those boards are as fast on upstream.
 
 ### Looking for ways to cast a spell skips effects that cannot add one
-- Files: `GameAction.java`, `GameActionUtil.java`
-- Why: with any effect that grants an ability to spells, upstream runs two full static ability checks for every card the player might cast. Effects that only grant ripple, cascade or the like never change how a spell can be cast.
+- Files: `CastLookahead.java`, `GameActionUtil.java`
+- Why: with any effect that grants an ability to spells, upstream runs two full static ability checks for every card the player might cast. Effects that only grant ripple, cascade or the like never change how a spell can be cast. Upstream also runs them for every card with another form (another face, face down, bestowed); they are skipped when no effect tells the two forms apart.
 - Remove when: upstream makes that check cheap.
 
 ### Huge counter amounts skip triggers nobody has

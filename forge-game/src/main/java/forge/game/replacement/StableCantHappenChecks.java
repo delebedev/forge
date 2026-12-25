@@ -15,10 +15,16 @@ import forge.game.zone.Zone;
 import forge.util.collect.FCollectionView;
 
 /**
- * Remembers whether cards can become tapped or untapped while a caller asks the same questions many times and the game
- * does not change, such as a batch of payability probes: each probe asks it of every mana source of the player, and each
- * answer is a scan of the game's replacement effects. Any game event, static ability check or replacement run forgets
- * what was remembered, so a probe that changes the game and restores it gets fresh answers.
+ * Remembers what the game was searched for while a caller asks the same questions many times and the game does not
+ * change, such as a batch of payability probes or a combat prediction. Inside {@link #run} that is:
+ * <ul>
+ * <li>the list of replacement effects that getReplacementList would try, for any event except Moved;
+ * <li>whether a card can become tapped or untapped;
+ * <li>what callers keep with {@link #remember}, such as the cards with a static ability of one mode.
+ * </ul>
+ * Apart from the tap and untap answers, whether an effect applies is asked every time. Any game event, static ability
+ * check, replacement run or change of the attackers forgets what was remembered, so a probe that changes the game and
+ * restores it gets fresh answers.
  */
 final class StableCantHappenChecks {
     private final Game game;

@@ -7,12 +7,14 @@ public class StaticAbilityWitherDamage {
 
     static public boolean isWitherDamage(Card source) {
         final Game game = source.getGame();
-        for (final StaticAbility stAb : StaticAbilitySources.withMode(game, StaticAbilityMode.WitherDamage)) {
-            if (!stAb.checkConditions(StaticAbilityMode.WitherDamage)) {
-                continue;
-            }
-            if (applyWitherDamageAbility(stAb, source)) {
-                return true;
+        for (final Card ca : StaticAbilitySources.cardsWithMode(game, StaticAbilityMode.WitherDamage)) {
+            for (final StaticAbility stAb : ca.getStaticAbilities()) {
+                if (!stAb.checkConditions(StaticAbilityMode.WitherDamage)) {
+                    continue;
+                }
+                if (applyWitherDamageAbility(stAb, source)) {
+                    return true;
+                }
             }
         }
         return false;

@@ -102,7 +102,7 @@ public final class GameActionUtil {
             if (newHost != null) {
                 // this check and the reset below are full static checks: skip both when they provably change nothing
                 lkicheck = newHost.clearStaticChangedCardKeywords(false)
-                        || game.getAction().canStaticsTellApart(newHost, source);
+                        || CastLookahead.canStaticsTellApart(game, newHost, source);
                 source = newHost;
             }
 
@@ -253,7 +253,7 @@ public final class GameActionUtil {
                 Card stackCopy = source;
                 boolean checkOnStack = source.isLKI()
                         ? game.getAction().hasStaticAbilityAffectingZone(ZoneType.Stack, StaticAbilityLayer.ABILITIES)
-                        : game.getAction().canStaticsChangeHowToCast();
+                        : CastLookahead.canStaticsChangeHowToCast(game);
                 if (checkOnStack) {
                     if (!source.isLKI()) {
                         stackCopy = CardCopyService.getLKICopy(source);
