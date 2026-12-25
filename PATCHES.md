@@ -278,6 +278,11 @@ Upstream base: `16a4481bfee22f3f9a43fc8a709b990ca57794bc`
 - Why: the AI spent every spare white mana on Akiri with no equipped creature. `ActivationGuard.chooseCard()` is no longer reached; carry upstream changes to it into `ChooseFromNothing`.
 - Remove when: `ChooseCardAiTest` passes on upstream.
 
+### AI doesn't pay to choose the same card again
+- Files: `ChooseCardAi.java`, `ChooseFromNothing.java`, `ActivationGuard.java`
+- Why: the AI paid life to Koh, the Face Stealer again and again for the card it had already chosen.
+- Remove when: `ChooseCardAiTest.kohPaysOnceForTheSameCard` passes on upstream.
+
 ### A Background can't be the only commander
 - Files: `DeckFormat.java`
 - Why: such a deck passed the check.
