@@ -2,6 +2,7 @@ package forge.game.cost;
 
 import forge.game.ability.effects.RollDiceEffect;
 import forge.game.card.Card;
+import forge.game.event.GameEventDieResult;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
 import forge.game.staticability.StaticAbility;
@@ -125,6 +126,7 @@ public class CostRemoveStoredRoll extends CostPart {
         List<StaticAbility> modsUsed = new ArrayList<>();
         String message = Localizer.getInstance().getMessage("lblChooseAbilityToPlay");
         RollDiceEffect.doModifications(message, storedResults, RollDiceReroll, controller, payer, modsUsed);
+        final boolean rerolled = !modsUsed.isEmpty();
         RollDiceEffect.doModifications(message, storedResults, RollDiceIncrement, controller, payer, modsUsed);
         RollDiceEffect.doModifications(message, storedResults, RollDiceReplace, controller, payer, modsUsed);
         modsUsed.removeIf(st -> !st.hasParam("Cost"));
@@ -138,6 +140,10 @@ public class CostRemoveStoredRoll extends CostPart {
             hostCard.setSVar(resultSVar, Integer.toString(storedResults.get(0).getModifiedValue()));
         } else {
             sa.setSVar(resultSVar, Integer.toString(storedResults.get(0).getModifiedValue()));
+        }
+        if (rerolled) {
+            RollDiceEffect.DieRollResult die = storedResults.get(0);
+            hostCard.getGame().fireEvent(new GameEventDieResult(die.getPlayer(), sa, sides, die.getNaturalValue(), die.getModifiedValue(), false));
         }
         return true;
     }

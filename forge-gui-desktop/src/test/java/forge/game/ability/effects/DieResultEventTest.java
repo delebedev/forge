@@ -5,17 +5,16 @@ import forge.ai.AITest;
 import forge.ai.PlayerControllerAi;
 import forge.game.Game;
 import forge.game.PlanarDice;
+import forge.game.ability.AbilityFactory;
 import forge.game.ability.AbilityUtils;
 import forge.game.ability.ApiType;
 import forge.game.ability.effects.RollDiceEffect.DieRollResult;
 import forge.game.card.Card;
-import forge.game.cost.Cost;
 import forge.game.event.GameEventDieResult;
 import forge.game.event.GameEventRollDie;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
-import forge.game.staticability.StaticAbility;
 import forge.game.zone.ZoneType;
 import forge.util.MyRandom;
 import org.testng.annotations.BeforeMethod;
@@ -35,7 +34,7 @@ public class DieResultEventTest extends AITest {
 
     public static final class Recorder {
         private final List<Integer> thrown = new ArrayList<>();
-        private final List<GameEventDieResult> results = new ArrayList<>();
+        final List<GameEventDieResult> results = new ArrayList<>();
 
         @Subscribe
         public void thrown(final GameEventRollDie event) {
@@ -48,28 +47,20 @@ public class DieResultEventTest extends AITest {
         }
     }
 
-    /** Rerolls the lowest die once, with the first card that offers it. */
-    private static final class RerollsOnce extends PlayerControllerAi {
-        private boolean done;
-
-        RerollsOnce(final Game game, final Player player) {
+    /** Swaps the first die with the power of the card that offers it. */
+    private static final class SwapsPower extends PlayerControllerAi {
+        SwapsPower(final Game game, final Player player) {
             super(game, player, player.getLobbyPlayer());
         }
 
         @Override
-        public StaticAbility chooseAbilityToModifyWith(final List<StaticAbility> abilities, final String message) {
-            return done ? null : abilities.get(0);
+        public DieRollResult chooseRollToSwap(final List<DieRollResult> rolls) {
+            return rolls.get(0);
         }
 
         @Override
-        public List<DieRollResult> chooseDiceToReroll(final List<DieRollResult> rolls, final int min, final int max) {
-            return List.of(rolls.get(0));
-        }
-
-        @Override
-        public boolean payCostDuringRoll(final Cost cost, final SpellAbility sa) {
-            done = true;
-            return true;
+        public String chooseRollSwapValue(final List<String> swapChoices, final Integer currentResult, final int power, final int toughness) {
+            return swapChoices.get(0);
         }
     }
 
@@ -86,22 +77,26 @@ public class DieResultEventTest extends AITest {
         game.subscribeToEvents(recorder);
     }
 
-    /** Resolves the card's roll with a random stream whose first two dice come up high, then low. */
     private SpellAbility roll(final Card card, final int sides) {
         for (final SpellAbility sa : card.getSpellAbilities()) {
             if (sa.getApi() == ApiType.RollDice) {
-                sa.setActivatingPlayer(you);
-                long seed = 0;
-                Random probe = new Random(seed);
-                while (probe.nextInt(sides) <= probe.nextInt(sides)) {
-                    probe = new Random(++seed);
-                }
-                MyRandom.setRandom(new Random(seed));
-                AbilityUtils.resolve(sa);
-                return sa;
+                return roll(sa, sides);
             }
         }
         throw new AssertionError(card + " rolls no dice");
+    }
+
+    /** Resolves the ability with a random stream whose first two dice come up high, then low. */
+    private SpellAbility roll(final SpellAbility sa, final int sides) {
+        sa.setActivatingPlayer(you);
+        long seed = 0;
+        Random probe = new Random(seed);
+        while (probe.nextInt(sides) <= probe.nextInt(sides)) {
+            probe = new Random(++seed);
+        }
+        MyRandom.setRandom(new Random(seed));
+        AbilityUtils.resolve(sa);
+        return sa;
     }
 
     private void assertDie(final GameEventDieResult die, final SpellAbility source, final int sides, final int natural, final int result, final boolean ignored) {
@@ -158,7 +153,7 @@ public class DieResultEventTest extends AITest {
     @Test
     public void aRerolledDieReportsOnlyItsNewNumber() {
         addCard("Wall of Fortune", you);
-        you.dangerouslySetController(new RerollsOnce(game, you));
+        you.dangerouslySetController(new StoredDiceTest.Rerolls(game, you));
         final SpellAbility source = roll(addCardToZone("Pair o' Dice Lost", you, ZoneType.Graveyard), 6);
 
         // The second die was the lower one, so it is the one rerolled.
@@ -167,6 +162,68 @@ public class DieResultEventTest extends AITest {
         assertEquals(recorder.results.size(), 2);
         assertDie(recorder.results.get(0), source, 6, thrown.get(0), thrown.get(0), false);
         assertDie(recorder.results.get(1), source, 6, thrown.get(2), thrown.get(2), false);
+    }
+
+    @Test
+    public void aDieAnotherPlayerRerollsIsTheirs() {
+        final Player opponent = game.getPlayers().get(0);
+        addCard("Pippa, Duchess of Dice", you).setSickness(false);
+        you.dangerouslySetController(new StoredDiceTest.Rerolls(game, you));
+        RollDiceEffect.rollDiceForPlayer(null, opponent, 1, 6);
+
+        assertEquals(recorder.results.size(), 1);
+        assertEquals(recorder.results.get(0).roller(), you.getView());
+        assertEquals(recorder.results.get(0).result(), (int) recorder.thrown.get(1));
+    }
+
+    @Test
+    public void aSwappedResultKeepsTheNumberThrown() {
+        final Card whacker = addCard("Vedalken Squirrel-Whacker", you);
+        whacker.addNewPT(9, 9, game.getNextTimestamp(), 0);
+        you.dangerouslySetController(new SwapsPower(game, you));
+        final SpellAbility source = roll(addCard("Pippa, Duchess of Dice", you), 6);
+
+        assertEquals(recorder.results.size(), 1);
+        assertDie(recorder.results.get(0), source, 6, recorder.thrown.get(0), 9, false);
+    }
+
+    @Test
+    public void theDieUseHighestRollDropsIsIgnored() {
+        final Card card = addCard("Island", you);
+        final SpellAbility source = roll(AbilityFactory.getAbility("DB$ RollDice | Sides$ 20 | Amount$ 2 | UseHighestRoll$ True", card), 20);
+
+        final List<Integer> thrown = recorder.thrown;
+        assertEquals(recorder.results.size(), 2);
+        assertDie(recorder.results.get(0), source, 20, thrown.get(0), thrown.get(0), false);
+        assertDie(recorder.results.get(1), source, 20, thrown.get(1), thrown.get(1), true);
+    }
+
+    @Test
+    public void aSubAbilitysRollNamesTheRoot() {
+        final Card card = addCard("Island", you);
+        card.setSVar("Roll", "DB$ RollDice | Sides$ 6");
+        final SpellAbility root = roll(AbilityFactory.getAbility("DB$ GainLife | LifeAmount$ 1 | SubAbility$ Roll", card), 6);
+
+        assertEquals(recorder.results.size(), 1);
+        assertEquals(root.getSubAbility().getApi(), ApiType.RollDice);
+        assertEquals(recorder.results.get(0).sa().getId(), root.getId());
+    }
+
+    @Test
+    public void theResultComesBeforeTriggersForRolling() {
+        addCard("Brazen Dwarf", you);
+        game.getAction().checkStateEffects(true);
+        final List<Boolean> triggered = new ArrayList<>();
+        game.subscribeToEvents(new Object() {
+            @Subscribe
+            public void result(final GameEventDieResult event) {
+                triggered.add(game.getStack().hasSimultaneousStackEntries());
+            }
+        });
+        RollDiceEffect.rollDiceForPlayer(null, you, 1, 6);
+
+        assertEquals(triggered, List.of(false));
+        assertTrue(game.getStack().hasSimultaneousStackEntries());
     }
 
     @Test
