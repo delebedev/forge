@@ -1115,6 +1115,13 @@ public class AiBlockController {
      * @param possibleBlockers list of blockers to be considered
      */
     private void assignBlockers(final Combat combat, List<Card> possibleBlockers) {
+        TransformPayments.remember(() -> {
+            assignBlockersInPrediction(combat, possibleBlockers);
+            return null;
+        });
+    }
+
+    private void assignBlockersInPrediction(final Combat combat, List<Card> possibleBlockers) {
         if (attackers.isEmpty()) {
             return;
         }

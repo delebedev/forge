@@ -308,6 +308,11 @@ Upstream base: `16a4481bfee22f3f9a43fc8a709b990ca57794bc`
 - Why: rerolling an opponent's Die token used its controller's reroll abilities, uninstalling one stored result erased them all, a Die copy with no results left threw while its power was computed, and a die taken over by a reroll got the wrong "third die each turn" number.
 - Remove when: `StoredDiceTest` passes on upstream.
 
+### AI remembers whether a creature can pay to transform
+- Files: `TransformPayments.java`, `ComputerUtilCombat.java`, `AiBlockController.java`, `AiAttackController.java`
+- Why: combat predictions asked this for every pair of creatures. With Aang, Swift Savior each answer predicts all blocks again, so spell and attack decisions on large boards reached the AI's time limit. Now each prediction asks once per creature, and planning that payment ignores other transforms.
+- Remove when: `AiTransformPaymentTest` passes on upstream.
+
 ## Automatic mana payment
 
 The largest patch, and the one most likely to conflict. Read the payment rule in `AGENTS.md` before extending it. Each entry goes when its tests pass with upstream's `ComputerUtilMana`; the test names say which board each one covers.
