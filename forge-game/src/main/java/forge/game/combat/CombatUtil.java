@@ -966,7 +966,7 @@ public class CombatUtil {
             String keyword = inst.getOriginal();
             // MustBeBlockedBy <valid>
             if (keyword.startsWith(LURES_VALID + " ")) {
-                final String valid = keyword.substring(LURES_VALID + " ".length());
+                final String valid = keyword.substring(LURES_VALID.length() + 1);
                 if (blocker.isValid(valid, null, null, null) &&
                         CardLists.getValidCardCount(blockers, valid, null, null, null) == 0) {
                     return false;
