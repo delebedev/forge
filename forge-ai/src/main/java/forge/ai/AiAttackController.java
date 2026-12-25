@@ -1319,7 +1319,8 @@ public class AiAttackController {
      */
     public final int declareAttackers(final Combat combat) {
         // asks the same of every attacker and blocker; the game only changes when an attacker joins the combat, which forgets
-        return ai.getGame().getReplacementHandler().withStableCantHappenChecks(() -> declareAttackersInTurn(combat));
+        return ai.getGame().getReplacementHandler().withStableCantHappenChecks(
+                () -> TransformPayments.remember(() -> declareAttackersInTurn(combat)));
     }
 
     private int declareAttackersInTurn(final Combat combat) {

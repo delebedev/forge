@@ -2455,7 +2455,7 @@ public class ComputerUtilCombat {
     public final static Card canTransform(Card original) {
         if (original.isTransformable() && !original.isInAlternateState()) {
             for (SpellAbility sa : original.getSpellAbilities()) {
-                if (sa.getApi() == ApiType.SetState && ComputerUtilCost.canPayCost(sa, original.getController(), false)) {
+                if (sa.getApi() == ApiType.SetState && TransformPayments.canPay(original, sa)) {
                     Card transformed = CardCopyService.getLKICopy(original);
                     transformed.getCurrentState().copyFrom(original.getAlternateState(), true);
                     transformed.updateStateForView();
