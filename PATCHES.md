@@ -132,6 +132,11 @@ Upstream base: `16a4481bfee22f3f9a43fc8a709b990ca57794bc`
 - Why: a browser build can't afford to list 30,000 script names from the ZIP at each start. Without a valid index the reader scans as upstream does.
 - Remove when: card loading in the browser build is fast enough without it.
 
+### A random card name is picked without reading every card
+- Files: `CardFaceIndex.java`, `CardStorageReader.java`, `StaticData.java`, `ChooseCardNameEffect.java`
+- Why: with cards loaded on demand, an effect that names a random card first read every script, which stopped a browser game for 14 to 20 seconds, and up to a minute on a busy machine. The index now also holds each face's types and mana cost, so the filter needs no scripts.
+- Remove when: `RandomCardNameLazyLoadingTest` passes on upstream.
+
 ### Dependency loops are found without jgrapht
 - Files: `GameAction.java`, `forge-game/pom.xml`
 - Why: the browser build can't link jgrapht 1.5.2: it needs `Constructor.canAccess`, which TeaVM does not have.
@@ -297,6 +302,16 @@ Upstream base: `16a4481bfee22f3f9a43fc8a709b990ca57794bc`
 - Files: `CardDb.java`
 - Why: with cards loaded on demand, `contains()` denied cards that had not been read yet, so deck imports lost them.
 - Remove when: `DeckRecognizerLazyLoadingTest` passes on upstream.
+
+### A card without a printing loads on demand
+- Files: `StaticData.java`, `CardDb.java`
+- Why: about 20 cards, such as Goblin Bruiser, are in no edition file. A full load gives them the unknown edition; loading one on demand did not, so it could be in neither a deck nor a game.
+- Remove when: `CardDbLazyCardLoadingCardMockTestCase.cardWithoutAPrintingLoadsOnDemand` passes on upstream.
+
+### A deck line can name a card with words in parentheses
+- Files: `DeckRecognizer.java`
+- Why: "B.O.B. (Bevy of Beebles)" was not recognised as a card name, so a deck with it was refused.
+- Remove when: `DeckRecognizerTest.testCardNameEndingInParentheses` passes on upstream.
 
 ### Card scripts
 - Files: `wizards_staff.txt`, `hulkbuster_armor.txt`, `bilbos_ring.txt`, `mjolnir_hammer_of_thor.txt`, `viconia_nightsingers_disciple.txt`

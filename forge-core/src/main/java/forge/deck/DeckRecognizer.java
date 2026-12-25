@@ -508,7 +508,8 @@ public class DeckRecognizer {
     // "?" is part of several card names, e.g. "Continue?", "When Will You Learn?" and
     // "Which of You Burns Brightest?", none of which could be imported before.
     // Underscores are part of a card name in Unfinity, as in "_____ Goblin".
-    public static final String REX_CARD_NAME = String.format("(\\[)?(?<%s>[_a-zA-Z0-9à-ÿÀ-Ÿ&',\\.:!\\?\\+\\\"\\/\\-\\s]+)(\\])?", REGRP_CARD);
+    // A name can end in several words in parentheses, "B.O.B. (Bevy of Beebles)"; a set code is always one word.
+    public static final String REX_CARD_NAME = String.format("(\\[)?(?<%s>[_a-zA-Z0-9à-ÿÀ-Ÿ&',\\.:!\\?\\+\\\"\\/\\-\\s]+(?:\\([a-zA-Z]+(?: [a-zA-Z]+)+\\))?)(\\])?", REGRP_CARD);
     public static final String REX_SET_CODE = String.format("(?<%s>[a-zA-Z0-9_]{2,7})", REGRP_SET);
     /**
      * One segment of a collector number: either it contains a digit, or it is uppercase
