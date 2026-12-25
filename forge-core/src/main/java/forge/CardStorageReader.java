@@ -18,6 +18,7 @@
 package forge;
 
 import com.google.common.io.Files;
+import forge.card.CardFaceIndex;
 import forge.card.CardRules;
 import forge.card.ICardFace;
 import forge.util.BuildInfo;
@@ -34,6 +35,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.BiFunction;
+import java.util.function.Predicate;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
@@ -62,7 +64,7 @@ public class CardStorageReader {
     private static final String CARD_NAME_INDEX = "cardsfolder.index";
     private static final int CARD_NAME_INDEX_MAGIC = 0x46434931; // FCI1
     // Increment when the format, name normalization, or alias precedence changes.
-    private static final int CARD_NAME_INDEX_VERSION = 1;
+    private static final int CARD_NAME_INDEX_VERSION = 2;
     private static final String UPCOMING = "upcoming";
 
     /** Default charset when loading from files. */
@@ -79,6 +81,8 @@ public class CardStorageReader {
     private transient ZipFile zip;
     private final transient NavigableMap<String, ZipEntry> zipEntriesByCardName;
     private final transient NavigableMap<String, File> cardFilesByCardName;
+    private transient CardFaceIndex zipFaces = CardFaceIndex.EMPTY;
+    private transient CardFaceIndex fileFaces = CardFaceIndex.EMPTY;
     private final transient Charset charset;
 
     private final boolean loadCardsLazily;
@@ -114,7 +118,9 @@ public class CardStorageReader {
 
         if (loadCardsLazily) {
             zipEntriesByCardName = zip == null ? Collections.emptyNavigableMap() : loadZipNameIndex();
-            cardFilesByCardName = buildCardNameIndex(collectCardFiles(new ArrayList<>(), cardsfolder), this::loadCard);
+            final CardFaceIndex.Builder faces = new CardFaceIndex.Builder();
+            cardFilesByCardName = buildCardNameIndex(collectCardFiles(new ArrayList<>(), cardsfolder), this::loadCard, false, faces);
+            fileFaces = faces.build(cardFilesByCardName.keySet());
         } else {
             zipEntriesByCardName = Collections.emptyNavigableMap();
             cardFilesByCardName = Collections.emptyNavigableMap();
@@ -151,7 +157,7 @@ public class CardStorageReader {
     // Note: This is custom coded for efficiency, since it allows
     // to do the relevant transformation in a single pass with just
     // a single char array allocation.
-    private String transformName(String cardName) {
+    static String transformName(String cardName) {
         char[] chars = new char[cardName.length()];
         int charIndex = 0;
         for (int i = 0; i < cardName.length(); i++) {
@@ -197,12 +203,36 @@ public class CardStorageReader {
         return null;
     }
 
-    private <T> NavigableMap<String, T> buildCardNameIndex(List<T> sources, BiFunction<CardRules.Reader, T, CardRules> loader) {
-        return buildCardNameIndex(sources, loader, false);
+    /**
+     * Index names of the common card faces that pass the filter, each once and in a fixed order. No script is
+     * read: see {@link CardFaceIndex#matching} for what the filter can see.
+     */
+    List<String> findFaces(Predicate<ICardFace> filter) {
+        final List<String> found = zipFaces.matching(zipEntriesByCardName.keySet(), filter);
+        for (String name : fileFaces.matching(cardFilesByCardName.keySet(), filter)) {
+            if (!zipEntriesByCardName.containsKey(name)) {
+                found.add(name);
+            }
+        }
+        return found;
+    }
+
+    /** Reads the script behind a name from {@link #findFaces} for the face's name as printed. */
+    String readFaceName(String indexName) {
+        for (ICardFace face : attemptToLoadCard(indexName).getAllFaces()) {
+            if (face != null && indexNameOf(face.getName()).equals(indexName)) {
+                return face.getName();
+            }
+        }
+        throw new IllegalStateException("No card face is called " + indexName);
+    }
+
+    static String indexNameOf(String name) {
+        return transformName(StringUtils.stripAccents(name));
     }
 
     private <T> NavigableMap<String, T> buildCardNameIndex(List<T> sources,
-            BiFunction<CardRules.Reader, T, CardRules> loader, boolean failOnOmission) {
+            BiFunction<CardRules.Reader, T, CardRules> loader, boolean failOnOmission, CardFaceIndex.Builder faces) {
         final StopWatch sw = new StopWatch();
         sw.start();
         final NavigableMap<String, T> index = new TreeMap<>();
@@ -226,6 +256,13 @@ public class CardStorageReader {
             }
             for (String name : primaryNamesOf(rules)) {
                 putName(index, name, source);
+            }
+            if (!rules.isVariant()) {
+                for (ICardFace face : rules.getAllFaces()) {
+                    if (face != null && index.get(indexNameOf(face.getName())) == source) {
+                        faces.add(indexNameOf(face.getName()), face);
+                    }
+                }
             }
             for (String name : rules.getPlaceholderFaceNames()) {
                 putName(placeholderNames, name, source);
@@ -252,7 +289,10 @@ public class CardStorageReader {
                         indexFile.getAbsolutePath(), e.getMessage());
             }
         }
-        return buildCardNameIndex(entries, this::loadCard);
+        final CardFaceIndex.Builder faces = new CardFaceIndex.Builder();
+        final NavigableMap<String, ZipEntry> index = buildCardNameIndex(entries, this::loadCard, false, faces);
+        zipFaces = faces.build(index.keySet());
+        return index;
     }
 
     /**
@@ -268,9 +308,12 @@ public class CardStorageReader {
                 throw new IOException("Card archive is unavailable in " + cardDataDir);
             }
             final List<ZipEntry> entries = reader.getZipEntries();
+            final CardFaceIndex.Builder faces = new CardFaceIndex.Builder();
             final NavigableMap<String, ZipEntry> expected;
+            final CardFaceIndex expectedFaces;
             try {
-                expected = reader.buildCardNameIndex(entries, reader::loadCard, true);
+                expected = reader.buildCardNameIndex(entries, reader::loadCard, true, faces);
+                expectedFaces = faces.build(expected.keySet());
             } catch (RuntimeException e) {
                 throw new IOException("Cannot generate card name index", e);
             }
@@ -283,9 +326,9 @@ public class CardStorageReader {
             java.nio.file.Files.createDirectories(parent);
             final Path temporary = java.nio.file.Files.createTempFile(parent, ".cardsfolder-index-", ".tmp");
             try {
-                writeZipNameIndex(temporary, entries, expected);
+                writeZipNameIndex(temporary, entries, expected, expectedFaces);
                 final NavigableMap<String, ZipEntry> actual = reader.readZipNameIndex(temporary, entries);
-                if (!expected.equals(actual)) {
+                if (!expected.equals(actual) || !expectedFaces.equals(reader.zipFaces)) {
                     throw new IOException("Generated card name index did not verify");
                 }
                 try {
@@ -306,7 +349,7 @@ public class CardStorageReader {
     }
 
     private static void writeZipNameIndex(Path output, List<ZipEntry> entries,
-            NavigableMap<String, ZipEntry> index) throws IOException {
+            NavigableMap<String, ZipEntry> index, CardFaceIndex faces) throws IOException {
         final IdentityHashMap<ZipEntry, Integer> ordinals = new IdentityHashMap<>();
         for (int i = 0; i < entries.size(); i++) {
             ordinals.put(entries.get(i), i);
@@ -326,6 +369,7 @@ public class CardStorageReader {
                 out.writeUTF(alias.getKey());
                 out.writeInt(ordinals.get(alias.getValue()));
             }
+            faces.write(out);
         }
     }
 
@@ -362,9 +406,11 @@ public class CardStorageReader {
                 index.put(key, entries.get(ordinal));
                 previous = key;
             }
+            final CardFaceIndex faces = CardFaceIndex.read(in, aliases);
             if (in.read() != -1) {
                 throw new IOException("trailing index data");
             }
+            zipFaces = faces;
         }
         return index;
     }

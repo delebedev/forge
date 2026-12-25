@@ -661,13 +661,17 @@ public final class CardDb implements ICardDatabase, IDeckGenPool {
             System.out.printf("Totally %d cards not implemented: %s\n", allMissingCards.size(), StringUtils.join(allMissingCards, " | "));
         }
 
-        addUnassignedCardPrints(enableUnknownCards, upcomingSet);
+        addUnassignedCardPrints(rulesByPrimaryName.values(), enableUnknownCards, upcomingSet);
 
         initialized = true;
         reIndex();
     }
 
     public void addUnassignedCardPrints(boolean enableUnknownCards) {
+        addUnassignedCardPrints(rulesByPrimaryName.values(), enableUnknownCards);
+    }
+
+    public void addUnassignedCardPrints(Collection<CardRules> rules, boolean enableUnknownCards) {
         CardEdition upcomingSet = null;
         Date today = new Date();
         for (CardEdition e : editions.getOrderedEditions()) {
@@ -677,15 +681,15 @@ public final class CardDb implements ICardDatabase, IDeckGenPool {
                 break;
             }
         }
-        addUnassignedCardPrints(enableUnknownCards, upcomingSet);
+        addUnassignedCardPrints(rules, enableUnknownCards, upcomingSet);
     }
 
-    private void addUnassignedCardPrints(boolean enableUnknownCards, CardEdition upcomingSet) {
+    private void addUnassignedCardPrints(Collection<CardRules> rules, boolean enableUnknownCards, CardEdition upcomingSet) {
         if (upcomingSet != null && !quietInit) {
             System.err.println("Upcoming set " + upcomingSet + " dated in the future. All `upcoming` cards will be added to this set with unknown rarity.");
         }
 
-        for (CardRules cr : rulesByPrimaryName.values()) {
+        for (CardRules cr : rules) {
             if (!contains(cr.getName())) {
                 if (!cr.isCustom()) {
                     if (upcomingSet != null && cr.getPath() != null && cr.getPath().contains("upcoming/")) {

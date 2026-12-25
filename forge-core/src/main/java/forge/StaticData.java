@@ -4,12 +4,15 @@ import forge.card.CardDb;
 import forge.card.CardEdition;
 import forge.card.CardRarity;
 import forge.card.CardRules;
+import forge.card.ICardFace;
 import forge.card.PrintSheet;
 import forge.item.*;
 import forge.item.generation.BoosterGenerator;
 import forge.token.TokenDb;
 import forge.util.FileUtil;
 import forge.util.ImageUtil;
+import forge.util.MyRandom;
+import forge.util.StreamUtil;
 import forge.util.TextUtil;
 import forge.util.ThreadUtil;
 import forge.util.storage.IStorage;
@@ -288,6 +291,38 @@ public class StaticData {
         }
     }
 
+    /**
+     * A random face of a common card that passes the filter, or null when none does. Every such face is equally likely.
+     * A lazily loaded database looks for them in its index and loads only the card it picks.
+     */
+    public ICardFace getRandomFace(Predicate<ICardFace> filter) {
+        if (!cardReader.isLoadingCardsLazily()) {
+            return commonCards.streamAllFaces().filter(filter).collect(StreamUtil.random()).orElse(null);
+        }
+        // custom cards are always loaded and are not in the index
+        final Map<String, String> customFaces = new TreeMap<>();
+        if (customCardReader != null) {
+            commonCards.streamAllFaces().filter(filter).map(ICardFace::getName)
+                    .filter(name -> commonCards.getRules(name, true).isCustom())
+                    .forEach(name -> customFaces.put(CardStorageReader.indexNameOf(name), name));
+        }
+        final List<String> candidates = new ArrayList<>(cardReader.findFaces(filter));
+        candidates.removeAll(customFaces.keySet());
+        candidates.addAll(customFaces.keySet());
+        while (!candidates.isEmpty()) {
+            Collections.swap(candidates, MyRandom.getRandom().nextInt(candidates.size()), candidates.size() - 1);
+            final String candidate = candidates.remove(candidates.size() - 1);
+            final String customName = customFaces.get(candidate);
+            final String name = customName != null ? customName : cardReader.readFaceName(candidate);
+            final ICardFace face = commonCards.getFaceByName(name);
+            // the index knows neither names nor hidden cards, and a custom card can replace a script
+            if (face != null && filter.test(face) && !commonCards.isHidden(commonCards.getUniqueByName(name))) {
+                return face;
+            }
+        }
+        return null;
+    }
+
     private void loadAllCardsEntry(CardRules rules) {
         final String cardName = rules.getPreInitName();
         if (commonCards.getRules(cardName, false) != null || variantCards.getRules(cardName, false) != null) {
@@ -427,10 +462,13 @@ public class StaticData {
                 }
             }
         }
-        if (rules.isVariant()) {
-            variantCards.loadCard(cardName, setCode, rules);
-        } else {
-            commonCards.loadCard(cardName, setCode, rules);
+        final CardDb cards = rules.isVariant() ? variantCards : commonCards;
+        cards.loadCard(cardName, setCode, rules);
+        final CardEdition edition = editions.get(setCode);
+        // every edition was searched, so a card still without a printing is in none
+        if (cardReader.isLoadingCardsLazily() && (edition == null || edition.equals(CardEdition.UNKNOWN))
+                && !cards.contains(rules.getName())) {
+            cards.addUnassignedCardPrints(Collections.singletonList(rules), enableUnknownCards);
         }
     }
 
