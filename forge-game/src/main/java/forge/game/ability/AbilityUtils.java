@@ -759,7 +759,14 @@ public class AbilityUtils implements IHasForgeParams {
         final FCollection<GameEntity> objects = new FCollection<>();
         final String defined = (def == null) ? "Self" : def;
 
-        objects.addAll(getDefinedPlayers(card, defined, sa));
+        if (defined.equals("Remembered")) {
+            // only what this card remembers: getDefinedPlayers also adds what the remembered cards remember
+            final PlayerCollection players = new PlayerCollection();
+            addPlayer(card.getRemembered(), defined, players, true);
+            objects.addAll(players);
+        } else {
+            objects.addAll(getDefinedPlayers(card, defined, sa));
+        }
         objects.addAll(getDefinedCards(card, defined, sa));
         return objects;
     }
