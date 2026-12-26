@@ -281,6 +281,10 @@ public class CharmEffect extends SpellAbilityEffect {
             //String choosers = sa.getParam("Chooser");
             FCollection<Player> opponents = activator.getOpponents(); // all cards have Choser$ Opponent, so it's hardcoded here
             chooser = activator.getController().chooseSingleEntityForEffect(opponents, sa, "Choose an opponent", null);
+            if (chooser == null) {
+                // the player backed out of the cast
+                return false;
+            }
             sa.setChoosingPlayer(chooser);
         }
 
