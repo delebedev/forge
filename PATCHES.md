@@ -241,6 +241,11 @@ Upstream base: `16a4481bfee22f3f9a43fc8a709b990ca57794bc`
 - Why: declining Jötun Grunt's upkeep cost threw instead of leaving it unpaid.
 - Remove when: `DeclinedLibraryCostShould` passes on upstream.
 
+### No opponent named to choose a modal spell's mode
+- Files: `CharmEffect.java`
+- Why: a host's player can back out of naming the opponent who chooses the mode (Misfortune, Fatal Lore, Library of Lat-Nam); the null answer threw instead of cancelling the cast.
+- Remove when: `CharmChooserTest` passes on upstream.
+
 ### Puzzle cards load as manifested or cloaked
 - Files: `GameState.java`
 - Why: `|FaceDown:Manifested` and `|FaceDown:Cloaked` threw as the card entered.
