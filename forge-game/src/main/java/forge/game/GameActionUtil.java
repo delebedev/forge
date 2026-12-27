@@ -94,6 +94,11 @@ public final class GameActionUtil {
         if (sa.isSpell() && source.isInPlay()) {
             return alternatives;
         }
+        // Some alternatives replace the spell's keyword or zone restriction.
+        // Apply Fuse's original restriction before building those variants.
+        if (sa.isKeyword(Keyword.FUSE) && !sa.getRestrictions().checkOtherRestrictions(source, sa, activator)) {
+            return alternatives;
+        }
 
         if (sa.isSpell() || sa.isLandAbility()) {
             boolean lkicheck = false;

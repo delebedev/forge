@@ -258,6 +258,11 @@ Upstream base: `16a4481bfee22f3f9a43fc8a709b990ca57794bc`
 
 ## Fixes: wrong play
 
+### Fused spells cannot be cast from the graveyard
+- Files: `GameActionUtil.java`
+- Why: granting flashback replaced the Fuse keyword and its hand restriction on the combined spell. The alternative cast must obey the original Fuse restriction before the keyword changes.
+- Remove when: `FuseZoneTest` passes on upstream.
+
 ### AI can replay a spell an earlier check skipped
 - Files: `ComputerUtil.java`, `ReplayProbe.java`
 - Why: upstream stops endless replay checks with the ability's skip flag, so a flag left by an earlier cast attempt hides the spell from Arcane Heist. The fork tracks the checks in progress separately.
