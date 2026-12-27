@@ -12,7 +12,6 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 
 final class AttackCostPayment {
     private AttackCostPayment() {
@@ -36,7 +35,11 @@ final class AttackCostPayment {
         if (payer == null) {
             return AttackCostResult.NOT_HANDLED;
         }
-        Player declarer = Objects.requireNonNullElse(payer.getDeclaresAttackers(), payer);
-        return declarer.getController().payAttackCosts(payer, Collections.unmodifiableMap(costs));
+        // Choosing someone else's attackers does not give control over their mana.
+        Player declarer = payer.getDeclaresAttackers();
+        if (declarer != null && declarer != payer) {
+            return AttackCostResult.NOT_HANDLED;
+        }
+        return payer.getController().payAttackCosts(payer, Collections.unmodifiableMap(costs));
     }
 }

@@ -67,7 +67,7 @@ Upstream base: `16a4481bfee22f3f9a43fc8a709b990ca57794bc`
 
 ### Hosts can pay one attack declaration as a unit
 - Files: `AttackCostPayment.java`, `PhaseHandler.java`, `PlayerController.java`
-- Why: a controller can pay all of one player's attack costs together or decline the attempt before Forge commits attackers. Controllers that do not handle the declaration still use per-attacker payment.
+- Why: a controller can pay all of its player's attack costs together or decline the attempt before Forge commits attackers. Delegation does not grant payment authority; delegated declarations and controllers that do not handle the declaration use per-attacker payment.
 - Remove when: upstream lets a controller pay a declaration as a unit and retry it on decline.
 
 ### Hosts can ask which creatures still have to block
