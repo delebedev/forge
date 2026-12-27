@@ -18,6 +18,82 @@ import java.util.List;
 
 public class ManaRefundServiceTest extends SimulationTest {
 
+    @Test
+    public void testRefundedManaTapDoesNotConsumeFirstTap() {
+        assertFirstTapAfterRefund(false);
+    }
+
+    @Test
+    public void testRefundedManaTapPreservesAnEarlierTapThroughUntap() {
+        assertFirstTapAfterRefund(true);
+    }
+
+    private void assertFirstTapAfterRefund(boolean earlierTap) {
+        Game game = initAndCreateGame();
+        Player player = game.getPlayers().get(0);
+        Player opponent = game.getPlayers().get(1);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, player);
+
+        Card elf = addCard("Llanowar Elves", player);
+        elf.setSickness(false); // The Elf has been under this player's control since before the turn.
+        Card committed = addCard("Forest", player);
+        Card opposingLand = addCard("Mountain", opponent);
+        addCard("Plains", player);
+        addCard("Island", player);
+        Card uncast = addCardToZone("Bear Cub", player, ZoneType.Hand);
+        Card captain = addCardToZone("Captain America, Living Legend", player, ZoneType.Hand);
+        game.getAction().checkStateEffects(true);
+
+        activateMana(committed);
+        activateMana(opposingLand);
+        if (earlierTap) {
+            activateMana(elf);
+            AssertJUnit.assertTrue(elf.untap());
+        }
+        int initialMana = player.getManaPool().totalMana();
+
+        SpellAbility payment = uncast.getFirstSpellAbility();
+        payment.setActivatingPlayer(player);
+        ManaCostBeingPaid cost = new ManaCostBeingPaid(payment.getPayCosts().getTotalMana());
+        SpellAbility mana = activateMana(elf);
+        AssertJUnit.assertTrue(mana.isUndoable());
+        player.getManaPool().payManaFromAbility(payment, cost, mana);
+        AssertJUnit.assertFalse(cost.isPaid());
+        new ManaRefundService(payment).refundManaPaid();
+
+        AssertJUnit.assertFalse(elf.isTapped());
+        AssertJUnit.assertEquals(initialMana, player.getManaPool().totalMana());
+        AssertJUnit.assertTrue(committed.isTapped());
+        AssertJUnit.assertTrue(opposingLand.isTapped());
+        AssertJUnit.assertEquals(1, opponent.getManaPool().totalMana());
+
+        SpellAbility cast = captain.getFirstSpellAbility();
+        cast.setActivatingPlayer(player);
+        AssertJUnit.assertTrue(ComputerUtil.playStack(cast, player, game));
+        game.getStack().resolveStack();
+        AssertJUnit.assertNotNull(findCardWithName(game, captain.getName()));
+        activateMana(elf);
+        game.getTriggerHandler().runWaitingTriggers();
+        game.getStack().addAllTriggeredAbilitiesToStack();
+        AssertJUnit.assertEquals("Captain America sees only a real first tap", earlierTap ? 0 : 1, game.getStack().size());
+        if (!earlierTap) {
+            game.getStack().resolveStack();
+            AssertJUnit.assertFalse("Captain America untaps the elf on its first tap", elf.isTapped());
+            activateMana(elf);
+            game.getTriggerHandler().runWaitingTriggers();
+            game.getStack().addAllTriggeredAbilitiesToStack();
+            AssertJUnit.assertTrue("the committed tap still counts", elf.isTapped());
+            AssertJUnit.assertTrue(game.getStack().isEmpty());
+        }
+    }
+
+    private static SpellAbility activateMana(Card card) {
+        Player controller = card.getController();
+        SpellAbility mana = card.getManaAbilities().get(0).copy(controller);
+        AssertJUnit.assertTrue(ComputerUtil.playNoStack(controller, mana, controller.getGame(), false));
+        return mana;
+    }
+
     /**
      * Tests that mana is refunded to the player stored in the Mana object.
      */

@@ -423,6 +423,11 @@ The largest patch, and the one most likely to conflict. Read the payment rule in
 - Why: undoing a payment that went through a Signet left its land tapped or its mana in the pool.
 - Remove when: `ManaRefundServiceTest` passes on upstream.
 
+### Undo a mana tap's turn history with its payment
+- Files: `Card.java`, `Cost.java`
+- Why: cancelling a refundable mana activation untaps its source but still spends its first tap of the turn. Reverse exactly the paid tap when its mana has been accounted for; ordinary untaps and non-undoable activations keep their history.
+- Remove when: the first-tap cases in `ManaRefundServiceTest` pass on upstream.
+
 ### Permanents tapped to help pay untap when the payment is taken back
 - Files: `ManaRefundService.java`, `SpellAbility.java`, `CostAdjustment.java`, `GameActionUtil.java`
 - Why: only creatures tapped to convoke a spell untapped. Those tapped for improvise, waterbend or the cost of an activated ability stayed tapped. `GameActionUtil.rollbackAbility()` no longer untaps the convoke record; `ManaRefundService` untaps what was tapped for the payment.

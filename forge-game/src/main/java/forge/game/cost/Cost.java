@@ -710,9 +710,13 @@ public class Cost implements Serializable {
      * @param source a {@link Card} object.
      */
     public final void refundPaidCost(final Card source) {
-        // prereq: isUndoable is called first
+        // SpellAbility.undo has accounted for the mana; each paid part is being reversed.
         for (final CostPart part : this.costParts) {
-            part.refund(source);
+            if (part instanceof CostTap) {
+                source.refundManaTap();
+            } else {
+                part.refund(source);
+            }
         }
     }
 
