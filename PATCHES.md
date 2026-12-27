@@ -423,10 +423,10 @@ The largest patch, and the one most likely to conflict. Read the payment rule in
 - Why: undoing a payment that went through a Signet left its land tapped or its mana in the pool.
 - Remove when: `ManaRefundServiceTest` passes on upstream.
 
-### Undo a mana tap's turn history with its payment
-- Files: `Card.java`, `Cost.java`
-- Why: cancelling a refundable mana activation untaps its source but still spends its first tap of the turn. Reverse exactly the paid tap when its mana has been accounted for; ordinary untaps and non-undoable activations keep their history.
-- Remove when: the first-tap cases in `ManaRefundServiceTest` pass on upstream.
+### Undo a mana tap only after accounting for its whole output
+- Files: `Card.java`, `Cost.java`, `ManaPool.java`
+- Why: the undo must match every produced unit without spending any on a failed match. Otherwise a split payment can undo an activation that helped pay an irreversible cost. When the activation can be undone, refund its tap history as well as its tapped state.
+- Remove when: the first-tap and mixed-use cases in `ManaRefundServiceTest` pass on upstream.
 
 ### Permanents tapped to help pay untap when the payment is taken back
 - Files: `ManaRefundService.java`, `SpellAbility.java`, `CostAdjustment.java`, `GameActionUtil.java`
