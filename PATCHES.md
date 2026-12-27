@@ -167,6 +167,11 @@ Upstream base: `16a4481bfee22f3f9a43fc8a709b990ca57794bc`
 - Why: with any effect that grants an ability to spells, upstream runs two full static ability checks for every card the player might cast. Effects that only grant ripple, cascade or the like never change how a spell can be cast. Upstream also runs them for every card with another form (another face, face down, bestowed); they are skipped when no effect tells the two forms apart.
 - Remove when: upstream makes that check cheap.
 
+### Casting combines a zone permission with at most one alternative cost
+- Files: `GameActionUtil.java`
+- Why: static alternative costs lack a keyword cost marker, so a casting permission could apply a second alternative cost. Zone-only permissions and additional costs still apply.
+- Remove when: `CompetingAlternativeCostsTest` passes on upstream.
+
 ### Huge counter amounts skip triggers nobody has
 - Files: `Card.java`, `Player.java`, `TriggerHandler.java`
 - Why: upstream runs one trigger pass per counter, so doubling a creature with 2^26 counters took 2 to 3 s with no trigger listening. A trigger that counts each counter still sees them all.

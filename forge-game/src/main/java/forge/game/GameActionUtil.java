@@ -118,8 +118,8 @@ public final class GameActionUtil {
             if (sa.isBasicSpell()) {
                 for (SpellAbility newSA : StaticAbilityAlternativeCost.alternativeCosts(sa, source, activator)) {
                     alternatives.add(newSA);
-                    // should only add MayPlay Zones
-                    alternatives.addAll(getMayPlaySpellOptions(newSA, source, activator, altCostOnly));
+                    // Static alternatives don't have a keyword AlternativeCost marker.
+                    alternatives.addAll(getMayPlaySpellOptions(newSA, source, activator, altCostOnly, true));
                 }
             }
 
@@ -343,6 +343,11 @@ public final class GameActionUtil {
     }
 
     public static List<SpellAbility> getMayPlaySpellOptions(final SpellAbility sa, final Card source, final Player activator, boolean altCostOnly) {
+        return getMayPlaySpellOptions(sa, source, activator, altCostOnly, sa.getAlternativeCost() != null);
+    }
+
+    private static List<SpellAbility> getMayPlaySpellOptions(final SpellAbility sa, final Card source, final Player activator,
+            boolean altCostOnly, boolean alreadyHasAlternativeCost) {
         final List<SpellAbility> alternatives = Lists.newArrayList();
 
         if (sa.isSpell() && source.isInPlay()) {
@@ -360,7 +365,7 @@ public final class GameActionUtil {
                 continue;
             }
             // CR 118.9a: only one alternative cost
-            if (o.getAltManaCost() != null && sa.getAlternativeCost() != null) {
+            if (o.getAltManaCost() != null && alreadyHasAlternativeCost) {
                 continue;
             }
             // Timeline Culler overrides zone restriction
