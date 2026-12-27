@@ -3,6 +3,7 @@ package forge.ai;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
 
 import org.apache.commons.lang3.StringUtils;
@@ -25,6 +26,7 @@ import forge.game.card.CardCollectionView;
 import forge.game.combat.Combat;
 import forge.game.combat.CombatExplainer;
 import forge.game.combat.CombatUtil;
+import forge.game.cost.Cost;
 import forge.game.phase.PhaseType;
 import forge.game.player.GameLossReason;
 import forge.game.player.Player;
@@ -41,6 +43,39 @@ public class TwoHeadedGiantTest extends AITest {
 
     private Game twoHeadedGiant() {
         return teamGame(true);
+    }
+
+    @Test
+    public void taxesOwedByTwoTeammatesKeepIndividualPayments() {
+        Game game = twoHeadedGiant();
+        Player defender = game.getPlayers().get(2);
+        addCard("Ghostly Prison", defender);
+        AtomicInteger individualPayments = new AtomicInteger();
+        for (Player payer : game.getPhaseHandler().getActivePlayers()) {
+            Card bear = ready(addCard("Grizzly Bears", payer));
+            payer.dangerouslySetController(new PlayerControllerAi(game, payer, payer.getLobbyPlayer()) {
+                @Override
+                public void declareAttackers(Player attacker, Combat combat) {
+                    combat.addAttacker(bear, defender);
+                }
+
+                @Override
+                public AttackCostResult payAttackCosts(Player attacker, Map<Card, Cost> costs) {
+                    throw new AssertionError("One teammate cannot abort the other's payment");
+                }
+
+                @Override
+                public boolean payCombatCost(Card card, Cost cost, SpellAbility ability, String prompt) {
+                    assertEquals(card, bear);
+                    assertEquals(cost.getTotalMana().getGenericCost(), 2);
+                    individualPayments.incrementAndGet();
+                    return true;
+                }
+            });
+        }
+        playUntilPhase(game, PhaseType.COMBAT_DECLARE_BLOCKERS);
+        assertEquals(individualPayments.get(), 2);
+        assertEquals(game.getPhaseHandler().getCombat().getAttackersOf(defender).size(), 2);
     }
 
     private Game teamGame(boolean sharedTeamTurns, GameType... variants) {

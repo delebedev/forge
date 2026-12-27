@@ -36,6 +36,7 @@ import forge.game.cost.CostExert;
 import forge.game.event.*;
 import forge.game.player.Player;
 import forge.game.player.PlayerCollection;
+import forge.game.player.PlayerController.AttackCostResult;
 import forge.game.player.PlayerView;
 import forge.game.replacement.ReplacementResult;
 import forge.game.replacement.ReplacementType;
@@ -690,6 +691,17 @@ public class PhaseHandler implements IHasForgeLog {
                         // TODO might want to skip if can't be paid
                         possibleExerters.addAll(declarer.getController().enlistAttackers(enlisters));
                     }
+                }
+
+                final AttackCostResult payment = AttackCostPayment.offer(game, combat, possibleExerters);
+                if (payment == AttackCostResult.PAID) {
+                    break;
+                }
+                if (payment == AttackCostResult.DECLINED) {
+                    untapFromCancel.forEach(c -> c.setTapped(false));
+                    combat.clearAttackers();
+                    success = false;
+                    continue;
                 }
 
                 for (final Card attacker : combat.getAttackers()) {

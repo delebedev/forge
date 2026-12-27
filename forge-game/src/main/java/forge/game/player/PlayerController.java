@@ -411,6 +411,18 @@ public abstract class PlayerController {
 
     public abstract boolean payCombatCost(Card card, Cost cost, SpellAbility sa, String prompt);
 
+    public enum AttackCostResult { NOT_HANDLED, PAID, DECLINED }
+
+    /**
+     * Offer the nonempty costs of a declaration to its declarer, after attackers tap.
+     * NOT_HANDLED leaves payment to Forge. DECLINED leaves the whole attempt unpaid
+     * and asks for a new declaration. A controller must not spend anything and then
+     * return either of those results.
+     */
+    public AttackCostResult payAttackCosts(Player attacker, Map<Card, Cost> costs) {
+        return AttackCostResult.NOT_HANDLED;
+    }
+
     public final boolean payManaCost(CostPartMana costPartMana, SpellAbility sa, String prompt, ManaConversionMatrix matrix, boolean effect) {
         return payManaCost(costPartMana.getManaCostFor(sa), costPartMana, sa, prompt, matrix, effect);
     }
