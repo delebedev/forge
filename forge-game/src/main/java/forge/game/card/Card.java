@@ -4772,6 +4772,14 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         view.updateTapped(this);
     }
 
+    /** Reverse a paid {T} on a mana ability whose mana has been accounted for. */
+    public final void refundManaTap() {
+        if (tappedThisTurn > 0) {
+            tappedThisTurn--;
+        }
+        setTapped(false);
+    }
+
     // probes tap, or mark as used to pay, and restore cards without an event; a stable scope's answers may depend on it
     private void forgetStableChecks() {
         if (game != null && game.getReplacementHandler() != null) {

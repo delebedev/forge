@@ -292,28 +292,22 @@ public class ManaPool extends ManaConversionMatrix implements Iterable<Mana> {
             return false;
         }
 
-        final List<Mana> removeFloating = Lists.newArrayList();
-
-        boolean manaNotAccountedFor = false;
-        // loop over mana produced by mana ability
-        for (Mana mana : ma.getLastManaProduced()) {
-            Collection<Mana> poolLane = floatingMana.get(mana.getColor());
-
-            if (poolLane != null && poolLane.contains(mana)) {
-                removeFloating.add(mana);
-            } else {
-                manaNotAccountedFor = true;
-                break;
+        // Undo requires the actual output, not equal mana from another source or activation.
+        // Reserve each unit in a scratch count before touching the pool.
+        final Map<Mana, Integer> available = new IdentityHashMap<>();
+        for (final Mana mana : floatingMana.values()) {
+            available.merge(mana, 1, Integer::sum);
+        }
+        final Collection<Mana> produced = ma.getLastManaProduced();
+        for (final Mana mana : produced) {
+            final int count = available.getOrDefault(mana, 0);
+            if (count == 0) {
+                return false;
             }
+            available.put(mana, count - 1);
         }
 
-        // When is it legitimate for all the mana not to be accountable?
-        // TODO: Does this condition really indicate an bug in Forge?
-        if (manaNotAccountedFor) {
-            return false;
-        }
-
-        removeMana(removeFloating);
+        removeMana(produced);
         return true;
     }
 
