@@ -65,6 +65,11 @@ Upstream base: `16a4481bfee22f3f9a43fc8a709b990ca57794bc`
 - Why: a host refreshes its screen at the points where the engine has finished a step of work, which no event marks. A host installs up to five callbacks: before the main loop, after each loop step, after attackers and after blockers are declared, and after combat ends. Unset callbacks do nothing.
 - Remove when: upstream has such a callback.
 
+### Hosts can pay one attack declaration as a unit
+- Files: `AttackCostPayment.java`, `PhaseHandler.java`, `PlayerController.java`
+- Why: a controller can pay all of one player's attack costs together or decline the attempt before Forge commits attackers. Controllers that do not handle the declaration still use per-attacker payment.
+- Remove when: upstream lets a controller pay a declaration as a unit and retry it on decline.
+
 ### Hosts can ask which creatures still have to block
 - Files: `CombatUtil.java`
 - Why: `validateBlocks` stops at the first creature that does not block as it must. A host that marks every such creature asks about each one through the same check.
