@@ -8,6 +8,7 @@ import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.google.common.collect.Multiset;
 
+import forge.game.CounterLimit;
 import forge.game.Game;
 import forge.game.GameEntityCounterTable;
 import forge.game.ability.AbilityUtils;
@@ -207,6 +208,12 @@ public class CountersMoveEffect extends SpellAbilityEffect {
                     continue;
                 }
 
+                // what does not fit stays on the source
+                final int room = CounterLimit.room(cur.getCounters(cType));
+                if (room == 0) {
+                    continue;
+                }
+
                 params = Maps.newHashMap();
                 params.put("CounterType", cType);
                 params.put("Source", source);
@@ -214,7 +221,7 @@ public class CountersMoveEffect extends SpellAbilityEffect {
                 int cnum = activator.getController().chooseNumber(sa,
                         Localizer.getInstance().getMessage("lblPutHowManyTargetCounterOnCard", cType.getName(),
                                 cur.getTranslatedName()),
-                        0, source.getCounters(cType), params);
+                        0, Math.min(source.getCounters(cType), room), params);
 
                 if (cnum > 0) {
                     source.subtractCounter(cType, cnum, activator);
@@ -338,7 +345,9 @@ public class CountersMoveEffect extends SpellAbilityEffect {
             return;
         }
 
-        int cmax = src.getCounters(cType);
+        // what does not fit stays on the source
+        int cmax = Math.min(src.getCounters(cType),
+                CounterLimit.room(dest.getCounters(cType) + countersToAdd.count(cType)));
         if (cmax <= 0) {
             return;
         }

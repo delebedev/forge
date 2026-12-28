@@ -9,6 +9,7 @@ import com.google.common.collect.Lists;
 import com.google.common.collect.Multimap;
 import com.google.common.collect.Multiset;
 
+import forge.game.CounterLimit;
 import forge.game.GameEntity;
 import forge.game.ability.AbilityKey;
 import forge.game.ability.AbilityUtils;
@@ -56,7 +57,7 @@ public class ReplaceCounterEffect extends SpellAbilityEffect {
                 Optional<Player> p = Optional.ofNullable(chooser.getController().chooseSingleEntityForEffect(new PlayerCollection(e.getValue()), sa, "Choose Player for " + e.getKey().getName(), null));
 
                 sa.setReplacingObject(AbilityKey.CounterNum, counterTable.get(p).count(e.getKey()));
-                counterTable.get(p).setCount(e.getKey(), AbilityUtils.calculateAmount(card, sa.getParam("Amount"), sa));
+                counterTable.get(p).setCount(e.getKey(), replacedAmount(card, sa));
             }
         } else {
             for (Map.Entry<Optional<Player>, Multiset<CounterType>> e : counterTable.entrySet()) {
@@ -68,17 +69,21 @@ public class ReplaceCounterEffect extends SpellAbilityEffect {
                     CounterType ct = CounterType.getType(sa.getParam("ValidCounterType"));
                     if (e.getValue().contains(ct)) {
                         sa.setReplacingObject(AbilityKey.CounterNum, e.getValue().count(ct));
-                        e.getValue().setCount(ct, AbilityUtils.calculateAmount(card, sa.getParam("Amount"), sa));
+                        e.getValue().setCount(ct, replacedAmount(card, sa));
                     }
                 } else {
                     for (Multiset.Entry<CounterType> ec : Lists.newArrayList(e.getValue().entrySet())) {
                         sa.setReplacingObject(AbilityKey.CounterNum, ec.getCount());
-                        e.getValue().setCount(ec.getElement(), AbilityUtils.calculateAmount(card, sa.getParam("Amount"), sa));
+                        e.getValue().setCount(ec.getElement(), replacedAmount(card, sa));
                     }
                 }
             }
         }
 
         originalParams.put(AbilityKey.ReplacementResult, ReplacementResult.Updated);
+    }
+
+    private static int replacedAmount(final Card card, final SpellAbility sa) {
+        return CounterLimit.cap(AbilityUtils.calculateAmount(card, sa.getParam("Amount"), sa));
     }
 }

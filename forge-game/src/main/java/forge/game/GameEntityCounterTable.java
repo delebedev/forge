@@ -49,7 +49,8 @@ public class GameEntityCounterTable extends ForwardingTable<Optional<Player>, Ga
             put(o, object, map);
         }
         if (value > 0) {
-            return map.add(type, value);
+            // several amounts for one entity must not overflow either
+            return map.add(type, Math.min(value, CounterLimit.room(map.count(type))));
         }
         return map.remove(type, -value);
     }

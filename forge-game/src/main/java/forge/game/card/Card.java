@@ -1777,6 +1777,11 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
             }
         }
 
+        addAmount = Math.min(addAmount, CounterLimit.room(oldValue));
+        if (addAmount <= 0) {
+            return;
+        }
+
         final int newValue = addAmount + oldValue;
         if (fireEvents) {
             getGame().updateLastStateForCard(this);
@@ -1995,7 +2000,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
             for (Multiset.Entry<CounterType> e : m.entrySet()) {
                 CounterType ct = e.getElement();
                 if (canReceiveCounters(ct, params)) {
-                    setCounters(ct, getCounters(ct) + e.getCount());
+                    setCounters(ct, getCounters(ct) + Math.min(e.getCount(), CounterLimit.room(getCounters(ct))));
                 }
             }
         }

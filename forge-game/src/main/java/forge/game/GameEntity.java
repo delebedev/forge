@@ -319,7 +319,7 @@ public abstract class GameEntity implements GameObject, IIdentifiable {
     }
 
     public void setCounters(final CounterType counterType, final Integer num) {
-        counters.setCount(counterType, num);
+        counters.setCount(counterType, CounterLimit.cap(num));
     }
 
     abstract public void setCounters(final Multiset<CounterType> allCounters);
