@@ -5,7 +5,12 @@ import forge.game.player.PlayerView;
 import forge.util.Lang;
 import forge.util.TextUtil;
 
-public record GameEventPlayerLivesChanged(PlayerView player, int oldLives, int newLives) implements GameEvent {
+/** gainSourceId is the card that supplied a gain, or zero for losses and changes without a source. */
+public record GameEventPlayerLivesChanged(PlayerView player, int oldLives, int newLives, int gainSourceId) implements GameEvent {
+
+    public GameEventPlayerLivesChanged(PlayerView player, int oldLives, int newLives) {
+        this(player, oldLives, newLives, 0);
+    }
 
     public GameEventPlayerLivesChanged(Player player, int oldLives, int newLives) {
         this(PlayerView.get(player), oldLives, newLives);

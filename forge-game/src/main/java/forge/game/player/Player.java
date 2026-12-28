@@ -500,7 +500,7 @@ public class Player extends GameEntity implements Comparable<Player> {
         runParams.put(AbilityKey.FirstTime, firstGain);
         game.getTriggerHandler().runTrigger(TriggerType.LifeGained, runParams, false);
 
-        game.fireEvent(new GameEventPlayerLivesChanged(this, oldLife, life));
+        game.fireEvent(new GameEventPlayerLivesChanged(view, oldLife, life, source == null ? 0 : source.getId()));
         return true;
     }
 

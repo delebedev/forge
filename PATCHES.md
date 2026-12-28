@@ -13,6 +13,11 @@ Upstream base: `16a4481bfee22f3f9a43fc8a709b990ca57794bc`
 - Why: a host shows which ability moved, destroyed, tapped or shuffled something, and upstream's events carry only the affected card. Old constructors remain, except that `GameEventCardDestroyed.card()` and `.activator()` return a `CardView`.
 - Remove when: upstream's events carry the source ability, or no host reads it.
 
+### Life gain reports the source card
+- Files: `GameEventPlayerLivesChanged.java`, `Player.java`
+- Why: a host needs to credit each life gain to its source, including simultaneous damage from multiple creatures with lifelink. The gain already has the source before the event is sent.
+- Remove when: upstream supplies the source identity tested by `LifeGainSourceTest` or no host uses it.
+
 ### Damage events name their kind and cover every damaged permanent
 - Files: `DamageSourceKind.java`, `GameEventCardDamaged.java`, `GameEventPlayerDamaged.java`, `Card.java`, `Player.java`
 - Why: a host shows combat, spell and fight damage differently, and upstream fires no event for damage to planeswalkers and battles (CR 120.3c, 120.3h). `GameEventCardDamaged` has no old constructor: callers pass a `DamageSourceKind`.
