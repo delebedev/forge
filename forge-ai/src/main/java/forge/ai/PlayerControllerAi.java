@@ -2037,12 +2037,21 @@ public class PlayerControllerAi extends PlayerController {
                 return name;
             }
         } else {
-            final String outside = ConsultationWin.nameOutsideLibrary(player, sa);
+            final boolean limited = sa.hasParam("ValidCards");
+            final String outside = limited ? null : ConsultationWin.nameOutsideLibrary(player, sa);
             if (outside != null) {
                 return outside; // Demonic Consultation with Thassa's Oracle: a card that is not in the library
             }
             CardCollectionView list = CardLists.filterControlledBy(getGame().getCardsInGame(), player.getOpponents());
-            list = CardLists.filter(list, CardPredicates.NON_LANDS);
+            if (limited) {
+                // Naming a card uses its printed face, not its current types in the game.
+                list = CardLists.filter(list, card -> {
+                    final ICardFace face = StaticData.instance().getCommonCards().getFaceByName(card.getName());
+                    return face != null && cpp.test(face);
+                });
+            } else {
+                list = CardLists.filter(list, CardPredicates.NON_LANDS);
+            }
             if (!list.isEmpty()) {
                 // Meddling Mage: not the name another copy already holds, and a key card of the opponent's deck first (#12801)
                 final Set<String> taken = SpecialCardAi.namesTakenByOtherCopies(player, sa);
@@ -2075,6 +2084,10 @@ public class PlayerControllerAi extends PlayerController {
                     }
                 }
                 return ComputerUtilCard.getBestAI(keyCards.isEmpty() ? pool : keyCards).getName();
+            }
+            if (limited) {
+                final ICardFace face = StaticData.instance().getRandomFace(cpp);
+                return face == null ? "" : face.getName();
             }
         }
         return "Morphling";
