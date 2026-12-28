@@ -47,6 +47,7 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.*;
 import java.util.Map.Entry;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * <p>
@@ -64,6 +65,8 @@ public class Combat {
     private final Supplier<FCollection<GameEntity>> attackableEntries = Suppliers.memoize(FCollection::new);
     // Keyed by attackable defender (player or planeswalker or battle)
     private final Supplier<Multimap<GameEntity, AttackingBand>> attackedByBands = Suppliers.memoize(() -> Multimaps.synchronizedMultimap(ArrayListMultimap.create()));
+    // Live membership only; the multimap still owns iteration order, and lkiCache owns departed attackers.
+    private final Map<Card, AttackingBand> liveBandsByAttacker = new ConcurrentHashMap<>();
     private final Supplier<Multimap<AttackingBand, Card>> blockedBands = Suppliers.memoize(() -> Multimaps.synchronizedMultimap(ArrayListMultimap.create()));
     private final Supplier<Map<Card, CardCollection>> attackersOrderedForDamageAssignment = Suppliers.memoize(Maps::newHashMap);
     private final Supplier<Map<Card, CardCollection>> blockersOrderedForDamageAssignment = Suppliers.memoize(Maps::newHashMap);
@@ -93,6 +96,9 @@ public class Combat {
                 attackers.add(map.map(c));
             }
             AttackingBand newBand = new AttackingBand(attackers);
+            for (Card attacker : newBand.getAttackers()) {
+                liveBandsByAttacker.put(attacker, newBand);
+            }
             Boolean blocked = entry.getValue().isBlocked();
             if (blocked != null) {
                 newBand.setBlocked(blocked);
@@ -186,6 +192,7 @@ public class Combat {
         //clear all combat-related collections
         attackableEntries.get().clear();
         attackedByBands.get().clear();
+        liveBandsByAttacker.clear();
         blockedBands.get().clear();
         attackersOrderedForDamageAssignment.get().clear();
         blockersOrderedForDamageAssignment.get().clear();
@@ -293,7 +300,8 @@ public class Combat {
         }
 
         // This is trying to fix the issue of an attacker existing in two bands at once
-        AttackingBand existingBand = getBandOfAttacker(c);
+        // Last-known information may point to a band owned by another combat.
+        AttackingBand existingBand = liveBandsByAttacker.get(c);
         if (existingBand != null) {
             existingBand.removeAttacker(c);
         }
@@ -304,6 +312,7 @@ public class Combat {
         } else {
             band.addAttacker(c);
         }
+        liveBandsByAttacker.put(c, band);
         forgetIfGameCombat();
         if (isRealCombat()) {
             c.updateAttackingForView();
@@ -352,15 +361,14 @@ public class Combat {
         return null;
     }
 
-    // takes LKI into consideration, should use it at all times (though a single iteration over multimap seems faster)
+    // Looks up live attackers directly and falls back to last-known information when they leave combat.
     public final AttackingBand getBandOfAttacker(final Card c) {
         if (c == null) {
             return null;
         }
-        for (AttackingBand ab : attackedByBands.get().values()) {
-            if (ab.contains(c)) {
-                return ab;
-            }
+        final AttackingBand liveBand = liveBandsByAttacker.get(c);
+        if (liveBand != null) {
+            return liveBand;
         }
         CombatLki lki = lkiCache.get().get(c).getCombatLKI();
         return lki == null || !lki.isAttacker ? null : lki.getFirstBand();
@@ -392,12 +400,7 @@ public class Combat {
      * Checks if a card is currently attacking, returns false if the card is not currently attacking, even if its LKI was.
      */
     public final boolean isAttacking(Card card) {
-        for (AttackingBand ab : attackedByBands.get().values()) {
-            if (ab.contains(card)) {
-                return true;
-            }
-        }
-        return false;
+        return card != null && liveBandsByAttacker.containsKey(card);
     }
 
     public final CardCollection getAttackers() {
@@ -661,6 +664,7 @@ public class Combat {
         if (ab != null) {
             unregisterAttacker(c, ab);
             ab.removeAttacker(c);
+            liveBandsByAttacker.remove(c, ab);
             forgetIfGameCombat();
             if (isRealCombat()) {
                 c.updateAttackingForView();
