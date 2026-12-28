@@ -45,6 +45,11 @@ Upstream base: `16a4481bfee22f3f9a43fc8a709b990ca57794bc`
 
 ## What hosts need: decisions and state
 
+### Optional casts can describe fixed effect differences
+- Files: `CastOfferEffect.java`
+- Why: an engine host can compare a fixed damage spell before targeting. Full stack descriptions need resolution context and are not safe to call then.
+- Remove when: upstream exposes the same literal optional-cost facts without evaluating the spell, or no host reads them.
+
 ### Cost choices go through the player controller
 - Files: `HumanCostDecision.java`, `PlayerController.java`, `PlayerControllerAi.java`, `PlayerControllerHuman.java`
 - Why: upstream asks for sacrifice, discard, exile, tap, reveal, counter and evidence costs in inline desktop prompts that a host cannot answer. Exact counts use upstream's `chooseCardsForCost()`; four extra methods carry limits it can't express, such as total power or mana value. `null` means the player declined; an empty list is an answer.
