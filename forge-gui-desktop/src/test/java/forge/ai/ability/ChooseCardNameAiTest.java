@@ -56,7 +56,9 @@ public class ChooseCardNameAiTest extends AITest {
         final Game game = initAndCreateGame();
         final Player ai = game.getPlayers().get(1);
         final Player opponent = game.getPlayers().get(0);
+        addCardToZone("Steam Vents", opponent, ZoneType.Library);
         addCardToZone("Forest", opponent, ZoneType.Graveyard);
+        opponent.getRegisteredPlayer().getDeck().addKeyCard("Steam Vents");
         opponent.getRegisteredPlayer().getDeck().addKeyCard("Forest");
         addCard("Stomping Ground", opponent);
         addCardToZone("Blasphemous Act", opponent, ZoneType.Graveyard);
@@ -65,11 +67,29 @@ public class ChooseCardNameAiTest extends AITest {
         assertEquals("Stomping Ground", castPermanent(ai, "Alpine Moon").getNamedCard());
     }
 
+    @Test
+    public void meddlingMagesChooseDifferentNamesOfTheSameSplitCard() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Player opponent = game.getPlayers().get(0);
+        final Card split = addCardToZone("Fire // Ice", opponent, ZoneType.Library);
+        addCardToZone("Disenchant", opponent, ZoneType.Graveyard);
+        opponent.getRegisteredPlayer().getDeck().addKeyCard(split.getName());
+        addCards("Plains", 2, ai);
+        addCards("Island", 2, ai);
+
+        final String first = castPermanent(ai, "Meddling Mage").getNamedCard();
+        final String second = castPermanent(ai, "Meddling Mage").getNamedCard();
+
+        assertTrue("Expected one split face, got " + first, first.equals("Fire") || first.equals("Ice"));
+        assertEquals(first.equals("Fire") ? "Ice" : "Fire", second);
+    }
+
     private Card castPermanent(final Player player, final String name) {
         final Card card = addCardToZone(name, player, ZoneType.Hand);
         playAndResolve(player, card.getFirstSpellAbility());
-        final Card permanent = findCardWithName(player.getGame(), name);
-        assertNotNull(name + " should have entered the battlefield", permanent);
+        final Card permanent = player.getGame().getCardState(card);
+        assertTrue(name + " should have entered the battlefield", permanent.isInPlay());
         return permanent;
     }
 

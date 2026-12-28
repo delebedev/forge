@@ -284,7 +284,7 @@ Upstream base: `16a4481bfee22f3f9a43fc8a709b990ca57794bc`
 ## Fixes: wrong play
 
 ### AI card names obey the effect's limits
-- Files: `PlayerControllerAi.java`
+- Files: `PlayerControllerAi.java`, `CardNameChoices.java`
 - Why: without custom AI logic, the AI could name a card the effect disallows, such as a sorcery for Psychic Paper.
 - Remove when: `ChooseCardNameAiTest` passes on upstream.
 
