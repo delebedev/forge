@@ -2,7 +2,9 @@ package forge.game.spellability;
 
 import forge.game.ability.ApiType;
 
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -16,6 +18,8 @@ public record CastOfferEffect(int damageWithoutCost, int damageWithCost, int scr
             "SubAbility", "RememberDamaged", "ReplaceDyingDefined", "WithoutManaCost");
     private static final Set<String> SCRY_PARAMS = Set.of("DB", "Condition", "ScryNum", "SubAbility");
     private static final Set<String> CLEANUP_PARAMS = Set.of("DB", "ClearRemembered");
+    // The effect owns these parameters. Here they form one recognized structure.
+    private static final Map<String, String> EXILE_TAIL = Map.of("RememberDamaged", "True", "ReplaceDyingDefined", "Remembered");
     private static final Set<String> TARGET_CLASSES = Set.of("Any", "Creature", "Creature,Planeswalker");
     private static final Pattern CONDITIONAL_LITERAL = Pattern.compile("Count\\$(Kicked|Bargain)\\.([0-9]+)\\.([0-9]+)");
 
@@ -46,7 +50,7 @@ public record CastOfferEffect(int damageWithoutCost, int damageWithCost, int scr
         SpellAbility scry = spell.getSubAbility();
         if (cost == OptionalCost.Kicker1) {
             return scry == null && !spell.hasParam("SubAbility")
-                    && !spell.hasParam("RememberDamaged") && !spell.hasParam("ReplaceDyingDefined")
+                    && Collections.disjoint(spell.getMapParams().keySet(), EXILE_TAIL.keySet())
                     ? new CastOfferEffect(plain, paid, 0) : null;
         }
         if (scry == null || scry.getApi() != ApiType.Scry
@@ -64,13 +68,12 @@ public record CastOfferEffect(int damageWithoutCost, int damageWithCost, int scr
     private static boolean hasSupportedTail(SpellAbility spell, SpellAbility scry) {
         SpellAbility cleanup = scry.getSubAbility();
         if (cleanup == null) {
-            return !scry.hasParam("SubAbility") && !spell.hasParam("RememberDamaged")
-                    && !spell.hasParam("ReplaceDyingDefined");
+            return !scry.hasParam("SubAbility")
+                    && Collections.disjoint(spell.getMapParams().keySet(), EXILE_TAIL.keySet());
         }
         // Damage may have an unconditional exile-instead clause. The comparison only names
         // damage and scry; the shared printed instruction remains visible on both offers.
-        return "True".equals(spell.getParam("RememberDamaged"))
-                && "Remembered".equals(spell.getParam("ReplaceDyingDefined"))
+        return spell.getMapParams().entrySet().containsAll(EXILE_TAIL.entrySet())
                 && cleanup.getApi() == ApiType.Cleanup && cleanup.getSubAbility() == null
                 && "True".equals(cleanup.getParam("ClearRemembered"))
                 && CLEANUP_PARAMS.containsAll(cleanup.getMapParams().keySet());
