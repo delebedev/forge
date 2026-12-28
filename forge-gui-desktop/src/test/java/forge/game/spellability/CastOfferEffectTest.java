@@ -51,6 +51,16 @@ public class CastOfferEffectTest extends AITest {
         assertNull(CastOfferEffect.inspect(torch, bargain));
     }
 
+    @Test
+    public void aFreeCastCopyKeepsItsComparisonAndItsActualOptionalCost() {
+        Player player = initAndCreateGame().getPlayers().get(1);
+        SpellAbility free = spell(player, "Burst Lightning").copyWithNoManaCost();
+        List<OptionalCostValue> offered = GameActionUtil.getOptionalCostValues(free);
+        assertEquals(CastOfferEffect.inspect(free, offered), new CastOfferEffect(2, 4, 0));
+        assertEquals(free.getPayCosts().getTotalMana().getCMC(), 0);
+        assertEquals(offered.get(0).getCost().getTotalMana().getCMC(), 4);
+    }
+
     private void readOffer(Player player, String name, CastOfferEffect expected) {
         SpellAbility spell = spell(player, name);
         List<OptionalCostValue> offer = GameActionUtil.getOptionalCostValues(spell);

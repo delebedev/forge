@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
 public record CastOfferEffect(int damageWithoutCost, int damageWithCost, int scryWithCost) {
     private static final Set<String> DAMAGE_PARAMS = Set.of(
             "SP", "Cost", "ValidTgts", "TgtPrompt", "NumDmg", "SpellDescription",
-            "SubAbility", "RememberDamaged", "ReplaceDyingDefined");
+            "SubAbility", "RememberDamaged", "ReplaceDyingDefined", "WithoutManaCost");
     private static final Set<String> SCRY_PARAMS = Set.of("DB", "Condition", "ScryNum", "SubAbility");
     private static final Set<String> CLEANUP_PARAMS = Set.of("DB", "ClearRemembered");
     private static final Set<String> TARGET_CLASSES = Set.of("Any", "Creature", "Creature,Planeswalker");
@@ -23,6 +23,7 @@ public record CastOfferEffect(int damageWithoutCost, int damageWithCost, int scr
         if (offered.size() != 1 || !spell.isSpell() || spell.getApi() != ApiType.DealDamage
                 || spell.getOptionalCosts().iterator().hasNext()
                 || !DAMAGE_PARAMS.containsAll(spell.getMapParams().keySet())
+                || (spell.hasParam("WithoutManaCost") && !"True".equals(spell.getParam("WithoutManaCost")))
                 || !spell.hasParam("ValidTgts") || !TARGET_CLASSES.contains(spell.getParam("ValidTgts"))
                 || !spell.hasParam("NumDmg")) {
             return null;
