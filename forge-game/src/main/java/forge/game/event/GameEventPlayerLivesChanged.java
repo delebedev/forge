@@ -5,8 +5,17 @@ import forge.game.player.PlayerView;
 import forge.util.Lang;
 import forge.util.TextUtil;
 
-/** gainSourceId is the card that supplied a gain, or zero for losses and changes without a source. */
-public record GameEventPlayerLivesChanged(PlayerView player, int oldLives, int newLives, int gainSourceId) implements GameEvent {
+/**
+ * gainSourceId is the card that supplied a gain, or zero for losses and changes without a source.
+ * cause is the ability that changed or paid the life, or null. damage marks a loss caused by damage: it can cover
+ * hits from several sources, so it has no cause; the damage events before it name them.
+ */
+public record GameEventPlayerLivesChanged(PlayerView player, int oldLives, int newLives, int gainSourceId,
+                                          GameEventZoneChangeCause cause, boolean damage) implements GameEvent {
+
+    public GameEventPlayerLivesChanged(PlayerView player, int oldLives, int newLives, int gainSourceId) {
+        this(player, oldLives, newLives, gainSourceId, null, false);
+    }
 
     public GameEventPlayerLivesChanged(PlayerView player, int oldLives, int newLives) {
         this(player, oldLives, newLives, 0);
