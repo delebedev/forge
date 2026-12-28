@@ -177,6 +177,11 @@ Upstream base: `16a4481bfee22f3f9a43fc8a709b990ca57794bc`
 - Why: static alternative costs lack a keyword cost marker, so a casting permission could apply a second alternative cost. Zone-only permissions and additional costs still apply.
 - Remove when: `CompetingAlternativeCostsTest` passes on upstream.
 
+### A cast prohibition can name its static ability
+- Files: `StaticAbilityCantBeCast.java`
+- Why: a host explaining an unavailable cast needs the first ability the existing rules check matched, not just the boolean result.
+- Remove when: upstream exposes the matched ability from the same scan.
+
 ### Huge counter amounts skip triggers nobody has
 - Files: `Card.java`, `Player.java`, `TriggerHandler.java`
 - Why: upstream runs one trigger pass per counter, so doubling a creature with 2^26 counters took 2 to 3 s with no trigger listening. A trigger that counts each counter still sees them all.

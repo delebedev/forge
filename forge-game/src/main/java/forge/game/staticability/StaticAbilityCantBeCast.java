@@ -34,6 +34,14 @@ import forge.game.zone.ZoneType;
 public class StaticAbilityCantBeCast {
 
     public static boolean cantBeCastAbility(final SpellAbility spell, final Card card, final Player activator) {
+        return getCastProhibition(spell, card, activator) != null;
+    }
+
+    /**
+     * Returns the first static ability that prohibits the cast, or {@code null}.
+     * Pass the spell's card as it would be on the stack, with its cast origin set.
+     */
+    public static StaticAbility getCastProhibition(final SpellAbility spell, final Card card, final Player activator) {
         card.setCastSA(spell);
 
         final Game game = activator.getGame();
@@ -45,11 +53,11 @@ public class StaticAbilityCantBeCast {
                     continue;
                 }
                 if (applyCantBeCastAbility(stAb, spell, card, activator)) {
-                    return true;
+                    return stAb;
                 }
             }
         }
-        return false;
+        return null;
     }
 
     public static boolean cantBeActivatedAbility(final SpellAbility spell, final Card card, final Player activator) {
