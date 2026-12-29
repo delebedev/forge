@@ -536,20 +536,22 @@ public class TargetRestrictions implements IHasForgeParams {
             // Stack Zone targets are considered later
             return true;
         }
-        for (final Card c : game.getCardsIn(this.tgtZone)) {
-            if (!c.isValid(this.validTgts, sa.getActivatingPlayer(), srcCard, sa)) {
-                continue;
+        // the cards share their searches of the board
+        return game.getReplacementHandler().withStableCantHappenChecks(() -> {
+            for (final Card c : game.getCardsIn(this.tgtZone)) {
+                if (!c.isValid(this.validTgts, sa.getActivatingPlayer(), srcCard, sa)) {
+                    continue;
+                }
+                if (!sa.canTarget(c)) {
+                    continue;
+                }
+                if (sa.getTargets().contains(c)) {
+                    continue;
+                }
+                return true;
             }
-            if (!sa.canTarget(c)) {
-                continue;
-            }
-            if (sa.getTargets().contains(c)) {
-                continue;
-            }
-            return true;
-        }
-
-        return false;
+            return false;
+        });
     }
 
     /**
@@ -592,13 +594,15 @@ public class TargetRestrictions implements IHasForgeParams {
             return candidates;
         }
 
-        for (final Card c : game.getCardsIn(this.tgtZone)) {
-            if (sa.canTarget(c)) {
-                candidates.add(c);
+        // the cards share their searches of the board
+        return game.getReplacementHandler().withStableCantHappenChecks(() -> {
+            for (final Card c : game.getCardsIn(this.tgtZone)) {
+                if (sa.canTarget(c)) {
+                    candidates.add(c);
+                }
             }
-        }
-
-        return candidates;
+            return candidates;
+        });
     }
 
     public final boolean isUniqueTargets() {

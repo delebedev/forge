@@ -9,15 +9,16 @@ import forge.game.zone.ZoneType;
 
 /**
  * Finds the cards that have a static ability of one mode and can have it active. Combat asks for the same few modes for
- * every pair of creatures, so inside {@link forge.game.replacement.ReplacementHandler#withStableCantHappenChecks} the
- * board is searched once per mode. Only the search is remembered here, not whether an ability applies: callers check its
- * conditions, and may remember their own answer, as {@link StaticAbilityCantAttackBlock#cantBlockBy} does.
+ * every pair of creatures, and a search for legal targets or playable abilities for every card. So inside
+ * {@link forge.game.replacement.ReplacementHandler#withStableCantHappenChecks} the board is searched once per mode. Only
+ * the search is remembered here, not whether an ability applies: callers check its conditions, and may remember their own
+ * answer, as {@link StaticAbilityCantAttackBlock#cantBlockBy} does.
  */
-final class StaticAbilitySources {
+public final class StaticAbilitySources {
     private StaticAbilitySources() { }
 
     /** The cards with a static ability of this mode, in board order. The caller must not change the list. */
-    static List<Card> cardsWithMode(final Game game, final StaticAbilityMode mode) {
+    public static List<Card> cardsWithMode(final Game game, final StaticAbilityMode mode) {
         return game.getReplacementHandler().rememberWhileStable(mode, () -> {
             final List<Card> result = new ArrayList<>();
             for (final Card ca : game.getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)) {
@@ -42,11 +43,6 @@ final class StaticAbilitySources {
     }
 
     private static boolean hasMode(final Card card, final StaticAbilityMode mode) {
-        for (final StaticAbility stAb : card.getStaticAbilities()) {
-            if (stAb.checkMode(mode)) {
-                return true;
-            }
-        }
-        return false;
+        return card.getCurrentState().hasStaticAbilityMode(mode);
     }
 }

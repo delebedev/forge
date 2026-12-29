@@ -198,7 +198,9 @@ public class CardLists {
     }
 
     public static CardCollection getTargetableCards(Iterable<Card> cardList, SpellAbility source) {
-        final CardCollection result = CardLists.filter(cardList, CardPredicates.isTargetableBy(source));
+        // asking changes nothing, so the board is searched once for what can forbid it instead of once per card
+        final CardCollection result = source.getHostCard().getGame().getReplacementHandler().withStableCantHappenChecks(
+                () -> CardLists.filter(cardList, CardPredicates.isTargetableBy(source)));
         // Filter more cards that can only be detected along with other candidates
         if (source.getTargets().isEmpty() && source.usesTargeting() && source.getMinTargets() >= 2) {
             CardCollection removeList = new CardCollection();

@@ -48,6 +48,7 @@ import forge.game.staticability.StaticAbilityCountersRemain;
 import forge.game.staticability.StaticAbilityContinuous;
 import forge.game.staticability.StaticAbilityLayer;
 import forge.game.staticability.StaticAbilityMode;
+import forge.game.staticability.StaticAbilitySources;
 import forge.game.trigger.TriggerType;
 import forge.game.zone.PlayerZone;
 import forge.game.zone.PlayerZoneBattlefield;
@@ -1090,7 +1091,7 @@ public class GameAction {
 
     // This doesn't check layers or if the ability gets removed by other effects
     public boolean hasStaticAbilityAffectingZone(ZoneType zone, StaticAbilityLayer layer) {
-        for (final Card ca : game.getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)) {
+        for (final Card ca : StaticAbilitySources.cardsWithMode(game, StaticAbilityMode.Continuous)) {
             for (final StaticAbility stAb : ca.getStaticAbilities()) {
                 if (!stAb.checkConditions(StaticAbilityMode.Continuous)) {
                     continue;
@@ -1162,7 +1163,11 @@ public class GameAction {
         checkStaticAbilities(runEvents, affectedCards, preList, null);
     }
     public final void checkStaticAbilities(final boolean runEvents, final Set<Card> affectedCards, final CardCollectionView preList, final Set<Card> enteringWith) {
-        game.getReplacementHandler().forgetCantHappenChecks();
+        game.getReplacementHandler().withNothingRemembered(
+                () -> applyStaticAbilities(runEvents, affectedCards, preList, enteringWith));
+    }
+
+    private void applyStaticAbilities(final boolean runEvents, final Set<Card> affectedCards, final CardCollectionView preList, final Set<Card> enteringWith) {
         if (isCheckingStaticAbilitiesOnHold()) {
             return;
         }

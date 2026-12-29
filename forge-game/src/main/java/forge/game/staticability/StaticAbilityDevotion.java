@@ -3,14 +3,13 @@ package forge.game.staticability;
 import forge.game.Game;
 import forge.game.card.Card;
 import forge.game.player.Player;
-import forge.game.zone.ZoneType;
 
 public class StaticAbilityDevotion {
 
     public static int getDevotionMod(final Player player) {
         int i = 0;
         final Game game = player.getGame();
-        for (final Card ca : game.getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)) {
+        for (final Card ca : StaticAbilitySources.cardsWithMode(game, StaticAbilityMode.Devotion)) {
             for (final StaticAbility stAb : ca.getStaticAbilities()) {
                 if (!stAb.checkConditions(StaticAbilityMode.Devotion)) {
                     continue;

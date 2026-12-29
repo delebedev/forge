@@ -55,6 +55,7 @@ import io.sentry.Sentry;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.Collection;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -90,6 +91,8 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
     // bumped after every change of staticAbilities (see getStaticAbilities)
     private int staticAbilitiesVersion = 0;
     private volatile StaticAbilitiesCache staticCache = null;
+    // an EnumSet, never changed: asked for most cards of a board, and Set.of() is slower there
+    private static final Set<StaticAbilityMode> NO_MODES = EnumSet.noneOf(StaticAbilityMode.class);
     // bumped after every change of replacementEffects (see getReplacementEffects)
     private int replacementEffectsVersion = 0;
     private volatile ReplacementEffectsCache replacementCacheRules = null;
@@ -734,10 +737,33 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
      * (land type changes), and the keyword collection.
      */
     public final FCollectionView<StaticAbility> getStaticAbilities() {
+        final StaticAbilitiesCache cache = validStaticAbilitiesCache();
+        return cache == null ? buildStaticAbilities() : cache.value.shareCopy();
+    }
+
+    /** Whether one of {@link #getStaticAbilities} has this mode, checked as strictly but without copying the list. */
+    public final boolean hasStaticAbilityMode(final StaticAbilityMode mode) {
+        final StaticAbilitiesCache cache = validStaticAbilitiesCache();
+        return (cache == null ? modesOf(buildStaticAbilities()) : cache.modes).contains(mode);
+    }
+
+    private static Set<StaticAbilityMode> modesOf(final FCollection<StaticAbility> list) {
+        if (list.isEmpty()) {
+            return NO_MODES;
+        }
+        final Set<StaticAbilityMode> result = EnumSet.noneOf(StaticAbilityMode.class);
+        for (final StaticAbility stAb : list) {
+            result.addAll(stAb.getMode());
+        }
+        return result;
+    }
+
+    /** The cache, rebuilt if any of its inputs changed; null when a change could go unnoticed. */
+    private StaticAbilitiesCache validStaticAbilitiesCache() {
         final Object traits = FSnapshotTable.versionOf(card.getChangedCardTraits());
         final Object traitsByText = FSnapshotTable.versionOf(card.getChangedCardTraitsByText());
         if (traits == null || traitsByText == null) {
-            return buildStaticAbilities(); // unknown table implementation: never cache
+            return null; // unknown table implementation: never cache
         }
 
         CardState left = null;
@@ -759,14 +785,14 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
                 && cache.keywords == keywords && cache.removeIntrinsic == removeIntrinsic
                 && cache.ownVersion == ownVersion
                 && cache.leftVersion == leftVersion && cache.rightVersion == rightVersion) {
-            return cache.value.shareCopy();
+            return cache;
         }
 
         // the stamps above were taken before building, so a change during the build is caught on the next read
-        final FCollection<StaticAbility> result = buildStaticAbilities();
-        staticCache = new StaticAbilitiesCache(result, traits, traitsByText, keywords, removeIntrinsic,
-                ownVersion, leftVersion, rightVersion);
-        return result.shareCopy();
+        final StaticAbilitiesCache built = new StaticAbilitiesCache(buildStaticAbilities(), traits, traitsByText,
+                keywords, removeIntrinsic, ownVersion, leftVersion, rightVersion);
+        staticCache = built;
+        return built;
     }
 
     /**
@@ -792,6 +818,7 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
     /** Immutable holder so the cached list and the stamps it was built from are published together. */
     private static final class StaticAbilitiesCache {
         final FCollection<StaticAbility> value;
+        final Set<StaticAbilityMode> modes; // an ability's modes are set when it is created
         final Object traits;
         final Object traitsByText;
         final KeywordCollection keywords;
@@ -803,6 +830,7 @@ public class CardState implements GameObject, IHasSVars, ITranslatable {
         StaticAbilitiesCache(FCollection<StaticAbility> value, Object traits, Object traitsByText,
                              KeywordCollection keywords, boolean removeIntrinsic, int ownVersion, int leftVersion, int rightVersion) {
             this.value = value;
+            this.modes = modesOf(value);
             this.traits = traits;
             this.traitsByText = traitsByText;
             this.keywords = keywords;
