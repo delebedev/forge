@@ -545,8 +545,10 @@ public class CountersPutAi extends CountersAi {
                     }
 
                     if (choice == null) {
-                        // try to use as cheap kill
-                        choice =  ComputerUtil.getKilledByTargeting(sa, CardLists.getTargetableCards(ai.getOpponents().getCreaturesInPlay(), sa));
+                        // try to use as cheap kill, once per creature: targeting it again adds nothing and would loop forever
+                        CardCollection cheapKills = CardLists.getTargetableCards(ai.getOpponents().getCreaturesInPlay(), sa);
+                        cheapKills.removeAll(sa.getTargets());
+                        choice = ComputerUtil.getKilledByTargeting(sa, cheapKills);
                     }
 
                     if (choice == null) {

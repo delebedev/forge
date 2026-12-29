@@ -2,15 +2,18 @@ package forge.ai.ability;
 
 import forge.ai.AiCostDecision;
 import forge.ai.AiAbilityDecision;
+import forge.ai.AiController;
 import forge.ai.AiPlayDecision;
 import forge.ai.ComputerUtil;
 import forge.ai.ComputerUtilCard;
 import forge.ai.LobbyPlayerAi;
+import forge.ai.PlayerControllerAi;
 import forge.ai.SpellAbilityAi;
 import forge.ai.SpellApiToAi;
 import forge.ai.simulation.SimulationTest;
 import forge.game.Game;
 import forge.game.ability.ApiType;
+import forge.game.ability.effects.CharmEffect;
 import forge.game.card.Card;
 import forge.game.card.CounterEnumType;
 import forge.game.combat.Combat;
@@ -418,5 +421,52 @@ public class CountersPutAiTest extends SimulationTest {
         combat.addBlocker(attacker, outlet);
         game.getPhaseHandler().setCombat(combat);
         assertEquals(expected, SpellApiToAi.Converter.get(ability).canPlayWithSubs(ai, ability).willingToPlay());
+    }
+
+    // The loop never ended on the first Illusion: it was chosen as the second target too, and a target counts only once.
+    @Test(timeOut = 60_000)
+    public void aCreatureThatDiesWhenTargetedIsChosenOnlyOnce() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Player opponent = game.getPlayers().get(0);
+        ((PlayerControllerAi) ai.getController()).getAi().setUseSimulation(null);
+        final Card widow = addCard("White Widow, Free Agent", ai);
+        final Card bear = addCard("Phantasmal Bear", opponent);
+        addCard("Hill Giant", opponent);
+        final SpellAbility counters = countersMode(widow, ai);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, ai);
+        game.getAction().checkStateEffects(true);
+
+        assertTrue(SpellApiToAi.Converter.get(counters).canPlayWithSubs(ai, counters).willingToPlay());
+        assertEquals("the Illusion dies, the AI's own creature grows", List.of(bear, widow), List.copyOf(counters.getTargets()));
+    }
+
+    @Test(timeOut = 60_000)
+    public void aCreatureThatDiesWhenTargetedDoesNotKeepTheWidowInHand() {
+        final Game game = initAndCreateGame();
+        final Player ai = game.getPlayers().get(1);
+        final Player opponent = game.getPlayers().get(0);
+        final AiController controller = ((PlayerControllerAi) ai.getController()).getAi();
+        controller.setUseSimulation(null);
+        final Card widow = addCardToZone("White Widow, Free Agent", ai, ZoneType.Hand);
+        addCards("Plains", 4, ai);
+        addCard("Hill Giant", ai);
+        addCard("Phantasmal Bear", opponent);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN2, ai);
+        game.getAction().checkStateEffects(true);
+
+        final List<SpellAbility> play = controller.chooseSpellAbilityToPlay();
+        assertNotNull("the AI casts the Widow", play);
+        assertEquals(widow, play.get(0).getHostCard());
+    }
+
+    /** The mode "put a +1/+1 counter on each of up to two target creatures" of White Widow's enters trigger. */
+    private static SpellAbility countersMode(final Card widow, final Player ai) {
+        final SpellAbility charm = widow.getTriggers().get(0).ensureAbility();
+        charm.setActivatingPlayer(ai);
+        final SpellAbility counters = CharmEffect.makePossibleOptions(charm).get(0);
+        assertEquals(ApiType.PutCounter, counters.getApi());
+        counters.setActivatingPlayer(ai);
+        return counters;
     }
 }

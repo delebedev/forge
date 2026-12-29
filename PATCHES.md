@@ -261,6 +261,11 @@ Upstream base: `16a4481bfee22f3f9a43fc8a709b990ca57794bc`
 - Why: losing life reset the count that ends an endless loop as a draw, so a drain loop against Platinum Angel never ended (CR 104.4b).
 - Remove when: `MandatoryLoopTest` passes on upstream.
 
+### The AI never stops choosing targets for counters
+- Files: `CountersPutAi.java`
+- Why: with up to two +1/+1 counters to place, the AI could choose an opponent's creature that dies when targeted, such as Phantasmal Bear, for every target. A second copy of a target is not added, so the search never ended, and the AI time limit is not checked inside it.
+- Remove when: `CountersPutAiTest` passes on upstream.
+
 ### Blockers that divide damage, with an AI attacker
 - Files: `ComputerUtilCombat.java`, `PlayerControllerAi.java`
 - Why: Butcher Orgg blocking beside a creature with banding threw in the AI's damage split.
