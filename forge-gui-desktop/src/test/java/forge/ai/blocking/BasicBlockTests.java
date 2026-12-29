@@ -3,6 +3,7 @@ package forge.ai.blocking;
 import com.google.common.collect.Iterables;
 import com.google.common.collect.Lists;
 
+import forge.ai.AiBlockController;
 import forge.ai.ComputerUtilCard;
 import forge.ai.LobbyPlayerAi;
 import forge.ai.PlayerControllerAi;
@@ -23,7 +24,9 @@ import forge.game.zone.ZoneType;
 import org.testng.AssertJUnit;
 import org.testng.annotations.Test;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
 public class BasicBlockTests extends SimulationTest {
 
@@ -159,5 +162,75 @@ public class BasicBlockTests extends SimulationTest {
 
         AssertJUnit.assertEquals("AI should chump block lethal commander damage",
                 Lists.newArrayList(bears), Lists.newArrayList(combat.getBlockers(commander)));
+    }
+
+    // one step per attacker must not cost one stack frame per attacker
+    @Test
+    public void chumpBlocksThousandsOfAttackersOnASmallStack() throws InterruptedException {
+        Game game = initAndCreateGame();
+        Player attacker = game.getPlayers().get(1);
+        Player defender = game.getPlayers().get(0);
+        defender.setLife(5, null);
+        addCard("Grizzly Bears", defender);
+
+        Combat combat = new Combat(attacker);
+        for (int i = 0; i < 2000; i++) {
+            // flying: the Bears cannot block any of them
+            combat.addAttacker(addCard("Wind Drake", attacker), defender);
+        }
+        game.getPhaseHandler().devModeSet(PhaseType.COMBAT_DECLARE_ATTACKERS, attacker);
+
+        AtomicReference<Throwable> thrown = new AtomicReference<>();
+        Thread thread = new Thread(null, () -> {
+            try {
+                // the cache keeps the test fast: sorting the attackers looks up board statics on every comparison
+                game.getReplacementHandler().withStableCantHappenChecks(() -> {
+                    new AiBlockController(defender, false).assignBlockersForCombat(combat);
+                    return null;
+                });
+            } catch (Throwable t) {
+                thrown.set(t);
+            }
+        }, "small-stack", 160 * 1024);
+        thread.start();
+        thread.join();
+
+        AssertJUnit.assertNull(String.valueOf(thrown.get()), thrown.get());
+        AssertJUnit.assertEquals(0, combat.getAllBlockers().size());
+    }
+
+    // menace, trample and flying attackers against small blockers, life in danger
+    @Test
+    public void chumpBlocksOfSeveralAttackers() {
+        Game game = initAndCreateGame();
+        Player attacker = game.getPlayers().get(1);
+        Player defender = game.getPlayers().get(0);
+        defender.setLife(8, null);
+
+        List<Card> attackers = new ArrayList<>();
+        for (String name : new String[] {"Colossal Dreadmaw", "Boggart Brute", "Air Elemental", "Craw Wurm",
+                "Hill Giant", "Rumbling Baloth"}) {
+            attackers.add(addCard(name, attacker));
+        }
+        addCard("Memnite", defender);
+        addCard("Raging Goblin", defender);
+        addCard("Eager Cadet", defender);
+        game.getPhaseHandler().devModeSet(PhaseType.COMBAT_DECLARE_ATTACKERS, attacker);
+        game.getAction().checkStateEffects(true);
+
+        Combat combat = new Combat(attacker);
+        for (Card c : attackers) {
+            combat.addAttacker(c, defender);
+        }
+        new AiBlockController(defender, false).assignBlockersForCombat(combat);
+
+        List<String> blocks = new ArrayList<>();
+        for (Card c : attackers) {
+            for (Card blocker : combat.getBlockers(c)) {
+                blocks.add(blocker.getName() + " blocks " + c.getName());
+            }
+        }
+        AssertJUnit.assertEquals(Lists.newArrayList("Memnite blocks Craw Wurm", "Eager Cadet blocks Hill Giant",
+                "Raging Goblin blocks Rumbling Baloth"), blocks);
     }
 }

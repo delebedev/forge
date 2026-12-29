@@ -393,6 +393,11 @@ Upstream base: `16a4481bfee22f3f9a43fc8a709b990ca57794bc`
 - Why: with a commander about to deal its 21st damage, the AI planned blocks against the attackers of the first defender in the combat, often another player, so it declared none, not even a block it had to make.
 - Remove when: `BasicBlockTests.blocksLethalCommanderWhenAnotherOpponentIsTheFirstDefender` passes on upstream.
 
+### AI chump blocking takes attackers in a loop
+- Files: `AiBlockController.java`
+- Why: it called itself once for each attacker, so a predicted combat with a few hundred attackers overflowed the stack of a host that has a small one, and the game could not go on.
+- Remove when: `BasicBlockTests.chumpBlocksThousandsOfAttackersOnASmallStack` passes on upstream.
+
 ### AI doesn't weigh a transform it can't refuse
 - Files: `SetStateAi.java`
 - Why: for each mandatory "transform this" trigger the AI compared both faces in predicted combats and then transformed anyway. In a long game with Aang, at the Crossroads, 13 such triggers in one upkeep held the game for 66 s, outside the AI's time limit.

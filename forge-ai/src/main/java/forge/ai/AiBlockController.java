@@ -659,13 +659,22 @@ public class AiBlockController {
     // re-evaluate it when a blocker was assigned since the last check - skipping
     // an attacker leaves the combat unchanged and the previous result still holds
     private void makeChumpBlocks(final Combat combat, List<Card> attackers, boolean recheckDanger) {
+        // a loop, not recursion: a predicted combat can hold thousands of attackers, and one call each overflows the stack
+        Boolean next = recheckDanger;
+        while (next != null) {
+            next = chumpBlockFirstAttacker(combat, attackers, next);
+        }
+    }
+
+    // takes one attacker off the list; returns the recheckDanger of the next step, or null when done
+    private Boolean chumpBlockFirstAttacker(final Combat combat, List<Card> attackers, boolean recheckDanger) {
         AITimeoutTracker.check();
         if (recheckDanger && !ComputerUtilCombat.lifeInDanger(ai, combat)) {
             lifeInDanger = false;
-            return;
+            return null;
         }
         if (attackers.isEmpty()) {
-            return;
+            return null;
         }
 
         Card attacker = attackers.get(0);
@@ -674,8 +683,7 @@ public class AiBlockController {
             || StaticAbilityAssignCombatDamageAsUnblocked.assignCombatDamageAsUnblocked(attacker)
             || ComputerUtilCombat.attackerHasThreateningAfflict(attacker, ai)) {
             attackers.remove(0);
-            makeChumpBlocks(combat, attackers, false);
-            return;
+            return false;
         }
 
         List<Card> chumpBlockers = getPossibleBlockers(combat, attacker, blockersLeft, true);
@@ -712,7 +720,7 @@ public class AiBlockController {
             blockedButUnkilled.add(attacker);
         }
         attackers.remove(attacker);
-        makeChumpBlocks(combat, attackers, !chumpBlockers.isEmpty());
+        return !chumpBlockers.isEmpty();
     }
 
     // Block creatures with "can't be blocked except by two or more creatures"
