@@ -14,7 +14,7 @@ Upstream base: `16a4481bfee22f3f9a43fc8a709b990ca57794bc`
 - Remove when: upstream's events carry the source ability, or no host reads it.
 
 ### Life changes report their cause
-- Files: `GameEventPlayerLivesChanged.java`, `Player.java`
+- Files: `GameEventPlayerLivesChanged.java`, `GameEventZoneChangeCause.java`, `Player.java`
 - Why: a host needs to credit each life change to the card or ability behind it, including simultaneous damage from multiple creatures with lifelink, and to tell damage from life paid or lost. All of it is known where the event is sent.
 - Remove when: upstream's event carries what `LifeChangeCauseTest` checks, or no host uses it.
 

@@ -74,6 +74,7 @@ public class LifeChangeCauseTest extends AITest {
         assertEquals(-3, change.newLives() - change.oldLives());
         assertFalse(change.damage());
         assertEquals(ApiType.LoseLife, change.cause().api());
+        assertFalse(change.cause().costPayment());
     }
 
     @Test
@@ -81,6 +82,35 @@ public class LifeChangeCauseTest extends AITest {
         final GameEventPlayerLivesChanged change = castAndGetChange("Vault Skirge", "Plains", 1);
         assertEquals(-2, change.newLives() - change.oldLives());
         assertFalse(change.damage());
+        assertTrue(change.cause().costPayment());
+    }
+
+    @Test
+    public void onePaymentAndOneLossOfTheSameAbilityAreToldApart() {
+        final Game game = initAndCreateGame();
+        final Player payer = game.getPhaseHandler().getPlayerTurn();
+        final Player opponent = game.getPlayers().get(0);
+        fillLibrary(payer, 5);
+        fillLibrary(opponent, 5);
+        addCards("Plains", 1, payer);
+        addCards("Swamp", 1, payer);
+        final Card coinsmith = addCard("Underworld Coinsmith", payer);
+        final SpellAbility ability = findSAWithPrefix(coinsmith, "{W}{B}, Pay 1 life");
+        ability.setActivatingPlayer(payer);
+        final Listener listener = new Listener();
+        game.subscribeToEvents(listener);
+        assertTrue(new PlaySpellAbility(payer.getController(), ability).playAbility(true, false, false));
+        playUntilStackClear(game);
+
+        assertEquals(2, listener.changes.size());
+        final GameEventPlayerLivesChanged paid = listener.changes.get(0);
+        final GameEventPlayerLivesChanged lost = listener.changes.get(1);
+        assertEquals(payer.getId(), paid.player().getId());
+        assertTrue(paid.cause().costPayment());
+        assertEquals(opponent.getId(), lost.player().getId());
+        assertFalse(lost.cause().costPayment());
+        assertEquals(coinsmith.getId(), paid.cause().sourceCardId());
+        assertEquals(coinsmith.getId(), lost.cause().sourceCardId());
     }
 
     @Test
@@ -89,6 +119,7 @@ public class LifeChangeCauseTest extends AITest {
         assertEquals(7, change.newLives() - change.oldLives());
         assertFalse(change.damage());
         assertEquals(ApiType.GainLife, change.cause().api());
+        assertFalse(change.cause().costPayment());
         assertEquals(change.gainSourceId(), change.cause().sourceCardId());
     }
 
