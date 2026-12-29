@@ -483,7 +483,7 @@ public class Player extends GameEntity implements Comparable<Player> {
         int oldLife = life;
         life += lifeGain;
         view.updateLife(this);
-        shareLifeWithTeam();
+        shareLifeWithTeam(GameEventZoneChangeCause.from(sa), false);
         boolean firstGain = lifeGainedTimesThisTurn == 0;
         lifeGainedThisTurn += lifeGain;
         lifeGainedTimesThisTurn++;
@@ -500,18 +500,19 @@ public class Player extends GameEntity implements Comparable<Player> {
         runParams.put(AbilityKey.FirstTime, firstGain);
         game.getTriggerHandler().runTrigger(TriggerType.LifeGained, runParams, false);
 
-        game.fireEvent(new GameEventPlayerLivesChanged(view, oldLife, life, source == null ? 0 : source.getId()));
+        game.fireEvent(new GameEventPlayerLivesChanged(view, oldLife, life, source == null ? 0 : source.getId(),
+                GameEventZoneChangeCause.from(sa), false));
         return true;
     }
 
     // CR 810.9: one player gains or loses the life, and the result applies to the team's shared total
-    private void shareLifeWithTeam() {
+    private void shareLifeWithTeam(final GameEventZoneChangeCause cause, final boolean damage) {
         for (final Player p : getSharedTeam()) {
             if (p != this) {
                 final int old = p.life;
                 p.life = life;
                 p.view.updateLife(p);
-                game.fireEvent(new GameEventPlayerLivesChanged(p, old, life));
+                game.fireEvent(new GameEventPlayerLivesChanged(PlayerView.get(p), old, life, 0, cause, damage));
             }
         }
     }
@@ -521,7 +522,12 @@ public class Player extends GameEntity implements Comparable<Player> {
         return isInGame() && !getSharedTeam().anyMatch(StaticAbilityCantGainLosePayLife::anyCantGainLife);
     }
 
-    public final int loseLife(int toLose, final boolean damage, final boolean manaBurn, final SpellAbility cause) {
+    public final int loseLife(final int toLose, final boolean damage, final boolean manaBurn, final SpellAbility cause) {
+        return loseLife(toLose, damage, manaBurn, cause, GameEventZoneChangeCause.from(cause));
+    }
+
+    private int loseLife(int toLose, final boolean damage, final boolean manaBurn, final SpellAbility cause,
+            final GameEventZoneChangeCause eventCause) {
         // Rule 118.4
         // this is for players being able to pay 0 life nothing to do
         // no trigger for lost no life
@@ -555,11 +561,11 @@ public class Player extends GameEntity implements Comparable<Player> {
 
         life -= toLose;
         view.updateLife(this);
-        shareLifeWithTeam();
+        shareLifeWithTeam(eventCause, damage);
         if (manaBurn) {
             game.fireEvent(new GameEventManaBurn(PlayerView.get(this), true, toLose));
         } else {
-            game.fireEvent(new GameEventPlayerLivesChanged(this, oldLife, life));
+            game.fireEvent(new GameEventPlayerLivesChanged(view, oldLife, life, 0, eventCause, damage));
         }
 
         boolean firstLost = lifeLostThisTurn == 0;
@@ -620,7 +626,7 @@ public class Player extends GameEntity implements Comparable<Player> {
             break;
         }
 
-        final int lost = loseLife(lifePayment, false, false, cause);
+        final int lost = loseLife(lifePayment, false, false, cause, GameEventZoneChangeCause.forPayment(cause));
         cause.setPaidLife(lifePayment);
 
         final Map<AbilityKey, Object> runParams = AbilityKey.mapFromPlayer(this);

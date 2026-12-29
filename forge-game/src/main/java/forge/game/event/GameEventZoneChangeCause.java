@@ -32,6 +32,13 @@ public record GameEventZoneChangeCause(
         return from(cause, null, null);
     }
 
+    /** The same identity, marked as a payment of the ability's cost. */
+    public static GameEventZoneChangeCause forPayment(SpellAbility cause) {
+        GameEventZoneChangeCause paid = from(cause);
+        return paid == null ? null : new GameEventZoneChangeCause(paid.sourceCardId, paid.abilityId,
+                paid.rootAbilityId, paid.api, true, paid.stackAbilityId);
+    }
+
     public static GameEventZoneChangeCause from(
             SpellAbility directCause,
             Map<AbilityKey, Object> params,
