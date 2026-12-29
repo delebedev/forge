@@ -287,8 +287,8 @@ Upstream base: `16a4481bfee22f3f9a43fc8a709b990ca57794bc`
 - Remove when: upstream bounds counter totals itself; `CounterLimitTest` names the cases it must cover.
 
 ### No one is asked once a player takes a one-time offer
-- Files: `sin_prodder.txt`, `distant_memories.txt`, `worms_of_the_earth.txt`, `ChooseGenericAi.java`
-- Why: every player was asked even after one had said yes. With Sin Prodder the next AI opponent read the card that had left, which ended the game; with Worms of the Earth a later player could still sacrifice lands or take damage for an enchantment already destroyed. The AI's Sin Prodder check is a guard.
+- Files: `sin_prodder.txt`, `distant_memories.txt`, `ChooseGenericAi.java`
+- Why: every player was asked even after one had said yes. With Sin Prodder the next AI opponent read the card that had left, which ended the game; with Distant Memories the others were asked about a card already in hand. The AI's Sin Prodder check is a guard.
 - Remove when: `FirstYesEndsChoiceTest` passes without it.
 
 ## Fixes: wrong play
