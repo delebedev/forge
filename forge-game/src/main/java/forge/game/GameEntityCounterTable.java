@@ -50,7 +50,7 @@ public class GameEntityCounterTable extends ForwardingTable<Optional<Player>, Ga
         }
         if (value > 0) {
             // several amounts for one entity must not overflow either
-            return map.add(type, Math.min(value, CounterLimit.room(map.count(type))));
+            return map.add(type, Math.min(value, Math.max(0, CounterLimit.MAX_REQUEST - map.count(type))));
         }
         return map.remove(type, -value);
     }
@@ -112,12 +112,20 @@ public class GameEntityCounterTable extends ForwardingTable<Optional<Player>, Ga
     public void replaceCounterEffect(final Game game, final SpellAbility cause) {
         replaceCounterEffect(game, cause, cause != null && !(cause instanceof AbilityStatic), false, null);
     }
+    private GameEntityCounterTable placed;
+
+    /** The counters {@link #replaceCounterEffect} put, which can be fewer than this table asks for. */
+    public GameEntityCounterTable placed() {
+        return placed == null ? this : placed;
+    }
+
     @SuppressWarnings("unchecked")
     public boolean replaceCounterEffect(final Game game, final SpellAbility cause, final boolean effect, final boolean etb, Map<AbilityKey, Object> params) {
         if (isEmpty()) {
             return false;
         }
         GameEntityCounterTable result = new GameEntityCounterTable();
+        placed = result;
         for (Map.Entry<GameEntity, Map<Optional<Player>, Multiset<CounterType>>> gm : columnMap().entrySet()) {
             Map<Optional<Player>, Multiset<CounterType>> values = gm.getValue();
 

@@ -84,6 +84,6 @@ public class ReplaceCounterEffect extends SpellAbilityEffect {
     }
 
     private static int replacedAmount(final Card card, final SpellAbility sa) {
-        return CounterLimit.cap(AbilityUtils.calculateAmount(card, sa.getParam("Amount"), sa));
+        return CounterLimit.capRequest(AbilityUtils.calculateAmount(card, sa.getParam("Amount"), sa));
     }
 }

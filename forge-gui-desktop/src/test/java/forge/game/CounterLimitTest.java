@@ -1,10 +1,14 @@
 package forge.game;
 
 import forge.ai.AITest;
+import forge.ai.ComputerUtil;
+import forge.ai.PlayerControllerAi;
 import forge.game.ability.AbilityFactory;
 import forge.game.ability.AbilityUtils;
 import forge.game.card.Card;
+import forge.game.card.CardCollectionView;
 import forge.game.card.CounterEnumType;
+import forge.game.cost.CostPayment;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
@@ -12,6 +16,8 @@ import forge.game.spellability.SpellAbilityStackInstance;
 import forge.game.zone.ZoneType;
 import org.testng.AssertJUnit;
 import org.testng.annotations.Test;
+
+import java.util.Map;
 
 /** A permanent or player holds at most {@link CounterLimit#MAX} counters of one kind, and play goes on. */
 public class CounterLimitTest extends AITest {
@@ -51,6 +57,22 @@ public class CounterLimitTest extends AITest {
         sa.getTargets().add(from);
         sa.getTargets().add(to);
         AbilityUtils.resolve(sa);
+    }
+
+    /** Picks every card offered and the largest number offered. */
+    private static void takeTheMost(Game game, Player player) {
+        player.dangerouslySetController(new PlayerControllerAi(game, player, player.getLobbyPlayer()) {
+            @Override
+            public CardCollectionView chooseCardsForEffect(CardCollectionView sourceList, SpellAbility sa, String title,
+                    int min, int max, boolean isOptional, Map<String, Object> params) {
+                return sourceList;
+            }
+
+            @Override
+            public int chooseNumber(SpellAbility sa, String title, int min, int max, Map<String, Object> params) {
+                return max;
+            }
+        });
     }
 
     private static int count(Card card) {
@@ -168,6 +190,107 @@ public class CounterLimitTest extends AITest {
 
         moveAll(from, to);
         AssertJUnit.assertEquals(5000 - (CounterLimit.MAX - 9000), count(from));
+    }
+
+    @Test
+    public void gatheringFromSeveralLeavesOnThemWhatDoesNotFit() {
+        Game game = setUp();
+        Player p = game.getPlayers().get(0);
+        Card first = addCard("Grizzly Bears", p);
+        Card second = addCard("Grizzly Bears", p);
+        Card to = addCard("Runeclaw Bear", p);
+        game.getAction().checkStateEffects(true);
+        put(first, 400);
+        put(second, 900);
+        put(to, CounterLimit.MAX - 999);
+
+        resolve(to, "DB$ MoveCounter | ValidTgts$ Creature | ValidSource$ Creature | CounterType$ P1P1"
+                + " | CounterNum$ All", to);
+        AssertJUnit.assertEquals(CounterLimit.MAX, count(to));
+        AssertJUnit.assertEquals(400 + 900 - 999, count(first) + count(second));
+    }
+
+    @Test
+    public void spreadingToSeveralLeavesOnTheSourceWhatDoesNotFit() {
+        Game game = setUp();
+        Player p = game.getPlayers().get(0);
+        takeTheMost(game, p);
+        Card ancient = addCard("Forgotten Ancient", p);
+        Card nearlyFull = addCard("Grizzly Bears", p);
+        Card full = addCard("Runeclaw Bear", p);
+        game.getAction().checkStateEffects(true);
+        put(ancient, 500);
+        put(nearlyFull, CounterLimit.MAX - 1);
+        put(full, CounterLimit.MAX);
+
+        resolve(ancient, "DB$ MoveCounter | Source$ Self | ValidDefined$ Creature.Other | CounterType$ P1P1"
+                + " | CounterNum$ Any", null);
+        AssertJUnit.assertEquals(CounterLimit.MAX, count(nearlyFull));
+        AssertJUnit.assertEquals(CounterLimit.MAX, count(full));
+        AssertJUnit.assertEquals(499, count(ancient));
+    }
+
+    @Test
+    public void halvingSeesTheAmountAskedFor() {
+        Game game = setUp();
+        Player p = game.getPlayers().get(0);
+        Card bears = addCard("Grizzly Bears", p);
+        Card vorinclex = addCardToZone("Vorinclex, Monstrous Raider", game.getPlayers().get(1), ZoneType.Hand);
+        game.getAction().moveToPlay(vorinclex, null, null);
+        game.getAction().checkStateEffects(true);
+
+        put(bears, 2 * CounterLimit.MAX + 2);
+        AssertJUnit.assertEquals(CounterLimit.MAX, count(bears));
+    }
+
+    @Test
+    public void temporaryCountersTakeBackOnlyWhatWasPut() {
+        Game game = setUp();
+        Player p = game.getPlayers().get(0);
+        Card full = addCard("Grizzly Bears", p);
+        Card nearlyFull = addCard("Runeclaw Bear", p);
+        game.getAction().checkStateEffects(true);
+        put(full, CounterLimit.MAX);
+        put(nearlyFull, CounterLimit.MAX - 1);
+
+        String threeUntilCleanup = "DB$ PutCounter | ValidTgts$ Creature | CounterType$ P1P1 | CounterNum$ 3"
+                + " | RemovePhase$ Cleanup";
+        resolve(full, threeUntilCleanup, full);
+        resolve(nearlyFull, threeUntilCleanup, nearlyFull);
+        AssertJUnit.assertEquals(CounterLimit.MAX, count(nearlyFull));
+        AssertJUnit.assertTrue(game.getPhaseHandler().devAdvanceToPhase(PhaseType.CLEANUP, () -> {
+            game.getStack().addAllTriggeredAbilitiesToStack();
+            while (!game.getStack().isEmpty()) {
+                game.getStack().resolveStack();
+            }
+        }));
+        game.getStack().addAllTriggeredAbilitiesToStack();
+        while (!game.getStack().isEmpty()) {
+            game.getStack().resolveStack();
+        }
+
+        AssertJUnit.assertEquals(CounterLimit.MAX, count(full));
+        AssertJUnit.assertEquals(CounterLimit.MAX - 1, count(nearlyFull));
+    }
+
+    @Test
+    public void aCostThatPutsACounterCanStillBePaidAtTheLimit() {
+        Game game = setUp();
+        Player p = game.getPlayers().get(0);
+        Card host = addCard("Grizzly Bears", p);
+        game.getAction().checkStateEffects(true);
+        host.setCounters(CounterEnumType.P1P1, CounterLimit.MAX);
+
+        SpellAbility sa = AbilityFactory.getAbility(
+                "AB$ GainLife | Cost$ AddCounter<1/P1P1> | Defined$ You | LifeAmount$ 3", host);
+        sa.setActivatingPlayer(p);
+        int life = p.getLife();
+        AssertJUnit.assertTrue(CostPayment.canPayAdditionalCosts(sa.getPayCosts(), sa, false, p));
+        AssertJUnit.assertTrue(ComputerUtil.handlePlayingSpellAbility(p, sa, null));
+        game.getStack().resolveStack();
+
+        AssertJUnit.assertEquals(life + 3, p.getLife());
+        AssertJUnit.assertEquals(CounterLimit.MAX, count(host));
     }
 
     @Test

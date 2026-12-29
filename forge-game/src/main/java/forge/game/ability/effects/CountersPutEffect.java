@@ -662,7 +662,7 @@ public class CountersPutEffect extends SpellAbilityEffect {
         table.replaceCounterEffect(game, cause);
 
         if (sa.hasParam("RemovePhase")) {
-            for (Map.Entry<GameEntity, Multiset<CounterType>> e : table.row(Optional.of(placer)).entrySet()) {
+            for (Map.Entry<GameEntity, Multiset<CounterType>> e : table.placed().row(Optional.of(placer)).entrySet()) {
                 for (Multiset.Entry<CounterType> ce : e.getValue().entrySet()) {
                     addRemovePhaseTrigger(card, sa, sa.getParam("RemovePhase"), e.getKey(), ce.getElement(), ce.getCount());
                 }

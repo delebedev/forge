@@ -1752,9 +1752,12 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     @Override
     public Integer getCounterMax(final CounterType counterType) {
         if (counterType.is(CounterEnumType.DREAM)) {
-            return StaticAbilityMaxCounter.maxCounter(this, counterType);
+            final Integer max = StaticAbilityMaxCounter.maxCounter(this, counterType);
+            if (max != null) {
+                return CounterLimit.cap(max);
+            }
         }
-        return null;
+        return super.getCounterMax(counterType);
     }
 
     @Override
@@ -1775,11 +1778,6 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
             if (addAmount <= 0) {
                 return;
             }
-        }
-
-        addAmount = Math.min(addAmount, CounterLimit.room(oldValue));
-        if (addAmount <= 0) {
-            return;
         }
 
         final int newValue = addAmount + oldValue;
@@ -2000,7 +1998,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
             for (Multiset.Entry<CounterType> e : m.entrySet()) {
                 CounterType ct = e.getElement();
                 if (canReceiveCounters(ct, params)) {
-                    setCounters(ct, getCounters(ct) + Math.min(e.getCount(), CounterLimit.room(getCounters(ct))));
+                    setCounters(ct, getCounters(ct) + e.getCount());
                 }
             }
         }
