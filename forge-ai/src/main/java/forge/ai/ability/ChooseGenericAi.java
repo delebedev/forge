@@ -188,6 +188,9 @@ public class ChooseGenericAi extends SpellAbilityAi {
                 }
             }
 
+            if (!host.hasImprintedCard()) {
+                return allow;
+            }
             Card imprinted = host.getImprintedCards().getFirst();
             int dmg = imprinted.getCMC();
             Player owner = imprinted.getOwner();
