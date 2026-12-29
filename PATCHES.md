@@ -286,10 +286,10 @@ Upstream base: `16a4481bfee22f3f9a43fc8a709b990ca57794bc`
 - Why: repeated doubling passed the 32-bit limit and ended the game with "count cannot be negative". This is a deliberate limit of the fork, not a rule: a permanent, card or player holds at most 9999 counters of one kind. Counters past it are not put there, so nothing triggers for them, and a move leaves on the source what the destination has no room for. Replacement effects see what was asked for, up to 1,000,000, and temporary counters are taken back only as far as they were put.
 - Remove when: upstream bounds counter totals itself; `CounterLimitTest` names the cases it must cover.
 
-### Sin Prodder asks no one after an opponent accepts
-- Files: `sin_prodder.txt`, `ChooseGenericAi.java`
-- Why: every opponent was asked even after one accepted, and with two or more AI opponents the next one read the card that had already left, which ended the game. The AI's own check is a guard.
-- Remove when: `SinProdderTest` passes without it.
+### No one is asked once a player takes a one-time offer
+- Files: `sin_prodder.txt`, `distant_memories.txt`, `ChooseGenericAi.java`
+- Why: every player was asked even after one had said yes. With Sin Prodder the next AI opponent read the card that had left, which ended the game; with Distant Memories the others were asked about a card already in hand. The AI's Sin Prodder check is a guard.
+- Remove when: `FirstYesEndsChoiceTest` passes without it.
 
 ## Fixes: wrong play
 

@@ -25,7 +25,7 @@ import forge.game.zone.ZoneType;
 import org.testng.annotations.Test;
 import static org.testng.Assert.assertEquals;
 
-public class SinProdderTest extends AITest {
+public class FirstYesEndsChoiceTest extends AITest {
 
     @Test
     public void aiOpponentsPlayOnAfterTheFirstAccepts() {
@@ -54,6 +54,36 @@ public class SinProdderTest extends AITest {
     public void onlyOpponentAcceptsOrDeclines() {
         assertUpkeep(2, -1, 1);
         assertUpkeep(2, 0, 1);
+    }
+
+    @Test
+    public void distantMemoriesAsksNoOneAfterAnOpponentAccepts() {
+        assertDistantMemories(0, 1);
+        assertDistantMemories(1, 2);
+        assertDistantMemories(-1, 3);
+    }
+
+    private void assertDistantMemories(int acceptor, int expectedAsked) {
+        Game game = newGame(4);
+        Player caster = game.getPlayers().get(1);
+        Card spell = addCardToZone("Distant Memories", caster, ZoneType.Hand);
+        for (int i = 0; i < 4; i++) {
+            addCardToZone("Runeclaw Bear", caster, ZoneType.Library);
+        }
+        List<Player> opponents = new ArrayList<>(caster.getOpponents());
+        List<Player> asked = new ArrayList<>();
+        Player accepts = acceptor < 0 ? null : opponents.get(acceptor);
+        for (Player p : opponents) {
+            answer(game, p, p == accepts, asked);
+        }
+
+        SpellAbility sa = spell.getFirstSpellAbility();
+        sa.setActivatingPlayer(caster);
+        game.getStack().addAndUnfreeze(sa);
+        game.getStack().resolveStack();
+
+        assertEquals(asked, opponents.subList(0, expectedAsked));
+        assertEquals(caster.getCardsIn(ZoneType.Hand).size(), accepts == null ? 3 : 1);
     }
 
     /** acceptor counts opponents in turn order after Sin Prodder's controller; -1 for none */
