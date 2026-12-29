@@ -2666,7 +2666,7 @@ public class AiAttackController {
     private boolean isLethalAfterBlocks(final List<Card> group, final GameEntity defender, final int toSurvive) {
         final Combat mock = new Combat(ai);
         for (final Card a : group) {
-            a.setCombatLKI(null); // avoid removing the original attacker, like ComputerUtilCard.canBeBlockedProfitably
+            a.setCombatLKI(null); // don't use the original combat's history when predicting this attack
             if (canAttackWrapper(a, defender)) {
                 mock.addAttacker(a, defender);
             }

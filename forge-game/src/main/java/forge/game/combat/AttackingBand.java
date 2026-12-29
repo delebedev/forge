@@ -23,8 +23,9 @@ public class AttackingBand {
 
     public CardCollectionView getAttackers() { return attackers; }
 
-    public void addAttacker(Card card) { attackers.add(card); }
-    public void removeAttacker(Card card) { attackers.remove(card); }
+    // Combat maintains the live membership index when changing a band.
+    void addAttacker(Card card) { attackers.add(card); }
+    void removeAttacker(Card card) { attackers.remove(card); }
 
     public static boolean isValidBand(CardCollectionView band, boolean shareDamage) {
         if (band.isEmpty()) {

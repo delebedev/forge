@@ -384,6 +384,11 @@ Upstream base: `16a4481bfee22f3f9a43fc8a709b990ca57794bc`
 - On sync: a card name that upstream adds to `staticReplaceDamage` in `Card.java` or `Player.java` also goes into `NamedDamageReplacers`; `AiCombatPredictionRepeatTest` fails until it does.
 - Remove when: `AiCombatPredictionRepeatTest` passes on upstream.
 
+### Combat looks up live attackers by card
+- Files: `Combat.java`, `AttackingBand.java`, `AiAttackController.java`, `ComputerUtilCard.java`
+- Why: every attacker insertion and blocker lookup scanned attacking bands. Building and reading 160 bands went from 25,600 band checks to zero; the 80-band timing was inconclusive. An AI attack decision with 48 Centaur Coursers against 160 Goblins took 400–501 ms CPU before and 364–368 ms after (median of each of two JVM runs). Band order and last-known lookups are preserved; adding an attacker cannot detach a member of another combat.
+- Remove when: upstream has a direct live band lookup and `CombatBandLookupTest` passes there.
+
 ### AI remembers whether a creature can pay to transform
 - Files: `TransformPayments.java`, `ComputerUtilCombat.java`, `AiBlockController.java`, `AiAttackController.java`
 - Why: combat predictions asked this for every pair of creatures. With Aang, Swift Savior each answer predicts all blocks again, so spell and attack decisions on large boards reached the AI's time limit. Now each prediction asks once per creature, and planning that payment ignores other transforms.
