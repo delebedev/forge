@@ -652,20 +652,16 @@ public class AiBlockController {
     }
 
     private void makeChumpBlocks(final Combat combat, List<Card> attackers) {
-        makeChumpBlocks(combat, attackers, true);
-    }
-
-    // recheckDanger: lifeInDanger runs a full combat damage prediction, so only
-    // re-evaluate it when a blocker was assigned since the last check - skipping
-    // an attacker leaves the combat unchanged and the previous result still holds
-    private void makeChumpBlocks(final Combat combat, List<Card> attackers, boolean recheckDanger) {
         // a loop, not recursion: a predicted combat can hold thousands of attackers, and one call each overflows the stack
-        Boolean next = recheckDanger;
+        Boolean next = true;
         while (next != null) {
             next = chumpBlockFirstAttacker(combat, attackers, next);
         }
     }
 
+    // recheckDanger: lifeInDanger runs a full combat damage prediction, so only
+    // re-evaluate it when a blocker was assigned since the last check - skipping
+    // an attacker leaves the combat unchanged and the previous result still holds
     // takes one attacker off the list; returns the recheckDanger of the next step, or null when done
     private Boolean chumpBlockFirstAttacker(final Combat combat, List<Card> attackers, boolean recheckDanger) {
         AITimeoutTracker.check();

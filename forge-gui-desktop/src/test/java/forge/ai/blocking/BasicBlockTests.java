@@ -199,6 +199,31 @@ public class BasicBlockTests extends SimulationTest {
         AssertJUnit.assertEquals(0, combat.getAllBlockers().size());
     }
 
+    @Test
+    public void chumpBlocksAnAttackerAfterSkippedOnes() {
+        Game game = initAndCreateGame();
+        Player attacker = game.getPlayers().get(1);
+        Player defender = game.getPlayers().get(0);
+        defender.setLife(8, null);
+
+        // by power: the flyer and the menace creature come first, and the only blocker is for neither
+        Card flyer = addCard("Air Elemental", attacker);
+        Card menace = addCard("Boggart Brute", attacker);
+        Card bears = addCard("Grizzly Bears", attacker);
+        Card memnite = addCard("Memnite", defender);
+        game.getPhaseHandler().devModeSet(PhaseType.COMBAT_DECLARE_ATTACKERS, attacker);
+        game.getAction().checkStateEffects(true);
+
+        Combat combat = new Combat(attacker);
+        for (Card c : new Card[] {flyer, menace, bears}) {
+            combat.addAttacker(c, defender);
+        }
+        new AiBlockController(defender, false).assignBlockersForCombat(combat);
+
+        AssertJUnit.assertEquals(Lists.newArrayList(memnite), Lists.newArrayList(combat.getBlockers(bears)));
+        AssertJUnit.assertEquals(1, combat.getAllBlockers().size());
+    }
+
     // menace, trample and flying attackers against small blockers, life in danger
     @Test
     public void chumpBlocksOfSeveralAttackers() {
