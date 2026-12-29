@@ -291,6 +291,11 @@ Upstream base: `16a4481bfee22f3f9a43fc8a709b990ca57794bc`
 - Why: every player was asked even after one had said yes. With Sin Prodder the next AI opponent read the card that had left, which ended the game; with Distant Memories the others were asked about a card already in hand. The AI's Sin Prodder check is a guard.
 - Remove when: `FirstYesEndsChoiceTest` passes without it.
 
+### AI picks a number when its random range is empty
+- Files: `AiController.java`
+- Why: the game threw when an AI played Goblin Game at 1 or 2 life or faced an opponent at no life, or resolved Plunge into Darkness with no life to pay.
+- Remove when: `AiNumberAtLowLifeTest` passes on upstream.
+
 ## Fixes: wrong play
 
 ### AI card names obey the effect's limits
