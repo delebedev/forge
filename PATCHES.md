@@ -281,6 +281,11 @@ Upstream base: `16a4481bfee22f3f9a43fc8a709b990ca57794bc`
 - Why: where thread stacks are unavailable, as in a browser, printing one threw inside the timeout recovery.
 - Remove when: upstream guards or drops the dump.
 
+### Counters stop at 9999
+- Files: `CounterLimit.java`, `GameEntity.java`, `GameEntityCounterTable.java`, `Card.java`, `Player.java`, `ReplaceCounterEffect.java`, `CountersMoveEffect.java`, `CountersPutEffect.java`
+- Why: repeated doubling passed the 32-bit limit and ended the game with "count cannot be negative". This is a deliberate limit of the fork, not a rule: a permanent, card or player holds at most 9999 counters of one kind. Counters past it are not put there, so nothing triggers for them, and a move leaves on the source what the destination has no room for. Replacement effects see what was asked for, up to 1,000,000, and temporary counters are taken back only as far as they were put.
+- Remove when: upstream bounds counter totals itself; `CounterLimitTest` names the cases it must cover.
+
 ## Fixes: wrong play
 
 ### Fused spells cannot be cast from the graveyard

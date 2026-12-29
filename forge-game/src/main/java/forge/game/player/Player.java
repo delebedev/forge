@@ -901,7 +901,11 @@ public class Player extends GameEntity implements Comparable<Player> {
         }
 
         final int oldValue = getCounters(counterType);
-        final int newValue = addAmount + oldValue;
+        final int amount = Math.min(addAmount, CounterLimit.room(oldValue));
+        if (amount <= 0) {
+            return;
+        }
+        final int newValue = amount + oldValue;
         this.setCounters(counterType, newValue, source, fireEvents);
 
         if (counterType.is(CounterEnumType.RAD) && newValue > 0) {
@@ -922,15 +926,15 @@ public class Player extends GameEntity implements Comparable<Player> {
         // each counter is its own CounterAdded event: skip the loop when no trigger can see these counters
         runParams.remove(AbilityKey.CounterAmount);
         if (getGame().getTriggerHandler().hasTriggerFor(TriggerType.CounterAdded, runParams)) {
-            for (int i = 0; i < addAmount; i++) {
+            for (int i = 0; i < amount; i++) {
                 runParams.put(AbilityKey.CounterAmount, oldValue + i + 1);
                 getGame().getTriggerHandler().runTrigger(TriggerType.CounterAdded, AbilityKey.newMap(runParams), false);
             }
         }
-        runParams.put(AbilityKey.CounterAmount, addAmount);
+        runParams.put(AbilityKey.CounterAmount, amount);
         getGame().getTriggerHandler().runTrigger(TriggerType.CounterAddedOnce, AbilityKey.newMap(runParams), false);
         if (table != null) {
-            table.put(source, this, counterType, addAmount);
+            table.put(source, this, counterType, amount);
         }
     }
 
@@ -967,7 +971,8 @@ public class Player extends GameEntity implements Comparable<Player> {
         fireCounterChanges(previous);
     }
 
-    public void setCounters(final CounterType counterType, final Integer num, Player source, boolean fireEvents) {
+    public void setCounters(final CounterType counterType, Integer num, Player source, boolean fireEvents) {
+        num = CounterLimit.cap(num);
         int old = getCounters(counterType);
         setCounters(counterType, num);
         view.updateCounters(this);
@@ -1000,6 +1005,7 @@ public class Player extends GameEntity implements Comparable<Player> {
     @Override
     public void setCounters(Multiset<CounterType> allCounters) {
         final Multiset<CounterType> previous = HashMultiset.create(counters);
+        CounterLimit.cap(allCounters);
         counters = allCounters;
         view.updateCounters(this);
         fireCounterChanges(previous);

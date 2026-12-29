@@ -1752,9 +1752,12 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     @Override
     public Integer getCounterMax(final CounterType counterType) {
         if (counterType.is(CounterEnumType.DREAM)) {
-            return StaticAbilityMaxCounter.maxCounter(this, counterType);
+            final Integer max = StaticAbilityMaxCounter.maxCounter(this, counterType);
+            if (max != null) {
+                return CounterLimit.cap(max);
+            }
         }
-        return null;
+        return super.getCounterMax(counterType);
     }
 
     @Override

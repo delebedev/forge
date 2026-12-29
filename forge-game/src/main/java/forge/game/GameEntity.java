@@ -319,7 +319,7 @@ public abstract class GameEntity implements GameObject, IIdentifiable {
     }
 
     public void setCounters(final CounterType counterType, final Integer num) {
-        counters.setCount(counterType, num);
+        counters.setCount(counterType, CounterLimit.cap(num));
     }
 
     abstract public void setCounters(final Multiset<CounterType> allCounters);
@@ -345,7 +345,7 @@ public abstract class GameEntity implements GameObject, IIdentifiable {
 
     abstract public void addCounterInternal(final CounterType counterType, final int n, final Player source, final boolean fireEvents, GameEntityCounterTable table, Map<AbilityKey, Object> params);
     public Integer getCounterMax(final CounterType counterType) {
-        return null;
+        return CounterLimit.MAX;
     }
 
     public List<Pair<Integer, Boolean>> getDamageReceivedThisTurn() {
