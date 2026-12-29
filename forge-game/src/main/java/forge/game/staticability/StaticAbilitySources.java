@@ -42,16 +42,6 @@ public final class StaticAbilitySources {
         return result;
     }
 
-    /** As cardsWithMode, with {@code card} first, in place of the card on the board it may be a copy of. */
-    static List<Card> cardsWithModeAfter(final Card card, final StaticAbilityMode mode) {
-        final List<Card> result = new ArrayList<>(cardsWithMode(card.getGame(), mode));
-        result.remove(card);
-        if (hasMode(card, mode)) {
-            result.add(0, card);
-        }
-        return result;
-    }
-
     private static boolean hasMode(final Card card, final StaticAbilityMode mode) {
         return card.getCurrentState().hasStaticAbilityMode(mode);
     }

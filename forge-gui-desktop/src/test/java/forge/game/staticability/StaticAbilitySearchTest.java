@@ -3,7 +3,9 @@ package forge.game.staticability;
 import java.util.AbstractSet;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.testng.AssertJUnit;
@@ -11,6 +13,8 @@ import org.testng.annotations.Test;
 
 import forge.ai.AITest;
 import forge.ai.ComputerUtilAbility;
+import forge.card.CardStateName;
+import forge.card.mana.ManaCost;
 import forge.game.Game;
 import forge.game.GameActionUtil;
 import forge.game.card.Card;
@@ -18,7 +22,10 @@ import forge.game.card.CardCollection;
 import forge.game.card.CardCollectionView;
 import forge.game.card.CardCopyService;
 import forge.game.card.CardLists;
+import forge.game.card.CardState;
 import forge.game.cost.CostAdjustment;
+import forge.game.mana.ManaCostBeingPaid;
+import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
@@ -177,6 +184,17 @@ public class StaticAbilitySearchTest extends AITest {
         looks.set(0);
         AssertJUnit.assertEquals(CREATURES, CardLists.getTargetableCards(board, bolt).size());
         assertLooksPerCreature(looks, 10);
+
+        looks.set(0);
+        AssertJUnit.assertEquals(CREATURES + game.getPlayers().size(), bolt.getTargetRestrictions().getAllCandidates(bolt).size());
+        assertLooksPerCreature(looks, 10);
+
+        final SpellAbility murder = addCardToZone("Murder", p, ZoneType.Hand).getFirstSpellAbility();
+        murder.setActivatingPlayer(p);
+        murder.getTargets().addAll(board); // so the search goes on to the last creature
+        looks.set(0);
+        AssertJUnit.assertFalse(murder.getTargetRestrictions().hasCandidates(murder));
+        assertLooksPerCreature(looks, 10);
     }
 
     @Test
@@ -197,29 +215,54 @@ public class StaticAbilitySearchTest extends AITest {
     }
 
     @Test
-    public void aCostWorkedOutFaceDownLeavesNoAnswerWithoutTheCard() {
+    public void anAbilityLostWhileBrieflyFaceDownIsFoundAfterwards() {
+        assertSearchedForAnew(CardStateName.Original, 1, 0);
+    }
+
+    @Test
+    public void anAbilityGainedWhileBrieflyFaceDownIsFoundMeanwhile() {
+        assertSearchedForAnew(CardStateName.FaceDown, 0, 1);
+    }
+
+    /** Gives one side of a morph card more devotion and asks for it while each check turns the card face down. */
+    private void assertSearchedForAnew(final CardStateName side, final int faceUp, final int faceDown) {
         final Game game = initAndCreateGame();
         final Player p = game.getPlayers().get(1);
         final Card morph = addCardToZone("Battering Craghorn", p, ZoneType.Hand);
-        morph.addStaticAbility("Mode$ Devotion | EffectZone$ All | ValidPlayer$ You | Value$ 1 | Description$ Your devotion is increased by one.");
-        final SpellAbility faceDown = morph.getAllPossibleAbilities(p, false).stream()
+        final SpellAbility cast = morph.getAllPossibleAbilities(p, false).stream()
                 .filter(SpellAbility::isCastFaceDown).findFirst().orElseThrow();
-        AssertJUnit.assertSame(morph, faceDown.getHostCard());
+        AssertJUnit.assertSame(morph, cast.getHostCard());
+        final CardState state = morph.getState(side);
+        state.addStaticAbility(StaticAbility.create(
+                "Mode$ Devotion | EffectZone$ All | ValidPlayer$ You | Value$ 1 | Description$ Your devotion is increased by one.",
+                morph, state, true));
         p.getZone(ZoneType.Hand).remove(morph);
         p.getZone(ZoneType.Exile).add(morph);
+        cast.getRestrictions().setZone(ZoneType.Exile);
+        game.getPhaseHandler().devModeSet(PhaseType.MAIN1, p);
+        AssertJUnit.assertTrue(cast.canPlay());
+
         final AtomicInteger asked = new AtomicInteger();
+        final AtomicBoolean asking = new AtomicBoolean();
         new WatchedCard(p, () -> {
-            if (morph.isFaceDown() && asked.getAndIncrement() == 0) {
-                AssertJUnit.assertEquals(0, StaticAbilityDevotion.getDevotionMod(p));
+            if (morph.isFaceDown() && asking.compareAndSet(false, true)) {
+                asked.incrementAndGet();
+                AssertJUnit.assertEquals("while face down", faceDown, StaticAbilityDevotion.getDevotionMod(p));
+                asking.set(false);
             }
         });
-
-        game.getReplacementHandler().withStableCantHappenChecks(() -> {
-            CostAdjustment.adjust(faceDown.getPayCosts(), faceDown, false);
-            AssertJUnit.assertTrue("asked while face down", asked.get() > 0);
-            AssertJUnit.assertEquals(1, StaticAbilityDevotion.getDevotionMod(p));
+        final Map<String, Runnable> checks = Map.of(
+                "cost", () -> CostAdjustment.adjust(cast.getPayCosts(), cast, false),
+                "mana cost", () -> CostAdjustment.adjust(new ManaCostBeingPaid(ManaCost.get(3)), cast, p, null, true, false),
+                "can be cast", cast::canPlay);
+        checks.forEach((name, check) -> game.getReplacementHandler().withStableCantHappenChecks(() -> {
+            asked.set(0);
+            AssertJUnit.assertEquals(name + ": before", faceUp, StaticAbilityDevotion.getDevotionMod(p));
+            check.run();
+            AssertJUnit.assertTrue(name + ": asked while face down", asked.get() > 0);
+            AssertJUnit.assertEquals(name + ": after", faceUp, StaticAbilityDevotion.getDevotionMod(p));
             return null;
-        });
+        }));
     }
 
     private static CardCollectionView addCountingCreatures(final Player p, final AtomicInteger looks) {

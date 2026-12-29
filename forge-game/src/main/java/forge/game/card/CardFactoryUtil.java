@@ -104,9 +104,11 @@ public class CardFactoryUtil {
                 CardStateName stateBackup = hostCard.getCurrentStateName();
                 boolean face = hostCard.isFaceDown();
                 hostCard.turnFaceDownNoUpdate();
+                hostCard.getGame().getReplacementHandler().forgetCantHappenChecks(); // its own abilities are gone for now
                 boolean success = super.canPlay();
                 hostCard.setState(stateBackup, false);
                 hostCard.setFaceDown(face);
+                hostCard.getGame().getReplacementHandler().forgetCantHappenChecks();
                 return success;
             }
         };

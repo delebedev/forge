@@ -24,7 +24,8 @@ import forge.util.collect.FCollectionView;
  * </ul>
  * Apart from the tap and untap answers, whether an effect applies is asked every time. Any game event, static ability
  * check, replacement run or change of who attacks or blocks forgets what was remembered, so a probe that changes the
- * game and restores it gets fresh answers.
+ * game and restores it gets fresh answers. Nothing is remembered while static abilities are checked, because that changes
+ * the game step by step (see {@link #pause}).
  */
 final class StableCantHappenChecks {
     private final Game game;
@@ -138,7 +139,7 @@ final class StableCantHappenChecks {
     }
 
     /**
-     * Inside {@link #run}, on its thread, returns the answer remembered under {@code key} since the game last changed,
+     * Inside {@link #run}, on its thread and not in {@link #pause}, returns the answer remembered under {@code key} since the game last changed,
      * computing it on first use; elsewhere computes it every time. For answers that depend only on the game, which the
      * caller must not modify.
      */

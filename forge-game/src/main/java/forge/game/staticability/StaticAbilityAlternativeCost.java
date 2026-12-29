@@ -7,6 +7,7 @@ import com.google.common.collect.Lists;
 
 import forge.card.mana.ManaCostParser;
 import forge.game.card.Card;
+import forge.game.card.CardCollection;
 import forge.game.cost.Cost;
 import forge.game.player.Player;
 import forge.game.spellability.OptionalCost;
@@ -18,7 +19,9 @@ public class StaticAbilityAlternativeCost {
     public static List<SpellAbility> alternativeCosts(final SpellAbility sa, final Card source, final Player pl) {
         List<SpellAbility> result = Lists.newArrayList();
         // add source first in case it's LKI (alternate host)
-        for (final Card ca : StaticAbilitySources.cardsWithModeAfter(source, StaticAbilityMode.AlternativeCost)) {
+        CardCollection list = new CardCollection(source);
+        list.addAll(StaticAbilitySources.cardsWithMode(source.getGame(), StaticAbilityMode.AlternativeCost));
+        for (final Card ca : list) {
             for (final StaticAbility stAb : ca.getStaticAbilities()) {
                 if (!stAb.checkMode(StaticAbilityMode.AlternativeCost)) {
                     continue;
