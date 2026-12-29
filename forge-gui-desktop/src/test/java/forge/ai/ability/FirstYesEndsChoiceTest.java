@@ -161,7 +161,7 @@ public class FirstYesEndsChoiceTest extends AITest {
 
         if (pays != null && survives) {
             // the payment counts for one trigger only
-            playUpkeep(game, game.getPlayers().get(2));
+            playUpkeep(game, owner);
             assertEquals(asked.size(), expectedAsked * 2);
         }
     }
