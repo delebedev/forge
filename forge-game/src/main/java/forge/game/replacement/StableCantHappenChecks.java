@@ -31,6 +31,7 @@ final class StableCantHappenChecks {
     private final ReplacementHandler handler;
     // The thread inside run, if any; only it reads or writes the verdicts.
     private volatile Thread owner = null;
+    private boolean paused = false; // only the owner reads or writes it
     // Bumped by forget(), from any thread.
     private volatile int gameChanges = 0;
     // Tap and Untap verdicts, and remember() answers, found while gameChanges was verdictsChanges.
@@ -63,6 +64,27 @@ final class StableCantHappenChecks {
         }
     }
 
+    /** Runs {@code body}, which changes the game step by step, without keeping answers found on the way. */
+    void pause(final Runnable body) {
+        final boolean pauses = remembers();
+        forget();
+        if (pauses) {
+            paused = true;
+        }
+        try {
+            body.run();
+        } finally {
+            if (pauses) {
+                paused = false;
+            }
+            forget();
+        }
+    }
+
+    private boolean remembers() {
+        return owner == Thread.currentThread() && !paused;
+    }
+
     void forget() {
         gameChanges++;
     }
@@ -70,7 +92,7 @@ final class StableCantHappenChecks {
     /** Whether {@link #cantHappen} answers this check now. */
     boolean covers(final ReplacementType event, final Map<AbilityKey, Object> runParams) {
         // Card.canTap passes Affected and IsCombat, Card.canUntap Affected and Player
-        return owner == Thread.currentThread() && runParams.size() <= 2
+        return remembers() && runParams.size() <= 2
                 && (event == ReplacementType.Tap || event == ReplacementType.Untap);
     }
 
@@ -98,7 +120,7 @@ final class StableCantHappenChecks {
     boolean collect(final ReplacementType event, final Map<AbilityKey, Object> runParams, final ReplacementLayer layer,
             final List<ReplacementEffect> found) {
         // a Moved event may look at copies of the cards instead
-        if (owner != Thread.currentThread() || event == ReplacementType.Moved) {
+        if (!remembers() || event == ReplacementType.Moved) {
             return false;
         }
         forgetIfChanged();
@@ -122,7 +144,7 @@ final class StableCantHappenChecks {
      */
     @SuppressWarnings("unchecked")
     <T> T remember(final Object key, final Supplier<T> compute) {
-        if (owner != Thread.currentThread()) {
+        if (!remembers()) {
             return compute.get();
         }
         final int changes = forgetIfChanged();

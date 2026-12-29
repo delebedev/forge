@@ -253,6 +253,11 @@ public class ReplacementHandler {
         return hasRun.isEmpty() ? stableChecks.remember(key, compute) : compute.get();
     }
 
+    /** See {@link StableCantHappenChecks#pause}. */
+    public void withNothingRemembered(final Runnable body) {
+        stableChecks.pause(body);
+    }
+
     /** Forgets everything remembered in a stable scope; called whenever the game may have changed. */
     public void forgetCantHappenChecks() {
         stableChecks.forget();

@@ -51,6 +51,7 @@ public class CostAdjustment {
             if (sa.isCastFaceDown() && !host.isFaceDown()) {
                 // Turn face down to apply cost modifiers correctly
                 host.turnFaceDownNoUpdate();
+                game.getReplacementHandler().forgetCantHappenChecks(); // its own abilities are gone for now
                 isStateChangeToFaceDown = true;
             }
 
@@ -99,6 +100,7 @@ public class CostAdjustment {
         if (isStateChangeToFaceDown) {
             host.setState(CardStateName.Original, false);
             host.setFaceDown(false);
+            game.getReplacementHandler().forgetCantHappenChecks();
         }
 
         sa.setMaxWaterbend(result);
@@ -214,6 +216,7 @@ public class CostAdjustment {
         if (sa.isSpell() && sa.isCastFaceDown() && !host.isFaceDown()) {
             // Turn face down to apply cost modifiers correctly
             host.turnFaceDownNoUpdate();
+            game.getReplacementHandler().forgetCantHappenChecks(); // its own abilities are gone for now
             isStateChangeToFaceDown = true;
         }
 
@@ -326,6 +329,7 @@ public class CostAdjustment {
         if (isStateChangeToFaceDown) {
             host.setFaceDown(false);
             host.setState(CardStateName.Original, false);
+            game.getReplacementHandler().forgetCantHappenChecks();
         }
 
         return true;

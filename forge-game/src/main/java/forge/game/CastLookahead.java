@@ -7,6 +7,7 @@ import forge.game.keyword.Keyword;
 import forge.game.staticability.StaticAbility;
 import forge.game.staticability.StaticAbilityLayer;
 import forge.game.staticability.StaticAbilityMode;
+import forge.game.staticability.StaticAbilitySources;
 import forge.game.zone.Zone;
 import forge.game.zone.ZoneType;
 
@@ -46,7 +47,7 @@ public final class CastLookahead {
     }
 
     private static boolean doesMoreToSpellsThanGrantKeywordsAfterCasting(final Game game) {
-        for (final Card ca : game.getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)) {
+        for (final Card ca : StaticAbilitySources.cardsWithMode(game, StaticAbilityMode.Continuous)) {
             for (final StaticAbility stAb : ca.getStaticAbilities()) {
                 if (stAb.checkConditions(StaticAbilityMode.Continuous)
                         && ZoneType.listValueOf(stAb.getParamOrDefault("AffectedZone", ZoneType.Battlefield.toString())).contains(ZoneType.Stack)

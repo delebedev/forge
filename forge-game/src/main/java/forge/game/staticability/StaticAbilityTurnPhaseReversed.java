@@ -3,7 +3,6 @@ package forge.game.staticability;
 import forge.game.Game;
 import forge.game.card.Card;
 import forge.game.player.Player;
-import forge.game.zone.ZoneType;
 
 public class StaticAbilityTurnPhaseReversed {
     public static boolean isTurnReversed(Player player) {
@@ -16,7 +15,7 @@ public class StaticAbilityTurnPhaseReversed {
     protected static boolean anyTurnPhaseReversed(Player player, final StaticAbilityMode mode) {
         boolean result = false;
         final Game game = player.getGame();
-        for (final Card ca : game.getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)) {
+        for (final Card ca : StaticAbilitySources.cardsWithMode(game, mode)) {
             for (final StaticAbility stAb : ca.getStaticAbilities()) {
                 if (!stAb.checkConditions(mode)) {
                     continue;

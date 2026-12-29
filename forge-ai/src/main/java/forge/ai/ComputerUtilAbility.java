@@ -113,6 +113,11 @@ public class ComputerUtilAbility {
     }
 
     public static List<SpellAbility> getSpellAbilities(final CardCollectionView all, final Player activator) {
+        // only copies of the cards change, so the cards share their searches of the board
+        return activator.getGame().getReplacementHandler().withStableCantHappenChecks(() -> findSpellAbilities(all, activator));
+    }
+
+    private static List<SpellAbility> findSpellAbilities(final CardCollectionView all, final Player activator) {
         final List<SpellAbility> spellAbilities = Lists.newArrayList();
         for (final Card c : all) {
             Multimap<SpellAbility, SpellAbility> unhiddenAltCost = ArrayListMultimap.create();
