@@ -3870,6 +3870,9 @@ public class AiController {
         } else if ("Min".equals(logic)) {
             return min;
         } else if ("DigACard".equals(logic)) {
+            if (max < 1) {
+                return min;
+            }
             int random = MyRandom.getRandom().nextInt(Math.min(4, max)) + 1;
             if (player.getLife() < random + 5) {
                 return min;
@@ -3894,7 +3897,8 @@ public class AiController {
                     + MyRandom.getRandom().nextInt(3);
             return Math.max(remaining, min) / 2;
         } else if ("LowestLoseLife".equals(logic)) {
-            return MyRandom.getRandom().nextInt(Math.min(player.getLife() / 3, player.getWeakestOpponent().getLife())) + 1;
+            int limit = Math.min(player.getLife() / 3, player.getWeakestOpponent().getLife());
+            return Math.max(min, MyRandom.getRandom().nextInt(Math.max(limit, 1)) + 1);
         } else if ("HighestLoseLife".equals(logic)) {
             // nobody to outbid
             if (AbilityUtils.getDefinedPlayers(source, sa.getParam("Defined"), sa).size() < 2) {
