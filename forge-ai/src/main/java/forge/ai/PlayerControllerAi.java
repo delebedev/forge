@@ -2037,16 +2037,19 @@ public class PlayerControllerAi extends PlayerController {
                 return name;
             }
         } else {
-            final String outside = ConsultationWin.nameOutsideLibrary(player, sa);
+            final boolean limited = sa.hasParam("ValidCards");
+            final String outside = limited ? null : ConsultationWin.nameOutsideLibrary(player, sa);
             if (outside != null) {
                 return outside; // Demonic Consultation with Thassa's Oracle: a card that is not in the library
             }
             CardCollectionView list = CardLists.filterControlledBy(getGame().getCardsInGame(), player.getOpponents());
-            list = CardLists.filter(list, CardPredicates.NON_LANDS);
+            final Set<String> taken = SpecialCardAi.namesTakenByOtherCopies(player, sa);
+            final Map<Card, String> allowedNames = limited
+                    ? CardNameChoices.allowedNames(list, player, cpp, taken) : Collections.emptyMap();
+            list = CardLists.filter(list, limited ? allowedNames::containsKey : CardPredicates.NON_LANDS);
             if (!list.isEmpty()) {
                 // Meddling Mage: not the name another copy already holds, and a key card of the opponent's deck first (#12801)
-                final Set<String> taken = SpecialCardAi.namesTakenByOtherCopies(player, sa);
-                CardCollectionView pool = CardLists.filter(list, c -> !taken.contains(c.getName()));
+                CardCollectionView pool = CardLists.filter(list, c -> !taken.contains(allowedNames.getOrDefault(c, c.getName())));
                 if (pool.isEmpty()) {
                     pool = list;
                 }
@@ -2061,8 +2064,9 @@ public class PlayerControllerAi extends PlayerController {
                         if (taken.contains(key) || CardLists.count(inPlay, c -> c.getName().equals(key)) > 0) {
                             continue;
                         }
-                        if (CardLists.count(pool, c -> c.getName().equals(key)) > 0) {
-                            return key;
+                        final Card matching = Iterables.find(pool, c -> c.getName().equals(key), null);
+                        if (matching != null) {
+                            return allowedNames.getOrDefault(matching, key);
                         }
                     }
                 }
@@ -2074,7 +2078,12 @@ public class PlayerControllerAi extends PlayerController {
                         keyCards.addAll(CardLists.filter(pool, c -> keys.contains(c.getName())));
                     }
                 }
-                return ComputerUtilCard.getBestAI(keyCards.isEmpty() ? pool : keyCards).getName();
+                final Card best = ComputerUtilCard.getBestAI(keyCards.isEmpty() ? pool : keyCards);
+                return allowedNames.getOrDefault(best, best.getName());
+            }
+            if (limited) {
+                final ICardFace face = StaticData.instance().getRandomFace(cpp);
+                return face == null ? "" : face.getName();
             }
         }
         return "Morphling";
