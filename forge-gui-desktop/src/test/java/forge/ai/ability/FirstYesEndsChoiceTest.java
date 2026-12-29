@@ -3,6 +3,7 @@ package forge.ai.ability;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 import com.google.common.collect.Lists;
 
@@ -19,6 +20,7 @@ import forge.game.Match;
 import forge.game.card.Card;
 import forge.game.cost.Cost;
 import forge.game.cost.CostPayment;
+import forge.game.keyword.Keyword;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.player.RegisteredPlayer;
@@ -84,6 +86,17 @@ public class FirstYesEndsChoiceTest extends AITest {
         assertWorms("DealDmg", -1, 4);
     }
 
+    @Test
+    public void wormsOfTheEarthStaysPayableOnceItHasLeft() {
+        assertWorms("SacTwoLands", 1, 2, worms -> worms.getGame().getAction().moveToGraveyard(worms, null));
+    }
+
+    @Test
+    public void indestructibleWormsOfTheEarthAsksNoOneAfterAPayment() {
+        assertWorms("DealDmg", 0, 1, worms -> worms.addChangedCardKeywords(
+                Lists.newArrayList("Indestructible"), null, false, worms.getGame().getNextTimestamp(), null));
+    }
+
     private void assertDistantMemories(int acceptor, int expectedAsked) {
         Game game = newGame(4);
         Player caster = game.getPlayers().get(1);
@@ -109,6 +122,11 @@ public class FirstYesEndsChoiceTest extends AITest {
 
     /** payer counts all players in the order they are asked; -1 for none */
     private void assertWorms(String choice, int payer, int expectedAsked) {
+        assertWorms(choice, payer, expectedAsked, null);
+    }
+
+    /** inResponse happens to Worms of the Earth while its trigger is on the stack */
+    private void assertWorms(String choice, int payer, int expectedAsked, Consumer<Card> inResponse) {
         Game game = newGame(4);
         Player owner = game.getPlayers().get(1);
         Card worms = addCard("Worms of the Earth", owner);
@@ -121,15 +139,30 @@ public class FirstYesEndsChoiceTest extends AITest {
             player(game, p, choice, p == pays, asked);
         }
 
-        playUpkeep(game, owner);
+        game.getPhaseHandler().devModeSet(PhaseType.UNTAP, owner);
+        for (int i = 0; i < 100 && game.getStack().isEmpty(); i++) {
+            game.getPhaseHandler().mainLoopStep();
+        }
+        if (inResponse != null) {
+            inResponse.accept(worms);
+        }
+        finishUpkeep(game);
 
         assertEquals(asked, players.subList(0, expectedAsked));
-        assertEquals(game.getCardsIn(ZoneType.Battlefield).contains(worms), pays == null);
+        boolean survives = pays == null || worms.hasKeyword(Keyword.INDESTRUCTIBLE);
+        assertEquals(game.getCardsIn(ZoneType.Battlefield).stream().anyMatch(c -> c.getName().equals("Worms of the Earth")),
+                survives);
         for (Player p : players) {
             boolean paid = p == pays;
             assertEquals(p.getLife(), paid && choice.equals("DealDmg") ? 15 : 20);
             assertEquals(p.getCardsIn(ZoneType.Battlefield).stream().filter(c -> c.isLand()).count(),
                     paid && choice.equals("SacTwoLands") ? 0L : 2L);
+        }
+
+        if (pays != null && survives) {
+            // the payment counts for one trigger only
+            playUpkeep(game, game.getPlayers().get(2));
+            assertEquals(asked.size(), expectedAsked * 2);
         }
     }
 
@@ -204,6 +237,10 @@ public class FirstYesEndsChoiceTest extends AITest {
 
     private void playUpkeep(Game game, Player owner) {
         game.getPhaseHandler().devModeSet(PhaseType.UNTAP, owner);
+        finishUpkeep(game);
+    }
+
+    private void finishUpkeep(Game game) {
         for (int i = 0; i < 100 && !game.getPhaseHandler().is(PhaseType.DRAW); i++) {
             game.getPhaseHandler().mainLoopStep();
         }

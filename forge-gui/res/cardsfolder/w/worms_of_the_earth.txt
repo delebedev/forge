@@ -4,9 +4,12 @@ Types:Enchantment
 S:Mode$ CantPlayLand | Description$ Players can't play lands.
 R:Event$ Moved | ActiveZones$ Battlefield | Destination$ Battlefield | ValidCard$ Land | Prevent$ True | Layer$ CantHappen | Description$ Lands can't enter the battlefield.
 T:Mode$ Phase | Phase$ Upkeep | TriggerZones$ Battlefield | Execute$ TrigChoose | TriggerDescription$ At the beginning of each upkeep, any player may sacrifice two lands or have CARDNAME deal 5 damage to that player. If a player does either, destroy CARDNAME.
-SVar:TrigChoose:DB$ GenericChoice | Defined$ Player | TempRemember$ Chooser | Choices$ SacTwoLands,DealDmg | AILogic$ PayUnlessCost
-SVar:DealDmg:DB$ Destroy | Defined$ Self | UnlessCost$ DamageYou<5> | UnlessPayer$ Remembered | UnlessSwitched$ True | IsPresent$ Card.Self | SpellDescription$ Have CARDNAME deal 5 damage to you and destroy CARDNAME.
-SVar:SacTwoLands:DB$ Destroy | Defined$ Self | UnlessCost$ Sac<2/Permanent.Land/two lands> | UnlessPayer$ Remembered | UnlessSwitched$ True | IsPresent$ Card.Self | SpellDescription$ Sacrifice two lands to destroy CARDNAME.
+SVar:TrigChoose:DB$ GenericChoice | Defined$ Player | TempRemember$ Chooser | Choices$ SacTwoLands,DealDmg | AILogic$ PayUnlessCost | SubAbility$ DBReset
+SVar:DealDmg:DB$ Destroy | Defined$ Self | UnlessCost$ DamageYou<5> | UnlessPayer$ Remembered | UnlessSwitched$ True | CheckSVar$ Paid | SVarCompare$ EQ0 | UnlessResolveSubs$ WhenPaid | SubAbility$ DBPaid | SpellDescription$ Have CARDNAME deal 5 damage to you and destroy CARDNAME.
+SVar:SacTwoLands:DB$ Destroy | Defined$ Self | UnlessCost$ Sac<2/Permanent.Land/two lands> | UnlessPayer$ Remembered | UnlessSwitched$ True | CheckSVar$ Paid | SVarCompare$ EQ0 | UnlessResolveSubs$ WhenPaid | SubAbility$ DBPaid | SpellDescription$ Sacrifice two lands to destroy CARDNAME.
+SVar:Paid:Number$0
+SVar:DBPaid:DB$ StoreSVar | SVar$ Paid | Type$ Number | Expression$ 1
+SVar:DBReset:DB$ StoreSVar | SVar$ Paid | Type$ Number | Expression$ 0
 SVar:AIPreference:SacCost$Land.Basic,Land
 AI:RemoveDeck:Random
 AI:RemoveDeck:All
