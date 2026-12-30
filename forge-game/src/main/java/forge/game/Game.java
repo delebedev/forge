@@ -96,6 +96,7 @@ public class Game {
     private final TriggerHandler triggerHandler = new TriggerHandler(this);
     private final ReplacementHandler replacementHandler = new ReplacementHandler(this);
     private final EventBus events = new EventBus("game events");
+    private final ContinuousEffectObserver continuousEffectObserver = new ContinuousEffectObserver();
     private final GameLog gameLog = new GameLog();
 
     private final Zone stackZone = new Zone(ZoneType.Stack, this);
@@ -1162,6 +1163,10 @@ public class Game {
     }
     public void unsubscribeFromEvents(final Object subscriber) {
         events.unregister(subscriber);
+    }
+
+    public ContinuousEffectObserver getContinuousEffectObserver() {
+        return continuousEffectObserver;
     }
 
     public GameRules getRules() {

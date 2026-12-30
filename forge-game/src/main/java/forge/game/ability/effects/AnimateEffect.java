@@ -188,6 +188,7 @@ public class AnimateEffect extends AnimateEffectBase {
             doAnimate(gameCard, sa, power, toughness, types, removeTypes, finalColors,
                     keywords, removeKeywords, hiddenKeywords,
                     abilities, triggers, replacements, stAbs, timestamp, duration);
+            game.getContinuousEffectObserver().animationApplied(gameCard, sa, timestamp, duration);
 
             if (sa.hasParam("Name")) {
                 gameCard.addChangedName(sa.getParam("Name"), false, timestamp, 0);

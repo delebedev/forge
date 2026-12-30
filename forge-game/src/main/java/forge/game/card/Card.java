@@ -3751,6 +3751,10 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         view.updateController(this);
     }
 
+    public final boolean hasTemporaryController(final long timestamp) {
+        return isInPlay() && tempControllers.containsKey(timestamp);
+    }
+
     public final void removeTempController(final long tstamp) {
         if (tempControllers.remove(tstamp) != null) {
             view.updateController(this);
@@ -4075,6 +4079,10 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
                 changedCardTypesCharacterDefining.values(), // Layer 4
                 changedCardTypes.values() // Layer 4
             ));
+    }
+
+    public boolean hasChangedCardTypes(final long timestamp, final long staticId) {
+        return changedCardTypes.contains(timestamp, staticId);
     }
 
     public boolean clearChangedCardTypes() {
