@@ -7,9 +7,16 @@ import forge.game.Game;
 import forge.game.TriggerReplacementBase;
 import forge.game.ability.ApiType;
 import forge.game.card.Card;
+import forge.game.card.CardLists;
+import forge.game.card.CardPredicates;
 import forge.game.cost.Cost;
 import forge.game.cost.CostAdjustment;
+import forge.game.cost.CostPart;
+import forge.game.cost.CostPartMana;
+import forge.game.cost.CostRemoveCounter;
+import forge.game.cost.CostSacrifice;
 import forge.game.cost.CostTap;
+import forge.game.cost.CostTapType;
 import forge.game.keyword.Keyword;
 import forge.game.mana.Mana;
 import forge.game.player.Player;
@@ -23,27 +30,40 @@ import forge.game.zone.Zone;
 import forge.game.zone.ZoneType;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
- * A read-only quote at the X announcement of a cast, after its optional costs are chosen.
+ * A read-only quote at the X announcement, after casting or activation costs are chosen.
  * A null component means the corresponding answer is unknown. This is not an automatic payment plan.
  */
 public record ManaXQuote(Integer maximum, Integer genericReduction) {
     private static final Set<String> SIMPLE_MANA_PARAMS = Set.of(
             "AB", "Cost", "Produced", "Amount", "SpellDescription", "StackDescription", "Secondary");
+    private static final ManaXQuote UNKNOWN = new ManaXQuote(null, null);
 
     public static ManaXQuote forCast(final SpellAbility cast, final Player payer) {
         final CostAdjustment.ManaXPrice price = CostAdjustment.quoteManaX(cast, payer);
         if (price == null) {
-            return new ManaXQuote(null, null);
+            return UNKNOWN;
         }
-        return new ManaXQuote(maximum(cast, payer, price), price.genericReductionOfX());
+        return new ManaXQuote(price.onlyMana() ? maximum(cast, payer, price, false) : null, price.genericReductionOfX());
     }
 
-    private static Integer maximum(final SpellAbility cast, final Player payer, final CostAdjustment.ManaXPrice price) {
-        if (!price.onlyMana() || usesOtherPayment(cast) || payer.hasKeyword("PayLifeInsteadOf:B") || payer.hasKeyword("Piracy")) {
+    public static ManaXQuote forActivation(final SpellAbility ability, final Player payer) {
+        final CostAdjustment.ManaXPrice price = CostAdjustment.quoteActivationManaX(ability, payer);
+        if (price == null) {
+            return UNKNOWN;
+        }
+        return new ManaXQuote(maximum(ability, payer, price, true),
+                price.discountFloor() == 0 ? price.genericReductionOfX() : null);
+    }
+
+    private static Integer maximum(final SpellAbility ability, final Player payer,
+            final CostAdjustment.ManaXPrice price, final boolean activation) {
+        if (usesOtherPayment(ability) || payer.hasKeyword("PayLifeInsteadOf:B") || payer.hasKeyword("Piracy")) {
             return null;
         }
         final ManaCost mana = price.mana();
@@ -57,12 +77,95 @@ public record ManaXQuote(Integer maximum, Integer genericReduction) {
             }
             required.add((byte) (shard.getShard() & ManaAtom.ALL_MANA_TYPES));
         }
-        final ManaSupply supply = manaSupply(payer);
+        final Card reserved = activation && price.costs().hasTapCost() ? ability.getHostCard() : null;
+        final ManaSupply supply = manaSupply(payer, reserved, activation);
         if (supply == null || !ManaSourceAllocation.canPayColoredPips(required, supply.colors)) {
             return null;
         }
+        if (activation) {
+            return activationMaximum(ability, payer, price, supply, required.size());
+        }
         final long generic = supply.total - required.size() - mana.getGenericCost() + price.genericDiscount();
         return generic < 0 ? null : (int) Math.min(Integer.MAX_VALUE, generic / mana.countX());
+    }
+
+    private static Integer activationMaximum(final SpellAbility ability, final Player payer,
+            final CostAdjustment.ManaXPrice price, final ManaSupply supply, final int colors) {
+        CostTapType tap = null;
+        boolean sacrifices = false;
+        for (final CostPart part : price.costs().getCostParts()) {
+            // A source counter cost is paid after mana. Complex mana abilities that remove
+            // those counters do not qualify as simple sources in the first place.
+            if (part instanceof CostPartMana || part instanceof CostTap
+                    || (part instanceof CostRemoveCounter && part.payCostFromSource())) {
+                continue;
+            }
+            if (part instanceof CostTapType type && tap == null && simplePermanentType(part)
+                    && ("X".equals(part.getAmount()) || part.convertAmount() != null)) {
+                tap = type;
+                continue;
+            }
+            if (part instanceof CostSacrifice && !sacrifices && (part.payCostFromSource() || simplePermanentType(part))
+                    && ("X".equals(part.getAmount()) || part.convertAmount() != null)) {
+                sacrifices = true;
+                // A permanent may legally tap for mana before it is sacrificed. Leave the
+                // quote open for that interaction; simple tap costs cannot reuse a tap.
+                if (part.payCostFromSource() ? supply.sources.containsKey(ability.getHostCard())
+                        : CardLists.getValidCards(payer.getCardsIn(ZoneType.Battlefield), part.getType().split(";"),
+                                payer, ability.getHostCard(), ability).stream().anyMatch(card ->
+                                        supply.sources.containsKey(card) && CardPredicates.canBeSacrificedBy(ability, false).test(card))) {
+                    return null;
+                }
+                continue;
+            }
+            return null;
+        }
+        final List<Integer> lostMana = new ArrayList<>();
+        if (tap != null) {
+            if (sacrifices) {
+                return null;
+            }
+            for (final Card card : tap.getTapCandidates(ability, payer)) {
+                lostMana.add(supply.sources.getOrDefault(card, 0));
+            }
+            if (colors > 0 && lostMana.stream().anyMatch(n -> n > 0)) {
+                return null; // Reserving a source also changes which colors can be paid.
+            }
+        }
+        lostMana.sort(null);
+        final long[] reservedMana = new long[lostMana.size() + 1];
+        for (int i = 0; i < lostMana.size(); i++) {
+            reservedMana[i + 1] = reservedMana[i] + lostMana.get(i);
+        }
+        final Integer fixedTaps = tap == null ? Integer.valueOf(0) : tap.convertAmount();
+        final Integer nonManaMax = price.costs().getMaxForNonManaX(ability, payer, false);
+        int upper = nonManaMax == null ? Integer.MAX_VALUE : nonManaMax;
+        final long budget = supply.total - colors - price.mana().getGenericCost();
+        final long ceiling = (budget + price.genericDiscount()) / price.mana().countX();
+        upper = (int) Math.min(upper, Math.max(0, ceiling));
+        int lower = 0;
+        while (lower <= upper) {
+            final int x = lower + (upper - lower) / 2;
+            final int count = fixedTaps == null ? x : fixedTaps;
+            if (count <= lostMana.size()) {
+                final long spendable = supply.total - reservedMana[count];
+                final long discount = spendable >= price.discountFloor() ? price.genericDiscount() : 0;
+                if ((long) x * price.mana().countX() <= budget - reservedMana[count] + discount) {
+                    if (x == upper) {
+                        return x;
+                    }
+                    lower = x + 1;
+                    continue;
+                }
+            }
+            upper = x - 1;
+        }
+        return upper < 0 ? null : upper;
+    }
+
+    private static boolean simplePermanentType(final CostPart part) {
+        return part.getType().matches("[A-Za-z]+(?:\\.Other)?(?:;[A-Za-z]+(?:\\.Other)?)*")
+                && !part.getType().contains("X") && !Set.of("OriginalHost", "CARDNAME").contains(part.getType());
     }
 
     private static boolean usesOtherPayment(final SpellAbility cast) {
@@ -77,8 +180,8 @@ public record ManaXQuote(Integer maximum, Integer genericReduction) {
                 || host.hasKeyword(Keyword.DELVE) || host.hasKeyword(Keyword.IMPROVISE);
     }
 
-    private static ManaSupply manaSupply(final Player payer) {
-        final ManaSupply supply = new ManaSupply();
+    private static ManaSupply manaSupply(final Player payer, final Card reserved, final boolean activation) {
+        final ManaSupply supply = new ManaSupply(activation);
         for (final byte color : ManaAtom.MANATYPES) {
             if (payer.getManaPool().getPossibleColorUses(color) != color) {
                 return null;
@@ -104,7 +207,14 @@ public record ManaXQuote(Integer maximum, Integer genericReduction) {
             if (hasOtherManaRules(game, card)) {
                 return null;
             }
-            if (!card.getManaAbilities().isEmpty()) {
+            if (card.equals(reserved)) {
+                // The source cannot tap twice, but it could still produce mana without
+                // tapping, including by untapping or removing a counter.
+                if (card.getManaAbilities().anyMatch(ma -> !ma.isSuppressed()
+                        && (ma.getPayCosts() == null || !ma.getPayCosts().hasTapCost()))) {
+                    return null;
+                }
+            } else if (!card.getManaAbilities().isEmpty()) {
                 if (card.getController() == payer ? !addSource(card, payer, supply) : hasSharedManaSource(card, payer)) {
                     return null;
                 }
@@ -195,10 +305,12 @@ public record ManaXQuote(Integer maximum, Integer genericReduction) {
                 return false;
             }
         }
-        if (multiple != null) {
-            supply.add(multiple.amount, multiple.colors);
-        } else if (choices != 0) {
-            supply.add(1, choices);
+        if (multiple != null || choices != 0) {
+            final TapMana output = multiple != null ? multiple : new TapMana(1, choices);
+            supply.add(output.amount, output.colors);
+            if (supply.sources != null) {
+                supply.sources.put(card, output.amount);
+            }
         }
         return true;
     }
@@ -235,7 +347,12 @@ public record ManaXQuote(Integer maximum, Integer genericReduction) {
 
     private static final class ManaSupply {
         private final List<Byte> colors = new ArrayList<>();
+        private final Map<Card, Integer> sources;
         private long total;
+
+        private ManaSupply(final boolean activation) {
+            sources = activation ? new HashMap<>() : null;
+        }
 
         private void add(final int amount, final byte mask) {
             total += amount;

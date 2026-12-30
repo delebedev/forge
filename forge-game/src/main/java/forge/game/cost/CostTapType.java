@@ -57,6 +57,11 @@ public class CostTapType extends CostPartWithList {
 
     @Override
     public Integer getMaxAmountX(SpellAbility ability, Player payer, final boolean effect) {
+        return getTapCandidates(ability, payer).size();
+    }
+
+    /** Candidates for an ordinary count-based tap cost, before mana is paid. */
+    public CardCollection getTapCandidates(final SpellAbility ability, final Player payer) {
         final Card source = ability.getHostCard();
 
         // extend if cards use X with different conditions
@@ -66,9 +71,7 @@ public class CostTapType extends CostPartWithList {
         if (!canTapSource) {
             typeList.remove(source);
         }
-        typeList = CardLists.filter(typeList, ability.isCrew() ? CardPredicates.CAN_CREW : CardPredicates.CAN_TAP);
-
-        return typeList.size();
+        return CardLists.filter(typeList, ability.isCrew() ? CardPredicates.CAN_CREW : CardPredicates.CAN_TAP);
     }
 
     @Override
