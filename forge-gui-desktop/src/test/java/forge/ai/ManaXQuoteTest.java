@@ -208,6 +208,112 @@ public class ManaXQuoteTest extends AITest {
         assertFalse(rocks.stream().anyMatch(Card::isTapped));
     }
 
+    @Test
+    public void activationAllocatesOrdinaryManaAndArtifactTapsSeparately() {
+        final Player payer = initAndCreateGame().getPhaseHandler().getPlayerTurn();
+        final SpellAbility overlord = xActivation("Necron Overlord", payer);
+        final Card swamp = addCard("Swamp", payer);
+        final Card relic = addCard("Darksteel Relic", payer);
+        final Card vault = addCard("Vault of Whispers", payer);
+        assertEquals(new ManaXQuote(1, 0), ManaXQuote.forActivation(overlord, payer));
+        addCard("Ornithopter", payer);
+        assertEquals(new ManaXQuote(2, 0), ManaXQuote.forActivation(overlord, payer));
+        assertFalse(vault.isTapped());
+        assertFalse(relic.isTapped());
+        assertFalse(swamp.isTapped());
+        assertFalse(overlord.getHostCard().isTapped());
+        assertNull(overlord.getXManaCostPaid());
+        assertEquals(0, payer.getManaPool().totalMana());
+    }
+
+    @Test
+    public void aZeroOnlyActivationStillHasAKnownBound() {
+        final Player payer = initAndCreateGame().getPhaseHandler().getPlayerTurn();
+        final SpellAbility overlord = xActivation("Necron Overlord", payer);
+        addCard("Vault of Whispers", payer);
+        assertEquals(new ManaXQuote(0, 0), ManaXQuote.forActivation(overlord, payer));
+    }
+
+    @Test
+    public void activationUsesTheReductionWithoutIgnoringItsFloor() {
+        final Player payer = initAndCreateGame().getPhaseHandler().getPlayerTurn();
+        final SpellAbility overlord = xActivation("Necron Overlord", payer);
+        addCards("Darksteel Relic", 4, payer);
+        addCard("Training Grounds", payer);
+        assertEquals(new ManaXQuote(0, null), ManaXQuote.forActivation(overlord, payer));
+        addCard("Swamp", payer);
+        assertEquals(new ManaXQuote(3, null), ManaXQuote.forActivation(overlord, payer));
+    }
+
+    @Test
+    public void sourceTapIsReservedForAnActivationWithTwoXShards() {
+        final Player payer = initAndCreateGame().getPhaseHandler().getPlayerTurn();
+        final SpellAbility vault = xActivation("Treasure Vault", payer);
+        addCards("Swamp", 3, payer);
+        assertEquals(new ManaXQuote(1, 0), ManaXQuote.forActivation(vault, payer));
+    }
+
+    @Test
+    public void hybridActivationWithSeparateSacrifice() {
+        final Player payer = initAndCreateGame().getPhaseHandler().getPlayerTurn();
+        final SpellAbility artisan = xActivation("Fiend Artisan", payer);
+        addCard("Grizzly Bears", payer);
+        addCard("Swamp", payer);
+        addCard("Forest", payer);
+        assertEquals(new ManaXQuote(1, 0), ManaXQuote.forActivation(artisan, payer));
+        addCard("Dryad Arbor", payer).setSickness(false);
+        assertNull(ManaXQuote.forActivation(artisan, payer).maximum());
+    }
+
+    @Test
+    public void restrictedManaSourceLeavesAnActivationQuoteOpen() {
+        final Player payer = initAndCreateGame().getPhaseHandler().getPlayerTurn();
+        final SpellAbility basket = xActivation("Snake Basket", payer);
+        addCard("Swamp", payer);
+        assertEquals(new ManaXQuote(1, 0), ManaXQuote.forActivation(basket, payer));
+        addCard("Mishra's Workshop", payer);
+        assertNull(ManaXQuote.forActivation(basket, payer).maximum());
+    }
+
+    @Test
+    public void tappingTheHostDoesNotRuleOutItsNontapManaAbility() {
+        final Game game = initAndCreateGame();
+        final Player payer = game.getPhaseHandler().getPlayerTurn();
+        addCardToZone("Oracle of Nectars", payer, ZoneType.Graveyard);
+        addCardToZone("Crystalline Crawler", payer, ZoneType.Graveyard);
+        final Card ooze = addCard("Necrotic Ooze", payer);
+        ooze.setSickness(false);
+        ooze.setCounters(CounterEnumType.P1P1, 1);
+        addCard("Swamp", payer);
+        game.getAction().checkStaticAbilities();
+        assertTrue(ooze.getManaAbilities().anyMatch(ma -> !ma.getPayCosts().hasTapCost()));
+        assertNull(ManaXQuote.forActivation(xActivation(ooze, payer), payer).maximum());
+    }
+
+    @Test
+    public void aDiscountThatStartsAfterTheSourceTapsLeavesTheQuoteOpen() {
+        final Player payer = initAndCreateGame().getPhaseHandler().getPlayerTurn();
+        final SpellAbility oracle = xActivation("Oracle of Nectars", payer);
+        addCard("Swamp", payer);
+        assertEquals(new ManaXQuote(1, 0), ManaXQuote.forActivation(oracle, payer));
+        oracle.getHostCard().addStaticAbility("Mode$ ReduceCost | Type$ Ability | ValidCard$ Card.Self"
+                + " | Amount$ 1 | IsPresent$ Card.Self+tapped");
+        assertNull(ManaXQuote.forActivation(oracle, payer).maximum());
+    }
+
+    private SpellAbility xActivation(final String name, final Player payer) {
+        final Card source = addCard(name, payer);
+        source.setSickness(false);
+        return xActivation(source, payer);
+    }
+
+    private SpellAbility xActivation(final Card source, final Player payer) {
+        final SpellAbility ability = source.getSpellAbilities().stream()
+                .filter(sa -> sa.isActivatedAbility() && sa.costHasManaX()).findFirst().orElseThrow();
+        ability.setActivatingPlayer(payer);
+        return ability;
+    }
+
     private SpellAbility xSpell(final String name, final Player payer) {
         return putOnStack(addCardToZone(name, payer, ZoneType.Hand), payer);
     }

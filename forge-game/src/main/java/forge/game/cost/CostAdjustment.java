@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.Set;
 import java.util.function.Predicate;
 
 public class CostAdjustment {
@@ -485,7 +486,11 @@ public class CostAdjustment {
     }
 
     /** A fixed mana price with an uncapped generic discount, before choosing X. */
-    public record ManaXPrice(ManaCost mana, long genericDiscount, boolean onlyMana) {
+    public record ManaXPrice(ManaCost mana, long genericDiscount, Cost costs, int discountFloor) {
+        public boolean onlyMana() {
+            return costs.isOnlyManaCost();
+        }
+
         public int genericReductionOfX() {
             return (int) Math.min(Integer.MAX_VALUE, Math.max(0, genericDiscount - mana.getGenericCost()));
         }
@@ -493,17 +498,32 @@ public class CostAdjustment {
 
     /** Read only the cost modifiers whose outcome is settled before the cast's X and targets. */
     public static ManaXPrice quoteManaX(final SpellAbility sa, final Player payer) {
+        return !sa.isSpell() || !sa.getHostCard().isInZone(ZoneType.Stack) ? null : quoteManaX(sa, payer, false);
+    }
+
+    /** Quote ordinary battlefield activations before choosing X and targets. */
+    public static ManaXPrice quoteActivationManaX(final SpellAbility sa, final Player payer) {
+        return !sa.isActivatedAbility() || sa.isPwAbility() || !sa.getHostCard().isInPlay() || sa.isPowerUp()
+                || sa.isReplacementAbility() ? null : quoteManaX(sa, payer, true);
+    }
+
+    private static final Set<String> SIMPLE_ACTIVATION_DISCOUNT = Set.of("Mode", "ValidCard", "Type",
+            "Amount", "MinMana", "AffectedZone", "Activator", "Description");
+    private static final String STABLE_CARD_FILTER = "[A-Za-z]+(?:\\.(?:YouCtrl|YouOwn|EnchantedBy|inZoneBattlefield|token)"
+            + "(?:\\+(?:YouCtrl|YouOwn|EnchantedBy|inZoneBattlefield|token))*)?";
+
+    private static ManaXPrice quoteManaX(final SpellAbility sa, final Player payer, final boolean activation) {
         final Card host = sa.getHostCard();
         // A modal spell can ask for X before it moves to the stack, where it can gain
         // reductions and payment keywords that weren't present at the announcement.
-        if (!sa.costHasManaX() || !sa.isSpell() || !host.isInZone(ZoneType.Stack)
-                || sa.getActivatingPlayer() != payer || sa.isCastFaceDown()
+        if (!sa.costHasManaX() || sa.getActivatingPlayer() != payer || sa.isCastFaceDown()
                 || sa.getXColor() != null || sa.hasParam("XAlternative") || sa.hasParam("RaiseCost")
                 || sa.hasParam("ReduceCost") || sa.isOffering() || sa.isEmerge() || !sa.getPipsToReduce().isEmpty()
                 || host.hasKeyword("Spend only colored mana on X. No more than one mana of each color may be spent this way.")) {
             return null;
         }
         long discount = 0;
+        Integer floor = null;
         final CardCollection sources = new CardCollection(payer.getGame().getCardsIn(List.of(ZoneType.Battlefield, ZoneType.Stack, ZoneType.Command)));
         sources.add(host);
         for (final Card source : sources) {
@@ -511,6 +531,18 @@ public class CostAdjustment {
                 final boolean reduces = st.checkMode(StaticAbilityMode.ReduceCost);
                 if (!reduces && !st.checkMode(StaticAbilityMode.RaiseCost) && !st.checkMode(StaticAbilityMode.SetCost)) {
                     continue;
+                }
+                if (activation) {
+                    if (Set.of("Spell", "Foretell").contains(st.getParamOrDefault("Type", ""))) {
+                        continue;
+                    }
+                    // A source tap is paid before the mana price is calculated. A modifier
+                    // that does not apply now can start applying at that point.
+                    if (!reduces || !SIMPLE_ACTIVATION_DISCOUNT.containsAll(st.getMapParams().keySet())
+                            || !StringUtils.isNumeric(st.getParam("Amount"))
+                            || !st.getParamOrDefault("ValidCard", "Card").matches(STABLE_CARD_FILTER)) {
+                        return null;
+                    }
                 }
                 // A modifier that becomes applicable after choosing X or targets can be missed by
                 // checkRequirement now. Leave it open even if its current check would fail.
@@ -523,11 +555,16 @@ public class CostAdjustment {
                 if (!checkRequirement(sa, st)) {
                     continue;
                 }
-                if (st.checkMode(StaticAbilityMode.SetCost) || st.hasParam("UpTo") || st.hasParam("MinMana")
+                if (st.checkMode(StaticAbilityMode.SetCost) || st.hasParam("UpTo") || (!activation && st.hasParam("MinMana"))
                         || st.hasParam("Color")) {
                     return null;
                 }
                 if (reduces) {
+                    final int nextFloor = Integer.parseInt(st.getParamOrDefault("MinMana", "0"));
+                    if (floor != null && floor != nextFloor) {
+                        return null;
+                    }
+                    floor = nextFloor;
                     discount += reduceCostAmount(st, sa);
                 }
             }
@@ -538,7 +575,7 @@ public class CostAdjustment {
             return null;
         }
         final ManaCost mana = raised.getCostMana().getManaCostFor(quote);
-        return mana.countX() > 0 ? new ManaXPrice(mana, discount, raised.isOnlyManaCost()) : null;
+        return mana.countX() > 0 ? new ManaXPrice(mana, discount, raised, floor == null ? 0 : floor) : null;
     }
 
     /**
