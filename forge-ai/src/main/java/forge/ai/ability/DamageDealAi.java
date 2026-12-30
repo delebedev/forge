@@ -36,6 +36,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 
 import forge.util.IterableUtil;
 
@@ -637,14 +638,7 @@ public class DamageDealAi extends DamageAiBase {
 
         final int fullDmg = dmg; // what one target would take: every target beyond the first costs {1} and splits the damage
         final boolean dividedEvenly = sa.hasParam("DivideEvenly");
-        int totalTargetedSoFar = -1;
         while (sa.canAddMoreTarget()) {
-            if (totalTargetedSoFar == tcs.size()) {
-                // Avoid looping endlessly when choosing targets for cards with variable target number and type
-                // like Jaya's Immolating Inferno
-                break;
-            }
-            totalTargetedSoFar = tcs.size();
             if (dividedEvenly) {
                 // what the next target would really take, whatever kind it is (a creature, a planeswalker, the player): one more
                 // target costs {1} of X and the rest is split between one more. Always from the full amount, not from what the
@@ -671,7 +665,9 @@ public class DamageDealAi extends DamageAiBase {
                     c = null;
                 }
                 if (c != null && !shouldTgtP(ai, sa, dmg, noPrevention)) {
-                    tcs.add(c);
+                    if (!tcs.add(c)) {
+                        break;
+                    }
                     if (divided) {
                         int assignedDamage = ComputerUtilCombat.getEnoughDamageToKill(c, dmg, source, false, noPrevention);
                         assignedDamage = Math.min(dmg, assignedDamage);
@@ -687,7 +683,9 @@ public class DamageDealAi extends DamageAiBase {
 
             if (tgt.canTgtCreature() && tgt.canTgtPlayer()) {
                 if (shouldTgtP(ai, sa, dmg, noPrevention)) {
-                    tcs.add(enemy);
+                    if (!tcs.add(enemy)) {
+                        break;
+                    }
                     if (divided) {
                         sa.addDividedAllocation(enemy, dmg);
                         break;
@@ -705,7 +703,9 @@ public class DamageDealAi extends DamageAiBase {
                     if (sa.isSpell() && !immediately && !divided && sa.getMaxTargets() == 1 && !ComputerUtilCard.useRemovalNow(sa, c, dmg, ZoneType.Graveyard)) {
                         return false;
                     }
-                    tcs.add(c);
+                    if (!tcs.add(c)) {
+                        break;
+                    }
                     if (divided) {
                         final int assignedDamage = ComputerUtilCombat.getEnoughDamageToKill(c, dmg, source, false, noPrevention);
                         if (assignedDamage <= dmg) {
@@ -731,7 +731,9 @@ public class DamageDealAi extends DamageAiBase {
                     if (!immediately && !divided && sa.getMaxTargets() == 1 && !ComputerUtilCard.useRemovalNow(sa, c, dmg, ZoneType.Graveyard)) {
                         return false;
                     }
-                    tcs.add(c);
+                    if (!tcs.add(c)) {
+                        break;
+                    }
                     if (divided) {
                         final Card nextTarget = dealDamageChooseTgtC(ai, sa, dmg, noPrevention, enemy, mandatory);
                         int assignedDamage = dmg;
@@ -780,13 +782,17 @@ public class DamageDealAi extends DamageAiBase {
                         || ("BurnCreatures".equals(logic) && !enemy.getCreaturesInPlay().isEmpty()))
                         && ((sa.isPwAbility() && sa.getPayCosts().hasSpecificCostType(CostPutCounter.class))
                         || shouldTgtP(ai, sa, dmg, noPrevention)))) {
-                    tcs.add(enemy);
+                    if (!tcs.add(enemy)) {
+                        break;
+                    }
                     if (divided) {
                         sa.addDividedAllocation(enemy, dmg);
                         break;
                     }
+                    continue;
                 }
             }
+            break;
         }
 
         // fell through all the choices, no targets left?
@@ -901,90 +907,52 @@ public class DamageDealAi extends DamageAiBase {
         // this is for Triggered targets that are mandatory
         final boolean noPrevention = sa.hasParam("NoPrevention");
         final boolean divided = sa.isDividedAsYouChoose();
-        PlayerCollection opps = ai.getOpponents();
+        final PlayerCollection opps = ai.getOpponents();
+        final TargetChoices targets = sa.getTargets();
+        final Predicate<Card> available = CardPredicates.isTargetableBy(sa).and(c -> !targets.contains(c));
 
         while (sa.canAddMoreTarget()) {
+            GameEntity target = null;
             if (tgt.canTgtPlaneswalker()) {
-                final Card c = dealDamageChooseTgtPW(ai, sa, dmg, noPrevention, ai, true);
-                if (c != null) {
-                    sa.getTargets().add(c);
-                    if (divided) {
-                        sa.addDividedAllocation(c, dmg);
-                        break;
-                    }
-                    continue;
-                }
+                target = dealDamageChooseTgtPW(ai, sa, dmg, noPrevention, ai, true);
             }
 
             // TODO: This currently also catches planeswalkers that can be killed (still necessary? Or can be removed?)
-            if (tgt.canTgtCreature()) {
-                final Card c = dealDamageChooseTgtC(ai, sa, dmg, noPrevention, ai, true);
-                if (c != null) {
-                    sa.getTargets().add(c);
-                    if (divided) {
-                        sa.addDividedAllocation(c, dmg);
-                        break;
-                    }
-                    continue;
-                }
+            if (target == null && tgt.canTgtCreature()) {
+                target = dealDamageChooseTgtC(ai, sa, dmg, noPrevention, ai, true);
             }
 
-            if (!opps.isEmpty()) {
+            while (target == null && !opps.isEmpty()) {
                 Player opp = opps.getFirst();
                 opps.remove(opp);
-                if (sa.canTarget(opp)) {
-                    if (sa.getTargets().add(opp)) {
-                        if (divided) {
-                            sa.addDividedAllocation(opp, dmg);
-                            break;
-                        }
-                    }
+                if (!targets.contains(opp) && sa.canTarget(opp)) {
+                    target = opp;
                 }
-                continue;
             }
 
-            // See if there's an indestructible target that can be used
-            CardCollection indestructible = CardLists.filter(ai.getCardsIn(ZoneType.Battlefield),
-                    (CardPredicates.CREATURES.or(CardPredicates.PLANESWALKERS))
-                            .and(CardPredicates.hasKeyword(Keyword.INDESTRUCTIBLE))
-                            .and(CardPredicates.isTargetableBy(sa))
-            );
-
-            if (!indestructible.isEmpty()) {
-                Card c = ComputerUtilCard.getWorstPermanentAI(indestructible, false, false, false, false);
-                sa.getTargets().add(c);
-                if (divided) {
-                    sa.addDividedAllocation(c, dmg);
-                    break;
-                }
-                continue;
+            if (target == null) {
+                CardCollection indestructible = CardLists.filter(ai.getCardsIn(ZoneType.Battlefield),
+                        CardPredicates.CREATURES.or(CardPredicates.PLANESWALKERS)
+                                .and(CardPredicates.hasKeyword(Keyword.INDESTRUCTIBLE))
+                                .and(available));
+                target = ComputerUtilCard.getWorstPermanentAI(indestructible, false, false, false, false);
             }
-            else if (tgt.canTgtPlaneswalker()) {
+            if (target == null && tgt.canTgtPlaneswalker()) {
                 // Second pass for planeswalkers: choose AI's worst planeswalker
-                final Card c = ComputerUtilCard.getWorstPlaneswalkerToDamage(CardLists.filter(ai.getCardsIn(ZoneType.Battlefield), CardPredicates.PLANESWALKERS, CardPredicates.isTargetableBy(sa)));
-                if (c != null) {
-                    sa.getTargets().add(c);
-                    if (divided) {
-                        sa.addDividedAllocation(c, dmg);
-                        break;
-                    }
-                    continue;
-                }
+                target = ComputerUtilCard.getWorstPlaneswalkerToDamage(CardLists.filter(
+                        ai.getCardsIn(ZoneType.Battlefield), CardPredicates.PLANESWALKERS, available));
+            }
+            if (target == null && !targets.contains(ai) && sa.canTarget(ai)) {
+                target = ai;
             }
 
-            if (sa.canTarget(ai)) {
-                if (sa.getTargets().add(ai)) {
-                    if (divided) {
-                        sa.addDividedAllocation(ai, dmg);
-                        break;
-                    }
-                    continue;
-                }
+            if (target == null || !targets.add(target)) {
+                return false;
             }
-
-            // if we get here then there isn't enough targets, this is the only
-            // time we can return false
-            return false;
+            if (divided) {
+                sa.addDividedAllocation(target, dmg);
+                break;
+            }
         }
         return true;
     }

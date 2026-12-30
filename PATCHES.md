@@ -221,6 +221,11 @@ Upstream base: `16a4481bfee22f3f9a43fc8a709b990ca57794bc`
 
 ## Fixes: games that ended or hung
 
+### Required damage targets make progress
+- Files: `DamageDealAi.java`
+- Why: a suspended Furious Reprisal could keep trying to add the same Darksteel Myr instead of choosing a second legal target.
+- Remove when: the required-target regressions in `DamageDealAiTest` pass on upstream.
+
 ### "Remembered" as objects holds only what the card remembers
 - Files: `AbilityUtils.java`
 - Why: as objects (not as a player lookup), `Defined$ Remembered` also added the players remembered by each remembered card. A card keeps what it remembered when it changes zones, so a reanimated creature could hand Necromancy, Animate Dead or Dance of the Dead a player to attach to, and the AI's choice threw `ClassCastException`.
