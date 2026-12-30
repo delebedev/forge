@@ -50,6 +50,11 @@ Upstream base: `16a4481bfee22f3f9a43fc8a709b990ca57794bc`
 
 ## What hosts need: decisions and state
 
+### Read the mana price of an X announcement
+- Files: `CostAdjustment.java`, `ManaXQuote.java`
+- Why: a host can show how much of X is covered by reductions and bound the choice when only ordinary, deterministic mana can pay it. The quote leaves an uncertain bound open and doesn't enter payment.
+- Remove when: upstream offers both answers for the announced cast, or no host reads them.
+
 ### Optional casts can describe fixed effect differences
 - Files: `CastOfferEffect.java`
 - Why: an engine host can compare a fixed damage spell before targeting. Full stack descriptions need resolution context and are not safe to call then.
