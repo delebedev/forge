@@ -3752,7 +3752,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public final boolean hasTemporaryController(final long timestamp) {
-        return tempControllers.containsKey(timestamp);
+        return isInPlay() && tempControllers.containsKey(timestamp);
     }
 
     public final void removeTempController(final long tstamp) {

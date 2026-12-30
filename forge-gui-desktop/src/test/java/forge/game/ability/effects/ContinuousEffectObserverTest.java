@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import forge.ai.AITest;
+import forge.ai.ability.AnimateAi;
 import forge.game.ContinuousEffectObserver.Application;
 import forge.game.ContinuousEffectObserver.EndCondition;
 import forge.game.ContinuousEffectObserver.Kind;
@@ -30,6 +31,11 @@ public class ContinuousEffectObserverTest extends AITest {
         Card cookie = addCard("Tough Cookie", player);
         List<Application> applications = new ArrayList<>();
         game.getContinuousEffectObserver().setListener(applications::add);
+
+        SpellAbility preview = ability(blackstaff, ApiType.Animate);
+        preview.setActivatingPlayer(player);
+        assertEquals(4, AnimateAi.becomeAnimated(cookie, preview).getNetPower());
+        assertTrue(applications.isEmpty());
 
         play(blackstaff, ApiType.Animate, cookie);
 
@@ -86,10 +92,32 @@ public class ContinuousEffectObserverTest extends AITest {
         assertEquals(opponent, creature.getController());
     }
 
+    @Test
+    public void aControlLayerEndsWhenItsCreatureLeavesTheBattlefield() {
+        Game game = initAndCreateGame();
+        Player player = game.getPhaseHandler().getPlayerTurn();
+        addCard("Mountain", player);
+        Card creature = addCard("Hopeful Initiate", player.getOpponents().get(0));
+        Card claim = addCardToZone("Claim the Firstborn", player, ZoneType.Hand);
+        List<Application> applications = new ArrayList<>();
+        game.getContinuousEffectObserver().setListener(applications::add);
+
+        play(claim, ApiType.GainControl, creature);
+
+        assertEquals(1, applications.size());
+        Application effect = applications.get(0);
+        assertTrue(effect.target().hasTemporaryController(effect.timestamp()));
+        assertTrue(game.getAction().destroy(creature, null, false, null));
+        assertFalse(effect.target().hasTemporaryController(effect.timestamp()));
+    }
+
+    private SpellAbility ability(Card source, ApiType api) {
+        return source.getSpellAbilities().stream().filter(it -> it.getApi() == api).findFirst().orElseThrow();
+    }
+
     private void play(Card source, ApiType api, Card target) {
         Player player = source.getController();
-        SpellAbility ability = source.getSpellAbilities().stream()
-                .filter(it -> it.getApi() == api).findFirst().orElseThrow();
+        SpellAbility ability = ability(source, api);
         ability.setActivatingPlayer(player);
         assertTrue(ability.canTarget(target));
         ability.getTargets().add(target);

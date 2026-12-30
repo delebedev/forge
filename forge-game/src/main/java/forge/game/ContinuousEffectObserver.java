@@ -6,7 +6,7 @@ import forge.game.spellability.SpellAbility;
 import java.util.List;
 import java.util.function.Consumer;
 
-/** Reports the producer and timestamp of effects whose applied layers can be read from the card. */
+/** Reports type and base-stat changes from Animate and temporary controller changes from GainControl. */
 public final class ContinuousEffectObserver {
     public enum Kind { ANIMATION, CONTROL }
 
@@ -21,7 +21,8 @@ public final class ContinuousEffectObserver {
     }
 
     public void animationApplied(final Card target, final SpellAbility cause, final long timestamp, final String duration) {
-        if (listener == null) {
+        if (listener == null || !target.hasChangedCardTypes(timestamp, 0)
+                && !target.getSetPTTable().contains(timestamp, 0L)) {
             return;
         }
         final EndCondition endCondition =

@@ -50,9 +50,9 @@ Upstream base: `16a4481bfee22f3f9a43fc8a709b990ca57794bc`
 
 ## What hosts need: decisions and state
 
-### Animation and control gain expose their active layers
-- Files: `ContinuousEffectObserver.java`, `Game.java`, `Card.java`, `AnimateEffectBase.java`, `ControlGainEffect.java`
-- Why: hosts need the source and lifetime of an applied type, base-stat or control layer. The final card characteristics and controller can be identical across different continuous effects.
+### Animate and GainControl expose their active layers
+- Files: `ContinuousEffectObserver.java`, `Game.java`, `Card.java`, `AnimateEffect.java`, `ControlGainEffect.java`
+- Why: hosts need the source and lifetime of type and base-stat layers from Animate and temporary control layers from GainControl. The final characteristics and controller can be identical across effects.
 - Remove when: upstream exposes the source and membership of these layers, or no host reads them.
 
 ### Read the mana price of an X announcement
