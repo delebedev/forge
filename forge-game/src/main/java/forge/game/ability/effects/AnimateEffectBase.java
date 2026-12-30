@@ -247,6 +247,7 @@ public abstract class AnimateEffectBase extends SpellAbilityEffect {
                 addUntilCommand(sa, unanimate);
             }
         }
+        game.getContinuousEffectObserver().animationApplied(c, sa, timestamp, duration);
     }
 
     /**

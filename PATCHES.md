@@ -50,6 +50,11 @@ Upstream base: `16a4481bfee22f3f9a43fc8a709b990ca57794bc`
 
 ## What hosts need: decisions and state
 
+### Animation and control gain expose their active layers
+- Files: `ContinuousEffectObserver.java`, `Game.java`, `Card.java`, `AnimateEffectBase.java`, `ControlGainEffect.java`
+- Why: hosts need the source and lifetime of an applied type, base-stat or control layer. The final card characteristics and controller can be identical across different continuous effects.
+- Remove when: upstream exposes the source and membership of these layers, or no host reads them.
+
 ### Read the mana price of an X announcement
 - Files: `CostAdjustment.java`, `CostTapType.java`, `ManaXQuote.java`
 - Why: a host can show how much of X is covered by reductions and bound casts and activated abilities when deterministic resources can pay them. The quote reserves shared tap resources, leaves uncertain bounds open, and doesn't enter payment.
