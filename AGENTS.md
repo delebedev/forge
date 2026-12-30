@@ -99,7 +99,8 @@ The `Upstream base:` line is the upstream commit the last sync merged. Every syn
 ## Changing the fork
 
 - Branch and pull request against `stable` for every change; never commit to `stable` directly. One pull request per logical change; a planned cleanup may be one large pull request.
-- A small fix for a fault that ends or blocks a game needs no further approval. Ask first when a patch changes a rules reading that is in doubt, changes an interface, or does more than fix the fault.
+- The maintainer grants standing approval to open and merge a fork pull request when the lead is confident the change belongs here and follows the patch rules above. This includes a small, compatible interface with a demonstrated reader. Keep the usual tests, review and CI gates.
+- Honour an explicit hold. Ask first if the right layer or rules reading is in doubt, the change breaks an interface or the scope goes beyond the demonstrated need.
 - Commit messages, comments and pull request text describe a generic engine improvement. Never name downstream consumers, client protocols or proprietary software.
 - Merge into `stable` with a merge commit, never squash or rebase: consumers pin the pull request's head commit, and it must stay in `stable`'s history.
 - `origin` is this fork; `upstream`, where configured, is Card-Forge/forge. Never open an issue or pull request on Card-Forge/forge without explicit approval.
