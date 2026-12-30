@@ -29,6 +29,7 @@ import forge.game.zone.ZoneType;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.function.Predicate;
@@ -483,6 +484,63 @@ public class CostAdjustment {
         manaCost.increaseGenericMana(value);
     }
 
+    /** A fixed mana price with an uncapped generic discount, before choosing X. */
+    public record ManaXPrice(ManaCost mana, long genericDiscount, boolean onlyMana) {
+        public int genericReductionOfX() {
+            return (int) Math.min(Integer.MAX_VALUE, Math.max(0, genericDiscount - mana.getGenericCost()));
+        }
+    }
+
+    /** Read only the cost modifiers whose outcome is settled before the cast's X and targets. */
+    public static ManaXPrice quoteManaX(final SpellAbility sa, final Player payer) {
+        final Card host = sa.getHostCard();
+        // A modal spell can ask for X before it moves to the stack, where it can gain
+        // reductions and payment keywords that weren't present at the announcement.
+        if (!sa.costHasManaX() || !sa.isSpell() || !host.isInZone(ZoneType.Stack)
+                || sa.getActivatingPlayer() != payer || sa.isCastFaceDown()
+                || sa.getXColor() != null || sa.hasParam("XAlternative") || sa.hasParam("RaiseCost")
+                || sa.hasParam("ReduceCost") || sa.isOffering() || sa.isEmerge() || !sa.getPipsToReduce().isEmpty()
+                || host.hasKeyword("Spend only colored mana on X. No more than one mana of each color may be spent this way.")) {
+            return null;
+        }
+        long discount = 0;
+        final CardCollection sources = new CardCollection(payer.getGame().getCardsIn(List.of(ZoneType.Battlefield, ZoneType.Stack, ZoneType.Command)));
+        sources.add(host);
+        for (final Card source : sources) {
+            for (final StaticAbility st : source.getStaticAbilities()) {
+                final boolean reduces = st.checkMode(StaticAbilityMode.ReduceCost);
+                if (!reduces && !st.checkMode(StaticAbilityMode.RaiseCost) && !st.checkMode(StaticAbilityMode.SetCost)) {
+                    continue;
+                }
+                // A modifier that becomes applicable after choosing X or targets can be missed by
+                // checkRequirement now. Leave it open even if its current check would fail.
+                if (st.hasParam("ValidTarget") || st.hasParam("Relative")
+                        || st.getParamOrDefault("ValidCard", "").toLowerCase(Locale.ROOT).contains("cmc")
+                        || st.getParamOrDefault("ValidSpell", "").contains("IsTargeting")
+                        || "AffectedX".equals(st.getParam("Amount"))) {
+                    return null;
+                }
+                if (!checkRequirement(sa, st)) {
+                    continue;
+                }
+                if (st.checkMode(StaticAbilityMode.SetCost) || st.hasParam("UpTo") || st.hasParam("MinMana")
+                        || st.hasParam("Color")) {
+                    return null;
+                }
+                if (reduces) {
+                    discount += reduceCostAmount(st, sa);
+                }
+            }
+        }
+        final SpellAbility quote = sa.copy(host, payer, true);
+        final Cost raised = adjust(quote.getPayCosts(), quote, false);
+        if (!raised.hasManaCost()) {
+            return null;
+        }
+        final ManaCost mana = raised.getCostMana().getManaCostFor(quote);
+        return mana.countX() > 0 ? new ManaXPrice(mana, discount, raised.isOnlyManaCost()) : null;
+    }
+
     /**
      * Applies applyReduceCostAbility ability.
      * 
@@ -498,23 +556,7 @@ public class CostAdjustment {
         if (manaCost.toString().equals("{0}")) {
             return 0;
         }
-        final Card hostCard = staticAbility.getHostCard();
-        final Card card = sa.getHostCard();
-        final String amount = staticAbility.getParam("Amount");
-
-        int value;
-        if ("AffectedX".equals(amount)) {
-            value = AbilityUtils.calculateAmount(card, amount, staticAbility);
-        } else if ("Undaunted".equals(amount)) {
-            value = card.getController().getOpponents().size();
-        } else if (staticAbility.hasParam("Relative")) {
-            // TODO: update cards with "This spell costs X less to cast...if you..."
-            // The caster is sa.getActivatingPlayer()
-            // cards like Hostage Taker can cast spells from other players.
-            value = AbilityUtils.calculateAmount(hostCard, staticAbility.hasSVar(amount) ? staticAbility.getSVar(amount) : amount, sa);
-        } else {
-            value = AbilityUtils.calculateAmount(hostCard, amount, staticAbility);
-        }
+        int value = reduceCostAmount(staticAbility, sa);
 
         if (staticAbility.hasParam("UpTo")) {
             value = sa.getActivatingPlayer().getController().chooseNumberForCostReduction(sa, 0, value);
@@ -547,6 +589,25 @@ public class CostAdjustment {
         }
         return 0;
     }    
+
+    private static int reduceCostAmount(final StaticAbility staticAbility, final SpellAbility sa) {
+        final Card hostCard = staticAbility.getHostCard();
+        final Card card = sa.getHostCard();
+        final String amount = staticAbility.getParam("Amount");
+        if ("AffectedX".equals(amount)) {
+            return AbilityUtils.calculateAmount(card, amount, staticAbility);
+        }
+        if ("Undaunted".equals(amount)) {
+            return card.getController().getOpponents().size();
+        }
+        if (staticAbility.hasParam("Relative")) {
+            // TODO: update cards with "This spell costs X less to cast...if you..."
+            // The caster is sa.getActivatingPlayer()
+            // cards like Hostage Taker can cast spells from other players.
+            return AbilityUtils.calculateAmount(hostCard, staticAbility.hasSVar(amount) ? staticAbility.getSVar(amount) : amount, sa);
+        }
+        return AbilityUtils.calculateAmount(hostCard, amount, staticAbility);
+    }
 
     private static boolean checkRequirement(final SpellAbility sa, final StaticAbility st) {
         if (!st.checkConditions()) {
