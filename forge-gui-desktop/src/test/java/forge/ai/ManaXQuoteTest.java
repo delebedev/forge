@@ -1,6 +1,7 @@
 package forge.ai;
 
 import forge.game.Game;
+import forge.game.ability.AbilityUtils;
 import forge.game.card.Card;
 import forge.game.card.CounterEnumType;
 import forge.game.cost.Cost;
@@ -92,6 +93,54 @@ public class ManaXQuoteTest extends AITest {
         addCards("Mountain", 2, payer);
         addCard("Mana Cache", payer.getSingleOpponent()).setCounters(CounterEnumType.CHARGE, 1);
         assertEquals(new ManaXQuote(null, 0), ManaXQuote.forCast(xSpell("Comet Storm", payer), payer));
+    }
+
+    @Test
+    public void piracyLetsThePayerTapOtherPlayersLands() {
+        final Game game = initAndCreateGame();
+        final Player payer = game.getPhaseHandler().getPlayerTurn();
+        addCards("Mountain", 4, payer);
+        addCards("Island", 3, payer.getSingleOpponent());
+        final SpellAbility storm = xSpell("Comet Storm", payer);
+        assertEquals(new ManaXQuote(2, 0), ManaXQuote.forCast(storm, payer));
+
+        AbilityUtils.resolve(putOnStack(addCardToZone("Piracy", payer, ZoneType.Hand), payer));
+        game.getAction().checkStateEffects(false);
+        assertTrue(payer.hasKeyword("Piracy"));
+        assertEquals(new ManaXQuote(null, 0), ManaXQuote.forCast(storm, payer));
+    }
+
+    @Test
+    public void anInertManaRuleDoesNotRevealHiddenCards() {
+        final Game game = initAndCreateGame();
+        final Player payer = game.getPhaseHandler().getPlayerTurn();
+        final Player opponent = payer.getSingleOpponent();
+        addCards("Mountain", 5, payer);
+        final SpellAbility storm = xSpell("Comet Storm", payer);
+        assertEquals(new ManaXQuote(3, 0), ManaXQuote.forCast(storm, payer));
+
+        addCardToZone("Wild Growth", opponent, ZoneType.Hand);
+        addCardToZone("Myr Superion", opponent, ZoneType.Hand);
+        addCardToZone("Overgrowth", opponent, ZoneType.Graveyard);
+        assertEquals(new ManaXQuote(3, 0), ManaXQuote.forCast(storm, payer));
+    }
+
+    @Test
+    public void activeManaTriggersLeaveTheMaximumOpen() {
+        final Game game = initAndCreateGame();
+        final Player payer = game.getPhaseHandler().getPlayerTurn();
+        addCards("Mountain", 4, payer);
+        addCard("Mana Flare", payer.getSingleOpponent());
+        assertEquals(new ManaXQuote(null, 0), ManaXQuote.forCast(xSpell("Comet Storm", payer), payer));
+    }
+
+    @Test
+    public void convokeLeavesTheMaximumOpen() {
+        final Game game = initAndCreateGame();
+        final Player payer = game.getPhaseHandler().getPlayerTurn();
+        addCards("Forest", 4, payer);
+        addCard("Grizzly Bears", payer);
+        assertEquals(new ManaXQuote(null, 0), ManaXQuote.forCast(xSpell("Chord of Calling", payer), payer));
     }
 
     @Test

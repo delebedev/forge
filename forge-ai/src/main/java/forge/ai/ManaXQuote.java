@@ -4,6 +4,7 @@ import forge.card.mana.ManaAtom;
 import forge.card.mana.ManaCost;
 import forge.card.mana.ManaCostShard;
 import forge.game.Game;
+import forge.game.TriggerReplacementBase;
 import forge.game.ability.ApiType;
 import forge.game.card.Card;
 import forge.game.cost.Cost;
@@ -18,6 +19,7 @@ import forge.game.spellability.SpellAbility;
 import forge.game.staticability.StaticAbilityMode;
 import forge.game.trigger.Trigger;
 import forge.game.trigger.TriggerType;
+import forge.game.zone.Zone;
 import forge.game.zone.ZoneType;
 
 import java.util.ArrayList;
@@ -41,7 +43,7 @@ public record ManaXQuote(Integer maximum, Integer genericReduction) {
     }
 
     private static Integer maximum(final SpellAbility cast, final Player payer, final CostAdjustment.ManaXPrice price) {
-        if (!price.onlyMana() || usesOtherPayment(cast) || payer.hasKeyword("PayLifeInsteadOf:B")) {
+        if (!price.onlyMana() || usesOtherPayment(cast) || payer.hasKeyword("PayLifeInsteadOf:B") || payer.hasKeyword("Piracy")) {
             return null;
         }
         final ManaCost mana = price.mana();
@@ -67,6 +69,7 @@ public record ManaXQuote(Integer maximum, Integer genericReduction) {
         final Card host = cast.getHostCard();
         final var permission = cast.getMayPlay();
         return cast.hasParam("TapCreaturesForMana") || cast.hasParam("ManaRestriction") || cast.hasParam("ManaConversion")
+                || host.getStaticAbilities().stream().anyMatch(st -> st.checkConditions(StaticAbilityMode.ManaRestriction))
                 || cast.getPayCosts().getMaxWaterbend() != null || (permission != null
                         && (permission.hasParam("MayPlayIgnoreColor") || permission.hasParam("MayPlayIgnoreType")
                         || permission.hasParam("MayPlaySnowIgnoreColor")))
@@ -94,8 +97,10 @@ public record ManaXQuote(Integer maximum, Integer genericReduction) {
         if (game.getTriggerHandler().getDelayedTriggersSnapshot().stream().anyMatch(ManaXQuote::isManaTrigger)) {
             return null;
         }
-        for (final Card card : game.getCardsIn(List.of(ZoneType.Battlefield, ZoneType.Command, ZoneType.Stack,
-                ZoneType.Hand, ZoneType.Graveyard, ZoneType.Exile))) {
+        for (final Card card : game.getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES)) {
+            if (card.isFaceDown() && card.isInZone(ZoneType.Exile) && card.getOwner() != payer) {
+                continue;
+            }
             if (hasOtherManaRules(game, card)) {
                 return null;
             }
@@ -105,16 +110,33 @@ public record ManaXQuote(Integer maximum, Integer genericReduction) {
                 }
             }
         }
+        // Only the payer's hand can supply abilities here. An opponent's hidden
+        // cards must not affect whether the host presents a public bound.
+        for (final Card card : payer.getCardsIn(ZoneType.Hand)) {
+            if (!addSource(card, payer, supply)) {
+                return null;
+            }
+        }
         return supply;
     }
 
     private static boolean hasOtherManaRules(final Game game, final Card card) {
-        return card.getTriggers().stream().anyMatch(trigger -> isManaTrigger(trigger) && trigger.zonesCheck(game.getZoneOf(card)))
+        final Zone zone = game.getZoneOf(card);
+        return card.getTriggers().stream().anyMatch(trigger -> isManaTrigger(trigger) && activeHere(trigger, zone))
                 || card.getReplacementEffects().stream().anyMatch(replacement -> replacement.getMode() == ReplacementType.ProduceMana
-                        && replacement.zonesCheck(game.getZoneOf(card)))
-                || card.getStaticAbilities().stream().anyMatch(st -> st.checkConditions(StaticAbilityMode.ManaRestriction)
-                        || st.checkConditions(StaticAbilityMode.ManaConvert)
+                        && activeHere(replacement, zone))
+                || card.getStaticAbilities().stream().anyMatch(st -> st.checkConditions(StaticAbilityMode.ManaConvert)
                         || st.checkConditions(StaticAbilityMode.CantBeActivated));
+    }
+
+    private static boolean activeHere(final TriggerReplacementBase rule, final Zone zone) {
+        if (zone == null || rule.isSuppressed() || !rule.zonesCheck(zone)) {
+            return false;
+        }
+        return switch (zone.getZoneType()) {
+            case Battlefield, Command, Stack -> true;
+            default -> rule.getActiveZone() != null && rule.getActiveZone().contains(zone.getZoneType());
+        };
     }
 
     private static boolean isManaTrigger(final Trigger trigger) {
