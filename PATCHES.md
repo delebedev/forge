@@ -216,7 +216,7 @@ Upstream base: `16a4481bfee22f3f9a43fc8a709b990ca57794bc`
 
 ### AI thinking time can be recorded and repeated
 - Files: `AITimeoutTracker.java`, `AiController.java`, `AiAttackController.java`, `ForcedAttackChecks.java`, `FlatMonteCarloPicker.java`, `StormSolver.java`, `MyRandom.java`
-- Why: the AI stops thinking when its time is up, so a recorded game played differently on a faster or slower device and bug reports could not be reproduced. The tracker journals where the clock cut in, and a replay cuts at the same places. It also reports late decisions with the kind of decision. The two simulation searches read the clock as upstream does and only mark the replay as not repeatable.
+- Why: the AI stops thinking when its time is up, so a recorded game played differently on a faster or slower device and bug reports could not be reproduced. The tracker journals where the clock cut in, and a replay cuts at the same places, from its start or from the middle of a restored game. It also reports late decisions with the kind of decision. The two simulation searches read the clock as upstream does and only mark the replay as not repeatable.
 - Remove when: hosts stop replaying recorded games.
 
 ### Forced attackers are applied in attacker order

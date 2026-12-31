@@ -413,6 +413,23 @@ public final class AITimeoutTracker {
         cutJournal = new CutJournal(recorder, script);
     }
 
+    /**
+     * Repeats a recorded game from here on: as {@link #replayCuts}, but the numbering goes on. For a host that restored
+     * a running game from a copy, so its checks before the copy never run again; their numbers in {@code ordinals} have
+     * no effect.
+     */
+    public static void replayCutsFromHere(final long[] ordinals) {
+        final CutJournal journal = cutJournal;
+        if (journal == null) {
+            throw new IllegalStateException("no cut journal to go on from");
+        }
+        final long[] script = ordinals.clone();
+        java.util.Arrays.sort(script);
+        journal.unjournaledRead = false;
+        journal.scriptedCut = false;
+        journal.script = script;
+    }
+
     /** Ends a replay: the clock cuts again, numbering goes on, and its cuts go to the recorder. */
     public static void liveCuts() {
         final CutJournal journal = cutJournal;

@@ -252,6 +252,32 @@ public class AITimeoutTrackerTest {
     }
 
     @Test
+    public void aRestoredGameRepeatsItsLaterCutsUnderTheSameNumbers() {
+        final java.util.List<Long> cuts = new java.util.ArrayList<>();
+        AITimeoutTracker.journalCuts(cuts::add);
+        final Object late = AITimeoutTracker.arm(AITimeoutTracker.nanoTime() - SEC, false);
+        try {
+            Assert.assertThrows(AITimeoutTracker.Expired.class, AITimeoutTracker::check); // number 1, before the copy
+            AITimeoutTracker.replayCutsFromHere(new long[] {1, 3});
+            AITimeoutTracker.check(); // number 2: the clock no longer cuts
+            Assert.assertThrows(AITimeoutTracker.Expired.class, AITimeoutTracker::check);
+            AITimeoutTracker.liveCuts();
+            Assert.assertThrows(AITimeoutTracker.Expired.class, AITimeoutTracker::check);
+            Assert.assertEquals(cuts, java.util.List.of(1L, 4L), "a repeated cut is not recorded again");
+
+            AITimeoutTracker.replayCutsFromHere(new long[0]);
+            AITimeoutTracker.markUnjournaledSearch();
+            AITimeoutTracker.liveCuts();
+            AITimeoutTracker.replayCutsFromHere(new long[0]);
+            Assert.assertFalse(AITimeoutTracker.replayReadUnjournaledClock(), "an earlier replay's mark is gone");
+        } finally {
+            AITimeoutTracker.disarm(late);
+            AITimeoutTracker.stopJournal();
+        }
+        Assert.assertThrows(IllegalStateException.class, () -> AITimeoutTracker.replayCutsFromHere(new long[0]));
+    }
+
+    @Test
     public void aScaledClockCutsTheLimitSoonerAndAReplayNeverSeesIt() {
         final Object t = AITimeoutTracker.arm(AITimeoutTracker.nanoTime() + 15 * SEC, false);
         try {
