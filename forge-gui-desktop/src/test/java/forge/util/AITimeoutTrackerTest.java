@@ -264,6 +264,12 @@ public class AITimeoutTrackerTest {
             AITimeoutTracker.liveCuts();
             Assert.assertThrows(AITimeoutTracker.Expired.class, AITimeoutTracker::check);
             Assert.assertEquals(cuts, java.util.List.of(1L, 4L), "a repeated cut is not recorded again");
+
+            AITimeoutTracker.replayCutsFromHere(new long[0]);
+            AITimeoutTracker.markUnjournaledSearch();
+            AITimeoutTracker.liveCuts();
+            AITimeoutTracker.replayCutsFromHere(new long[0]);
+            Assert.assertFalse(AITimeoutTracker.replayReadUnjournaledClock(), "an earlier replay's mark is gone");
         } finally {
             AITimeoutTracker.disarm(late);
             AITimeoutTracker.stopJournal();

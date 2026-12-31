@@ -425,6 +425,8 @@ public final class AITimeoutTracker {
         }
         final long[] script = ordinals.clone();
         java.util.Arrays.sort(script);
+        journal.unjournaledRead = false;
+        journal.scriptedCut = false;
         journal.script = script;
     }
 
