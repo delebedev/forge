@@ -21,7 +21,6 @@ import forge.game.GameObject;
 import forge.game.GameObjectPredicates;
 import forge.game.ability.SpellAbilityEffect;
 import forge.game.card.Card;
-import forge.game.card.CardCollection;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
 import forge.game.spellability.SpellAbilityStackInstance;
@@ -30,6 +29,7 @@ import forge.game.spellability.TargetRestrictions;
 import forge.game.zone.MagicStack;
 import forge.game.zone.ZoneType;
 import forge.util.Aggregates;
+import forge.util.IterableUtil;
 import forge.util.Localizer;
 
 /**
@@ -187,14 +187,10 @@ public class ChangeTargetsEffect extends SpellAbilityEffect {
                                 // CR 115.7a: "change the target" takes another legal target, if there is one
                                 final Card host = changingTgtSA.getHostCard();
                                 final boolean aura = changingTgtSA.isSpell() && host.isAura();
-                                final CardCollection oldSpells = new CardCollection();
-                                for (final SpellAbility old : oldTarget.getTargetSpells()) {
-                                    if (old.isSpell()) {
-                                        oldSpells.add(old.getHostCard());
-                                    }
-                                }
                                 // "target spell or creature" offers a spell as its card, but keeps it as an ability
-                                final Predicate<GameObject> other = o -> !oldTarget.contains(o) && !oldSpells.contains(o)
+                                final Predicate<GameObject> oldSpell = o -> o instanceof Card c && IterableUtil.any(oldTarget.getTargetSpells(),
+                                        old -> old.isSpell() && old.getHostCard().equalsWithGameTimestamp(c));
+                                final Predicate<GameObject> other = o -> !oldTarget.contains(o) && !oldSpell.test(o)
                                         && !(aura && o instanceof GameEntity e && !e.canBeAttached(host, changingTgtSA));
                                 filter = filter == null ? other : filter.and(other);
                                 tgt.setMandatory(true);

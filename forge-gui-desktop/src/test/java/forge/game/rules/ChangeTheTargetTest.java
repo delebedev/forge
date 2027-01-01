@@ -30,6 +30,7 @@ import forge.gamemodes.match.input.Input;
 import forge.gui.FThreads;
 import forge.gui.interfaces.IGuiGame;
 import forge.player.PlayerControllerHuman;
+import forge.util.IterableUtil;
 
 /** "Change the target" (Deflection) needs another legal target if there is one (CR 115.7a). */
 public class ChangeTheTargetTest extends AITest {
@@ -108,24 +109,47 @@ public class ChangeTheTargetTest extends AITest {
         }), deflection);
     }
 
+    /** Deflection resolves for a human player who picks {@code target} from a list. Returns what the list offered. */
+    private List<Object> offeredByDeflection(final Card target) {
+        final List<Object> offered = new ArrayList<>();
+        final IGuiGame gui = mock(IGuiGame.class);
+        doAnswer(call -> {
+            offered.addAll(call.getArgument(1));
+            return CardView.get(target);
+        }).when(gui).one(any(), any());
+        final PlayerControllerHuman human = new PlayerControllerHuman(game, me, me.getOriginalLobbyPlayer());
+        human.setGui(gui);
+        me.dangerouslySetController(human);
+        game.getStack().resolveStack();
+        return offered;
+    }
+
     /** Unsubstantiate targets "spell or creature", so the spells on the stack are offered as cards in a list. */
     @Test
     public void aSpellThatTargetsASpellOrCreatureNeedsAnotherTarget() {
         final Card bears = addCard("Grizzly Bears", opp);
         final SpellAbility divination = cast(me, "Divination", null);
         cast(me, "Deflection", cast(opp, "Unsubstantiate", divination));
-        final List<Object> offered = new ArrayList<>();
-        final IGuiGame gui = mock(IGuiGame.class);
-        doAnswer(call -> {
-            offered.addAll(call.getArgument(1));
-            return CardView.get(bears);
-        }).when(gui).one(any(), any());
-        final PlayerControllerHuman human = new PlayerControllerHuman(game, me, me.getOriginalLobbyPlayer());
-        human.setGui(gui);
-        me.dangerouslySetController(human);
-        game.getStack().resolveStack();
+        final List<Object> offered = offeredByDeflection(bears);
         assertTrue(offered.contains(CardView.get(bears)));
         assertFalse(offered.contains(CardView.get(divination.getHostCard())));
         assertEquals(game.getStack().peekAbility().getTargets().get(0), bears);
+    }
+
+    /** A spell that was countered and cast again is a new object (CR 400.7), so it is another target. */
+    @Test
+    public void theSameCardCastAgainIsAnotherTarget() {
+        final SpellAbility thinkTwice = cast(me, "Think Twice", null);
+        final SpellAbility unsubstantiate = cast(opp, "Unsubstantiate", thinkTwice);
+        cast(opp, "Counterspell", thinkTwice);
+        game.getStack().resolveStack();
+        final Card inGraveyard = me.getCardsIn(ZoneType.Graveyard).get(0);
+        final SpellAbility flashback = IterableUtil.find(inGraveyard.getAllPossibleAbilities(me, false), SpellAbility::isFlashback);
+        flashback.setHostCard(game.getAction().moveToStack(inGraveyard, flashback));
+        game.getStack().add(flashback);
+        cast(me, "Deflection", unsubstantiate);
+        final Card recast = flashback.getHostCard();
+        assertTrue(offeredByDeflection(recast).contains(CardView.get(recast)));
+        assertEquals(game.getStack().getInstanceMatchingSpellAbilityID(unsubstantiate).getTargetChoices().get(0), flashback);
     }
 }
