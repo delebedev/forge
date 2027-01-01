@@ -1136,9 +1136,9 @@ public class GameAction {
     /**
      * Cheap pre-check for the ETB replacement lookahead (CR 614.12): could a full static check with {@code lki} (the
      * card as it would be on the battlefield) substituted for {@code real} (the card where it is now) change
-     * anything? It cannot when no continuous static ability applies to the LKI card, and neither version of the card
-     * has continuous static abilities (or static commands) of its own that could start or stop affecting other
-     * cards. Conservative: any doubt answers true.
+     * anything? It cannot when no continuous static ability applies to the LKI card or already affects the real one
+     * where it is now, and neither version of the card has continuous static abilities (or static commands) of its own
+     * that could start or stop affecting other cards. Conservative: any doubt answers true.
      */
     public boolean canStaticLookaheadChangeAnything(final ZoneType zone, final Card lki, final Card real) {
         for (final Card c : new Card[] { lki, real }) {
@@ -1149,6 +1149,11 @@ public class GameAction {
                 if (stAb.checkMode(StaticAbilityMode.Continuous)) {
                     return true;
                 }
+            }
+        }
+        for (final StaticEffect effect : game.getStaticEffects().getEffects()) {
+            if (effect.getAffectedCards().contains(real)) {
+                return true;
             }
         }
         return hasStaticAbilityAffectingCard(zone, lki);

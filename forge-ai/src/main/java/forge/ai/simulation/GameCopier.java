@@ -581,6 +581,9 @@ public class GameCopier {
             if (c.isSolved()) {
                 newCard.setSolved(true);
             }
+            if (c.isDiving()) {
+                newCard.setDiving(true);
+            }
             if (c.isSaddled()) {
                 newCard.setSaddled(true);
             }

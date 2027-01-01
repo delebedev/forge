@@ -861,9 +861,6 @@ public class AiCostDecision extends CostDecisionMakerBase {
         }
 
         if (!cost.payCostFromSource()) {
-            if (!source.isInPlay()) {
-                return null;
-            }
             CardCollectionView typeList;
             if (type.equals("OriginalHost")) {
                 typeList = new CardCollection(ability.getOriginalHost());
@@ -879,6 +876,9 @@ public class AiCostDecision extends CostDecisionMakerBase {
             return null;
         }
 
+        if (!source.isInPlay()) {
+            return null;
+        }
         if (c > source.getCounters(cost.counter)) {
             System.out.println("Not enough " + cost.counter + " on " + source.getName());
             return null;

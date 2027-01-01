@@ -236,11 +236,6 @@ Upstream base: `e13175b6b7ea8a11a4c34b7d9e69b922d3181498`
 - Why: a suspended Furious Reprisal could keep trying to add the same Darksteel Myr instead of choosing a second legal target.
 - Remove when: the required-target regressions in `DamageDealAiTest` pass on upstream.
 
-### "Remembered" as objects holds only what the card remembers
-- Files: `AbilityUtils.java`
-- Why: as objects (not as a player lookup), `Defined$ Remembered` also added the players remembered by each remembered card. A card keeps what it remembered when it changes zones, so a reanimated creature could hand Necromancy, Animate Dead or Dance of the Dead a player to attach to, and the AI's choice threw `ClassCastException`.
-- Remove when: `AiReanimationAuraTest` passes on upstream.
-
 ### Games in one process can look up tokens at the same time
 - Files: `TokenDb.java`
 - Why: every game shares the token database, which fills plain collections during lookups. Two games making tokens at once could throw, or one could pick from a printing list the other had only half loaded.
@@ -375,8 +370,8 @@ Upstream base: `e13175b6b7ea8a11a4c34b7d9e69b922d3181498`
 
 ### AI doesn't pay to choose the same card again
 - Files: `ChooseCardAi.java`, `ChooseFromNothing.java`, `ActivationGuard.java`
-- Why: the AI paid life to Koh, the Face Stealer again and again for the card it had already chosen.
-- Remove when: `ChooseCardAiTest.kohPaysOnceForTheSameCard` passes on upstream.
+- Why: the AI paid life to Koh, the Face Stealer again and again for the card it had already chosen. Upstream's AI now stops by itself, but the simulation AI asks `ActivationGuard` and still paid again.
+- Remove when: `ChooseCardAiTest.kohDoesNotPayAgainForTheCardItWouldChooseAnyway` and `simulationDoesNotRepeatKohsChoiceForABiggerCardWithoutAbilities` pass on upstream.
 
 ### A Background can't be the only commander
 - Files: `DeckFormat.java`
@@ -433,6 +428,21 @@ Upstream base: `e13175b6b7ea8a11a4c34b7d9e69b922d3181498`
 - Files: `TransformPayments.java`, `ComputerUtilCombat.java`, `AiBlockController.java`, `AiAttackController.java`
 - Why: combat predictions asked this for every pair of creatures. With Aang, Swift Savior each answer predicts all blocks again, so spell and attack decisions on large boards reached the AI's time limit. Now each prediction asks once per creature, and planning that payment ignores other transforms.
 - Remove when: `AiTransformPaymentTest` passes on upstream.
+
+### The AI doesn't pay with counters of a permanent that left
+- Files: `AiCostDecision.java`
+- Why: with Verazol, the Split Current destroyed in response to its trigger, the AI removed counters from the old card and copied the spell. Upstream checks this for the human player, but for the AI only when another permanent's counters pay.
+- Remove when: `AiCostDecisionTest` passes on upstream.
+
+### A card without abilities can still be cast
+- Files: `StaticAbilityContinuous.java`
+- Why: under Yixlid Jailer, Karador, Ghost Chieftain could not cast a creature from the graveyard, because the normal spell was removed with the abilities. Upstream's #13582 keeps land plays and cleave instead of the normal spell.
+- Remove when: `StaticAbilityTest` passes on upstream.
+
+### Copies of a diving creature still dive
+- Files: `CardCopyService.java`, `GameCopier.java`
+- Why: the simulation AI judged attacks as if a diving creature could be blocked.
+- Remove when: `GameCopierDivingTest` passes on upstream.
 
 ## Automatic mana payment
 
