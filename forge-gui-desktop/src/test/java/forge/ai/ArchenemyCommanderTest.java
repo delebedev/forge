@@ -198,6 +198,7 @@ public class ArchenemyCommanderTest extends AITest {
         Game game = new Match(rules, players, "Archenemy Commander").createGame();
         for (Player p : game.getPlayers()) {
             p.dangerouslySetController(new PassingController(p));
+            p.updateOpponentsForView();
         }
         return game;
     }
