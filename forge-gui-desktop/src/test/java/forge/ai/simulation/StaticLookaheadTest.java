@@ -115,6 +115,22 @@ public class StaticLookaheadTest extends SimulationTest {
 
     // ---- blanket static effects and the lookahead checks ----
 
+    // CR 614.12: Yixlid Jailer only affects graveyards, so it doesn't apply to what Triskelion would be in play
+    @Test
+    public void testCardReturnedFromUnderYixlidJailerKeepsItsEtbCounters() {
+        Player[] p = new Player[1];
+        Game game = setup(p);
+        addCard("Yixlid Jailer", p[0]);
+        Card triskelion = addCardToZone("Triskelion", p[0], ZoneType.Graveyard);
+        game.getAction().checkStateEffects(true);
+        AssertJUnit.assertTrue(triskelion.getReplacementEffects().isEmpty());
+
+        game.copyLastState();
+        Card returned = game.getAction().moveToPlay(triskelion, null, AbilityKey.newMap());
+
+        AssertJUnit.assertEquals(3, returned.getCounters(CounterEnumType.P1P1));
+    }
+
     @Test
     public void testFlashbackCostStillOfferedUnderTeferiAndNothingLeaks() {
         Player[] p = new Player[1];

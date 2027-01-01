@@ -83,8 +83,8 @@ public class HumanCostDecision extends CostDecisionMakerBase {
             if (!mandatory && !controller.confirmPayment(cost, Localizer.getInstance().getMessage("lblDoYouWantDiscardYourHand"), ability)) {
                 return null;
             }
-            if (hand.size() > 1 && ability.getActivatingPlayer() != null) {
-                hand = ability.getActivatingPlayer().getController().orderMoveToZoneList(hand, ZoneType.Graveyard, ability);
+            if (hand.size() > 1) {
+                hand = player.getController().orderMoveToZoneList(hand, ZoneType.Graveyard, ability);
             }
             return PaymentDecision.card(hand);
         }
@@ -98,8 +98,8 @@ public class HumanCostDecision extends CostDecisionMakerBase {
 
         if (discardType.equals("Random")) {
             CardCollectionView randomSubset = new CardCollection(Aggregates.random(hand, c));
-            if (randomSubset.size() > 1 && ability.getActivatingPlayer() != null) {
-                randomSubset = ability.getActivatingPlayer().getController().orderMoveToZoneList(randomSubset, ZoneType.Graveyard, ability);
+            if (randomSubset.size() > 1) {
+                randomSubset = player.getController().orderMoveToZoneList(randomSubset, ZoneType.Graveyard, ability);
             }
             return PaymentDecision.card(randomSubset);
         }
@@ -174,14 +174,12 @@ public class HumanCostDecision extends CostDecisionMakerBase {
 
     @Override
     public PaymentDecision visit(final CostDraw cost) {
-        if (!cost.canPay(ability, player, isEffect())) {
+        List<Player> res = cost.getPotentialPlayers(player, ability);
+        if (res.isEmpty()) {
             return null;
         }
 
         int c = cost.getAbilityAmount(ability);
-
-        List<Player> res = cost.getPotentialPlayers(player, ability);
-
         String message;
         if (orString != null && !orString.isEmpty()) {
             // res = players who would draw; player = the one deciding whether to pay
@@ -708,7 +706,7 @@ public class HumanCostDecision extends CostDecisionMakerBase {
             return PaymentDecision.number(c);
         }
 
-        String message = null;
+        String message;
         if (orString != null && !orString.isEmpty()) {
             message = Localizer.getInstance().getMessage("lblDoYouWantPayNLife", c, orString);
         } else {
@@ -717,11 +715,6 @@ public class HumanCostDecision extends CostDecisionMakerBase {
 
         // for costs declared mandatory, this is only reachable with a valid amount
         if (player.canPayLife(c, isEffect(), ability) && controller.confirmPayment(cost, message, ability)) {
-            //force mandatory if paylife is paid.. todo add check if all can be paid
-            if (!player.getGame().EXPERIMENTAL_RESTORE_SNAPSHOT) {
-                // If we can restore the game state, don't force the SA to be mandatory
-                mandatory = true;
-            }
             return PaymentDecision.number(c);
         }
         return null;
@@ -999,7 +992,10 @@ public class HumanCostDecision extends CostDecisionMakerBase {
 
         CardCollectionView list;
         if (cost.payCostFromSource()) {
-            list = new CardCollection(ability.getHostCard());
+            if (!source.isInPlay()) {
+                return null;
+            }
+            list = new CardCollection(source);
         } else {
             list = CardLists.getValidCards(player.getCardsIn(ZoneType.Battlefield), type.split(";"), player, source, ability);
         }
@@ -1140,6 +1136,9 @@ public class HumanCostDecision extends CostDecisionMakerBase {
         }
 
         if (cost.payCostFromSource()) {
+            if (!source.isInPlay()) {
+                return null;
+            }
             final int maxCounters = anyCounters ? source.getNumAllCounters() : source.getCounters(cntrs);
             if (amount.equals("All")) {
                 String prompt = Localizer.getInstance().getMessage("lblRemoveAllCountersConfirm") + (anyCounters ? "" : " (" + cntrs.getName() + ")");
@@ -1300,9 +1299,6 @@ public class HumanCostDecision extends CostDecisionMakerBase {
 
     @Override
     public PaymentDecision visit(final CostTap cost) {
-        // if (!canPay(ability, source, ability.getActivatingPlayer(),
-        // payment.getCost()))
-        // return false;
         return PaymentDecision.number(1);
     }
 

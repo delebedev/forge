@@ -329,6 +329,7 @@ public class CardCopyService {
         newCopy.setRenowned(copyFrom.isRenowned());
         newCopy.setSolved(copyFrom.isSolved());
         newCopy.setPromisedGift(copyFrom.getPromisedGift());
+        newCopy.setDiving(copyFrom.isDiving());
         newCopy.setSaddled(copyFrom.isSaddled());
         if (newCopy.isSaddled()) newCopy.setSaddledByThisTurn(copyFrom.getSaddledByThisTurn());
         if (copyFrom.isSuspected()) {

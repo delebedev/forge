@@ -393,7 +393,7 @@ public class PlayEffect extends SpellAbilityEffect {
             }
 
             if (!optional) {
-                // 118.8c
+                // CR 118.8c
                 for (CostPart cost : tgtSA.getPayCosts().getCostParts()) {
                     if ((cost instanceof CostDiscard || cost instanceof CostReveal)
                             && !cost.getType().equals("Card") && !cost.getType().equals("Random")) {
@@ -404,6 +404,10 @@ public class PlayEffect extends SpellAbilityEffect {
                 if (!optional) {
                     // TODO this doesn't work yet for cases where one choice would still be payable, e.g. Lightning Axe
                     tgtSA.getPayCosts().setMandatory(true);
+                    // TODO probably needs moving to include charm subs
+                    if (tgtSA.usesTargeting()) {
+                        tgtSA.getTargetRestrictions().setMandatory(true);
+                    }
                 }
             }
 
@@ -430,10 +434,6 @@ public class PlayEffect extends SpellAbilityEffect {
 
             if (sa.hasParam("ManaConversion")) {
                 tgtSA.putParam("ManaConversion", sa.getParam("ManaConversion"));
-            }
-
-            if (tgtSA.usesTargeting() && !optional) {
-                tgtSA.getTargetRestrictions().setMandatory(true);
             }
 
             if (sa.hasParam("Named")) {

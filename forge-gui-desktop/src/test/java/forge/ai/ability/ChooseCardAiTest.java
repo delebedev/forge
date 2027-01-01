@@ -57,15 +57,25 @@ public class ChooseCardAiTest extends AITest {
     }
 
     @Test
-    public void akiriWithAnEquippedCreatureIsStillPlayable() {
+    public void akiriWithAThreatenedEquippedCreatureIsPlayable() {
         setUp(PhaseType.MAIN2);
         final Card akiri = addCard("Akiri, Fearless Voyager", ai);
         final Card bear = addCard("Grizzly Bears", ai);
         addCard("Short Sword", ai).attachToEntity(bear, null);
         addCards("Plains", 3, ai);
         game.getAction().checkStateEffects(true);
+        murderOnStack(bear);
 
         AssertJUnit.assertNotSame(AiPlayDecision.CantPlayAi, decision(akiri));
+    }
+
+    /** The threat Akiri, Fearless Voyager waits for before it protects a creature. */
+    private void murderOnStack(final Card target) {
+        final Player opponent = game.getPlayers().get(0);
+        final SpellAbility kill = addCardToZone("Murder", opponent, ZoneType.Hand).getFirstSpellAbility();
+        kill.setActivatingPlayer(opponent);
+        kill.getTargets().add(target);
+        game.getStack().add(kill);
     }
 
     @Test
@@ -120,10 +130,19 @@ public class ChooseCardAiTest extends AITest {
     @Test
     public void kohPaysOnceForTheSameCard() {
         final Card koh = koh();
-        final Card bears = exiledWith(koh, "Grizzly Bears");
+        final Card sorcerer = exiledWith(koh, "Prodigal Sorcerer");
         playOut();
-        AssertJUnit.assertEquals(List.of(bears), List.copyOf(koh.getChosenCards()));
+        AssertJUnit.assertEquals(List.of(sorcerer), List.copyOf(koh.getChosenCards()));
         AssertJUnit.assertEquals(39, ai.getLife());
+    }
+
+    @Test
+    public void simulationDoesNotRepeatKohsChoiceForABiggerCardWithoutAbilities() {
+        // Koh picks the best card with an ability it can use, not the biggest one
+        final Card koh = koh();
+        koh.setChosenCards(List.of(exiledWith(koh, "Prodigal Sorcerer")));
+        exiledWith(koh, "Colossal Dreadmaw");
+        AssertJUnit.assertEquals("nothing-to-affect", ActivationGuard.problem(ai, activated(koh)));
     }
 
     @Test
@@ -155,6 +174,7 @@ public class ChooseCardAiTest extends AITest {
         addCards("Plains", 3, ai);
         akiri.setChosenCards(List.of(bear));
         game.getAction().checkStateEffects(true);
+        murderOnStack(bear);
         AssertJUnit.assertNotSame(AiPlayDecision.CantPlayAi, decision(akiri));
     }
 }

@@ -42,8 +42,12 @@ public final class ChooseFromNothing {
             return false;
         }
         final CardCollectionView choices = choices(ai, sa);
+        if (choices == null || choices.isEmpty()) {
+            return false;
+        }
         // the card ChooseCardAi picks without an AILogic
-        return choices != null && !choices.isEmpty() && host.hasChosenCard(ComputerUtilCard.getBestAI(choices));
+        return host.hasChosenCard("Koh, the Face Stealer".equals(host.getName())
+                ? ChooseCardAi.kohsChoice(choices) : ComputerUtilCard.getBestAI(choices));
     }
 
     /** The cards to choose from, or null when they can't be read before the ability resolves. */

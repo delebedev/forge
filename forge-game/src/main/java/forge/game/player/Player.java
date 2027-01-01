@@ -563,7 +563,7 @@ public class Player extends GameEntity implements Comparable<Player> {
         view.updateLife(this);
         shareLifeWithTeam(eventCause, damage);
         if (manaBurn) {
-            game.fireEvent(new GameEventManaBurn(PlayerView.get(this), true, toLose));
+            game.fireEvent(new GameEventManaBurn(PlayerView.get(this), toLose));
         } else {
             game.fireEvent(new GameEventPlayerLivesChanged(view, oldLife, life, 0, eventCause, damage));
         }

@@ -2,7 +2,7 @@
 
 What this fork changes on top of Card-Forge/forge. The rules for adding, keeping and removing an entry are in `AGENTS.md`; `.github/scripts/check_patches.py` compares the file names here with the real difference.
 
-Upstream base: `16a4481bfee22f3f9a43fc8a709b990ca57794bc`
+Upstream base: `e13175b6b7ea8a11a4c34b7d9e69b922d3181498`
 
 "Host" means a program that runs Forge's engine with its own screens instead of the desktop client. A "Remove when" that names a test means: when the board that test plays gives the same result on upstream's code. Some of these tests use classes or methods only this fork has and must be adapted first; failing to compile on upstream is not a reason to keep a patch.
 
@@ -236,11 +236,6 @@ Upstream base: `16a4481bfee22f3f9a43fc8a709b990ca57794bc`
 - Why: a suspended Furious Reprisal could keep trying to add the same Darksteel Myr instead of choosing a second legal target.
 - Remove when: the required-target regressions in `DamageDealAiTest` pass on upstream.
 
-### "Remembered" as objects holds only what the card remembers
-- Files: `AbilityUtils.java`
-- Why: as objects (not as a player lookup), `Defined$ Remembered` also added the players remembered by each remembered card. A card keeps what it remembered when it changes zones, so a reanimated creature could hand Necromancy, Animate Dead or Dance of the Dead a player to attach to, and the AI's choice threw `ClassCastException`.
-- Remove when: `AiReanimationAuraTest` passes on upstream.
-
 ### Games in one process can look up tokens at the same time
 - Files: `TokenDb.java`
 - Why: every game shares the token database, which fills plain collections during lookups. Two games making tokens at once could throw, or one could pick from a printing list the other had only half loaded.
@@ -375,8 +370,8 @@ Upstream base: `16a4481bfee22f3f9a43fc8a709b990ca57794bc`
 
 ### AI doesn't pay to choose the same card again
 - Files: `ChooseCardAi.java`, `ChooseFromNothing.java`, `ActivationGuard.java`
-- Why: the AI paid life to Koh, the Face Stealer again and again for the card it had already chosen.
-- Remove when: `ChooseCardAiTest.kohPaysOnceForTheSameCard` passes on upstream.
+- Why: the AI paid life to Koh, the Face Stealer again and again for the card it had already chosen. Upstream's AI now stops by itself, but the simulation AI asks `ActivationGuard` and still paid again.
+- Remove when: `ChooseCardAiTest.kohDoesNotPayAgainForTheCardItWouldChooseAnyway` and `simulationDoesNotRepeatKohsChoiceForABiggerCardWithoutAbilities` pass on upstream.
 
 ### A Background can't be the only commander
 - Files: `DeckFormat.java`
@@ -402,11 +397,6 @@ Upstream base: `16a4481bfee22f3f9a43fc8a709b990ca57794bc`
 - Files: `wizards_staff.txt`, `hulkbuster_armor.txt`, `bilbos_ring.txt`, `mjolnir_hammer_of_thor.txt`, `viconia_nightsingers_disciple.txt`
 - Why: four Equip labels read "Equip Wizard you control" and prompted "you control you control"; Viconia lost one of two keywords.
 - Remove when: upstream fixes the scripts. `CardScriptLinterTest.equipRecipientsLeaveYouControlToThePrompt` covers the four Equip cards.
-
-### AI blocks a lethal commander at a table of three or more
-- Files: `AiBlockController.java`
-- Why: with a commander about to deal its 21st damage, the AI planned blocks against the attackers of the first defender in the combat, often another player, so it declared none, not even a block it had to make.
-- Remove when: `BasicBlockTests.blocksLethalCommanderWhenAnotherOpponentIsTheFirstDefender` passes on upstream.
 
 ### AI chump blocking takes attackers in a loop
 - Files: `AiBlockController.java`
@@ -438,6 +428,21 @@ Upstream base: `16a4481bfee22f3f9a43fc8a709b990ca57794bc`
 - Files: `TransformPayments.java`, `ComputerUtilCombat.java`, `AiBlockController.java`, `AiAttackController.java`
 - Why: combat predictions asked this for every pair of creatures. With Aang, Swift Savior each answer predicts all blocks again, so spell and attack decisions on large boards reached the AI's time limit. Now each prediction asks once per creature, and planning that payment ignores other transforms.
 - Remove when: `AiTransformPaymentTest` passes on upstream.
+
+### The AI doesn't pay with counters of a permanent that left
+- Files: `AiCostDecision.java`
+- Why: with Verazol, the Split Current destroyed in response to its trigger, the AI removed counters from the old card and copied the spell. Upstream checks this for the human player, but for the AI only when another permanent's counters pay.
+- Remove when: `AiCostDecisionTest` passes on upstream.
+
+### A card without abilities can still be cast
+- Files: `StaticAbilityContinuous.java`
+- Why: under Yixlid Jailer, Karador, Ghost Chieftain could not cast a creature from the graveyard, because the normal spell was removed with the abilities. Upstream's #13582 keeps land plays and cleave instead of the normal spell. Aftermath goes with the abilities, though it is part of the printed spell.
+- Remove when: `StaticAbilityTest` passes on upstream.
+
+### Copies of a diving creature still dive
+- Files: `CardCopyService.java`, `GameCopier.java`
+- Why: the simulation AI judged attacks as if a diving creature could be blocked.
+- Remove when: `GameCopierDivingTest` passes on upstream.
 
 ## Automatic mana payment
 
@@ -489,7 +494,7 @@ The largest patch, and the one most likely to conflict. Read the payment rule in
 - Remove when: `sourceThatCanAddNoManaIsNotTapped`, `zeroCostLimitedManaPaysForDivinationOnce` and `anyColorSourcePaysAHybridSymbolOutsideTheProminentColors` pass on upstream.
 
 ### A failed payment gives everything back
-- Files: `ManaRefundService.java`, `ManaPool.java`, `ComputerUtilMana.java`
+- Files: `ManaRefundService.java`, `ComputerUtilMana.java`
 - Why: undoing a payment that went through a Signet left its land tapped or its mana in the pool.
 - Remove when: `ManaRefundServiceTest` passes on upstream.
 

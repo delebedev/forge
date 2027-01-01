@@ -109,7 +109,7 @@ public class GameAction {
             zoneTo.add(c, position, CardCopyService.getLKICopy(c));
             checkStaticAbilities();
             game.getTriggerHandler().registerActiveTrigger(c, true);
-            game.fireEvent(new GameEventCardChangeZone(c, zoneFrom, zoneTo, cause, params, game.costPaymentStack.peek()));
+            game.fireEvent(new GameEventCardChangeZone(c, zoneFrom, zoneTo, null, cause, params, game.costPaymentStack.peek()));
             return c;
         }
 
@@ -603,7 +603,8 @@ public class GameAction {
         }
 
         // play the change zone sound
-        game.fireEvent(new GameEventCardChangeZone(c, zoneFrom, zoneTo, cause, params, game.costPaymentStack.peek()));
+        game.fireEvent(new GameEventCardChangeZone(c, zoneFrom, zoneTo, zoneTo.is(ZoneType.Stack) ? copied.getController() : null,
+                cause, params, game.costPaymentStack.peek()));
 
         game.getTriggerHandler().clearActiveTriggers(copied, null);
         game.getTriggerHandler().registerActiveTrigger(copied, false);
@@ -1135,9 +1136,9 @@ public class GameAction {
     /**
      * Cheap pre-check for the ETB replacement lookahead (CR 614.12): could a full static check with {@code lki} (the
      * card as it would be on the battlefield) substituted for {@code real} (the card where it is now) change
-     * anything? It cannot when no continuous static ability applies to the LKI card, and neither version of the card
-     * has continuous static abilities (or static commands) of its own that could start or stop affecting other
-     * cards. Conservative: any doubt answers true.
+     * anything? It cannot when no continuous static ability applies to the LKI card or already affects the real one
+     * where it is now, and neither version of the card has continuous static abilities (or static commands) of its own
+     * that could start or stop affecting other cards. Conservative: any doubt answers true.
      */
     public boolean canStaticLookaheadChangeAnything(final ZoneType zone, final Card lki, final Card real) {
         for (final Card c : new Card[] { lki, real }) {
@@ -1148,6 +1149,11 @@ public class GameAction {
                 if (stAb.checkMode(StaticAbilityMode.Continuous)) {
                     return true;
                 }
+            }
+        }
+        for (final StaticEffect effect : game.getStaticEffects().getEffects()) {
+            if (effect.getAffectedCards().contains(real)) {
+                return true;
             }
         }
         return hasStaticAbilityAffectingCard(zone, lki);
@@ -2400,6 +2406,10 @@ public class GameAction {
             value = TextUtil.fastReplace(value, "CARDNAME", name);
             value = TextUtil.fastReplace(value, "NICKNAME", Lang.getInstance().getNickName(name));
         }
+        // playerExcept is the player who made the choice
+        if (playerExcept != null && !game.getUndoManager().isOwner(playerExcept)) {
+            game.getUndoManager().barrier("Opponent acted");
+        }
         for (Player p : game.getPlayers()) {
             if (playerExcept == p) continue;
             p.getController().notifyOfValue(saSource, relatedTarget, value);
@@ -2875,6 +2885,10 @@ public class GameAction {
             // CR 702.15e
             if (sum > 0 && sourceLKI.hasKeyword(Keyword.LIFELINK)) {
                 sourceLKI.getController().gainLife(sum, sourceLKI, cause);
+            }
+
+            if (sum > 0 && isCombat && sourceLKI.isDiving() && sourceLKI.isAttacking()) {
+                et.getKey().resetDiving();
             }
         }
 
