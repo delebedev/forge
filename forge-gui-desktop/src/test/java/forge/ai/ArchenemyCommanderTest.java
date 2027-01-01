@@ -238,6 +238,28 @@ public class ArchenemyCommanderTest extends AITest {
         assertTrue(commanderCombat.getBlockers(commander).contains(blocker));
     }
 
+    @Test(timeOut = 15000)
+    public void aiBouncesTheAttackerThatThreatensAnAllyWithPoison() {
+        Game game = archenemyCommander();
+        Player attacked = game.getPlayers().get(0);
+        Player ally = game.getPlayers().get(1);
+        Player boss = game.getPlayers().get(3);
+        game.getMatch().startGame(game, () -> {
+            givePoison(boss, attacked, 3);
+            Card infect = addCard("Phyrexian Juggernaut", boss);
+            Card titan = addCard("Grave Titan", boss);
+            Combat combat = new Combat(boss);
+            combat.addAttacker(infect, attacked);
+            combat.addAttacker(titan, attacked);
+            game.getPhaseHandler().setCombat(combat);
+
+            assertFalse(BounceValue.savesTheCombat(ally, titan), "Bouncing the Titan leaves the poison threat");
+            assertTrue(BounceValue.savesTheCombat(ally, infect));
+            boss.concede();
+            game.getAction().checkGameOverCondition();
+        });
+    }
+
     @Test
     public void twoHeroesHaveSeparateCommanderDamageInTheTooltip() {
         Game game = archenemyCommander(2);

@@ -419,6 +419,10 @@ public class ComputerUtilCombat {
         return ai.getPoisonCounters() + poison;
     }
 
+    static boolean poisonInDanger(final Player ai, final Combat combat) {
+        return poisonInDanger(ai, combat, p -> Math.max(8, p.getPoisonCounters() + 1));
+    }
+
     private static boolean poisonInDanger(final Player ai, final Combat combat, final ToIntFunction<Player> threshold) {
         if (ai.getGame().getRules().isArchenemyCommander()) {
             return ai.getSharedTeam().anyMatch(p -> resultingPoison(p, combat) >= threshold.applyAsInt(p));
@@ -522,7 +526,7 @@ public class ComputerUtilCombat {
             }
         }
 
-        if (poisonInDanger(ai, combat, p -> Math.max(8, p.getPoisonCounters() + 1))) {
+        if (poisonInDanger(ai, combat)) {
             return true;
         }
 

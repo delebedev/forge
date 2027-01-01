@@ -324,7 +324,7 @@ Upstream base: `e13175b6b7ea8a11a4c34b7d9e69b922d3181498`
 ## Fixes: wrong play
 
 ### Archenemy Commander uses shared hero turns and life
-- Files: `GameRules.java`, `RegisteredPlayer.java`, `PhaseHandler.java`, `Player.java`, `CountersProliferateEffect.java`, `ComputerUtilCombat.java`, `GameLobby.java`, `PlayerView.java`, `TrackableProperty.java`
+- Files: `GameRules.java`, `RegisteredPlayer.java`, `PhaseHandler.java`, `Player.java`, `CountersProliferateEffect.java`, `ComputerUtilCombat.java`, `BounceValue.java`, `GameLobby.java`, `PlayerView.java`, `TrackableProperty.java`
 - Why: combining Commander and Archenemy requires 60 starting life per side, shared hero turns and combat, and the archenemy's first draw. Poison and commander damage remain individual.
 - Remove when: upstream supports Archenemy Commander under CR 904.13.
 
