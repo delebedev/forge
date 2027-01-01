@@ -191,7 +191,7 @@ public class ComputerUtilMana {
         if (payManaCost(toPay, sa, ai, true, true, effect, Collections.emptyMap(), false, steps, Collections.emptyMap()) == null) {
             return null;
         }
-        return steps;
+        return ManaPaymentPlanning.orderFilterActivations(steps, ai, sa, cost);
     }
 
     // payment plan for a forecast that leaves out sources and permanents already committed to earlier activations
@@ -295,12 +295,20 @@ public class ComputerUtilMana {
     }
 
     /** Mana the cards add for the shards without mana to activate, counting each card's best such mode once. */
-    private static int freeMana(final List<Card> cards, final List<ManaCostShard> shards,
+    private static int freeMana(final Collection<Card> cards, final List<ManaCostShard> shards,
             final Multimap<ManaCostShard, SpellAbility> sourcesForShards) {
         return cards.stream().map(ComputerUtilMana::getAIPlayableMana)
                 .mapToInt(abilities -> abilities.stream().filter(m -> getManaToActivate(m) == 0
                                 && shards.stream().anyMatch(shard -> sourcesForShards.get(shard).contains(m)))
                         .mapToInt(ComputerUtilMana::mostManaGenerated).max().orElse(0)).sum();
+    }
+
+    private static boolean freeSourcesFallShort(final ManaCostBeingPaid cost, final Collection<Card> cards,
+            final Multimap<ManaCostShard, SpellAbility> sourcesForShards) {
+        final List<ManaCostShard> requiredShards = Lists.newArrayList(cost.getDistinctShards());
+        return freeMana(cards, requiredShards, sourcesForShards) < cost.getConvertedManaCost()
+                || requiredShards.stream().anyMatch(shard -> !shard.isGeneric()
+                        && freeMana(cards, List.of(shard), sourcesForShards) < cost.getUnpaidShards(shard));
     }
 
     private static CardCollection otherCardsInHand(final Player ai, final SpellAbility sa) {
@@ -383,10 +391,7 @@ public class ComputerUtilMana {
         // its best free mode for the requested shards, not modes useful only for funding a filter. The free modes
         // must also cover each colored shard: Swamp, Graven Cairns and Wastes have three free mana for {1}{B}{B},
         // but only one {B}, so the Cairns has to be activated while the Swamp can still pay for it.
-        final List<ManaCostShard> requiredShards = Lists.newArrayList(cost.getDistinctShards());
-        final boolean filtersFirst = freeMana(orderedCards, requiredShards, sourcesForShards) < cost.getConvertedManaCost()
-                || requiredShards.stream().anyMatch(shard -> !shard.isGeneric()
-                        && freeMana(orderedCards, List.of(shard), sourcesForShards) < cost.getUnpaidShards(shard));
+        final boolean filtersFirst = freeSourcesFallShort(cost, orderedCards, sourcesForShards);
 
         for (final ManaCostShard shard : sourcesForShards.keySet()) {
             final List<SpellAbility> newAbilities = new ArrayList<>(sourcesForShards.get(shard));
@@ -1127,7 +1132,9 @@ public class ComputerUtilMana {
 
             final boolean ordinaryOrder = !hasConverge && !sa.hasParam("AIManaPref") && !sa.getHostCard().hasSVar("AIManaPref");
             if (ordinaryOrder) {
-                saList = sparingSourcesFirst(saList, sourcesForShards, hand, cost, ai);
+                final boolean considerFilters = floatingManaToReserve > 0;
+                saList = sparingSourcesFirst(saList, sourcesForShards, hand, cost, ai, considerFilters,
+                        considerFilters && (!manaSpentToPay.isEmpty() || !paymentList.isEmpty()), null);
             }
             // in an ordinary payment the sources are sorted by life cost (the ability's own damage plus
             // Manabarbs-type damage) whenever life matters; a spell with AIManaPref or converge keeps its
@@ -1245,7 +1252,7 @@ public class ComputerUtilMana {
                 // A Signet-like source is about to be activated: float the mana for its own cost first,
                 // from a source the remaining cost can spare, so that its cost payment doesn't grab a
                 // land that's needed for a colored shard.
-                if (!test && !prepayFilterManaAbility(cost, sa, ai, saPayment, toPay, sourcesForShards, paymentList, effect, counterXCaps)) {
+                if (!test && !prepayFilterManaAbility(cost, sa, ai, saPayment, toPay, sourcesForShards, paymentList, effect, counterXCaps, hand)) {
                     activeManaPart(saPayment).getManaPart().clearExpressChoice();
                     saExcludeList.add(saPayment);
                     continue;
@@ -1510,16 +1517,35 @@ public class ComputerUtilMana {
      */
     private static Collection<SpellAbility> sparingSourcesFirst(final Collection<SpellAbility> candidates,
             final Multimap<ManaCostShard, SpellAbility> sourcesForShards, final CardCollectionView hand,
-            final ManaCostBeingPaid cost, final Player ai) {
+            final ManaCostBeingPaid cost, final Player ai, final boolean considerFilters,
+            final boolean recheckNeed, final Card filterBeingFunded) {
         if (candidates.size() < 2) {
             return candidates;
+        }
+        // sortManaAbilities already put filters first when free sources fall short. A held spell
+        // must not move the source that funds a required filter ahead of the filter itself.
+        final boolean filtersFirst;
+        if (considerFilters) {
+            final Iterator<SpellAbility> order = candidates.iterator();
+            final SpellAbility first = order.next();
+            filtersFirst = getManaToActivate(first) > 0 && !onlyFixesColor(first)
+                    && (!recheckNeed || freeSourcesFallShort(cost, sourcesForShards.values().stream()
+                            .map(SpellAbility::getHostCard).collect(Collectors.toSet()), sourcesForShards));
+            if (filtersFirst && candidates.size() == 2) {
+                final SpellAbility other = order.next();
+                if (getManaToActivate(other) == 0 || onlyFixesColor(other)) {
+                    return candidates;
+                }
+            }
+        } else {
+            filtersFirst = false;
         }
         final int[] keepSources = keepSources(hand, affordableAfterPaying(hand, ai, sourcesForShards, cost));
 
         // untapped sources per colour; a card counts once for every colour it can make
         final Map<Card, Integer> colorsOf = new HashMap<>();
         for (final SpellAbility ma : sourcesForShards.values()) {
-            if (!usesUpSource(ma)) {
+            if (!usesUpSource(ma) && (filterBeingFunded == null || !ma.getHostCard().equals(filterBeingFunded))) {
                 colorsOf.merge(ma.getHostCard(), producedColors(ma, ai), (a, b) -> a | b);
             }
         }
@@ -1563,8 +1589,11 @@ public class ComputerUtilMana {
         }
 
         // a color fixer stays last even when it spares a color
-        final Comparator<SpellAbility> byHeld = Comparator.<SpellAbility, Boolean>comparing(ComputerUtilMana::onlyFixesColor)
-                .thenComparingInt(ma -> Integer.bitCount(drainedHeld.applyAsInt(ma)));
+        final Comparator<SpellAbility> byFilter = Comparator.comparing(ComputerUtilMana::onlyFixesColor);
+        final Comparator<SpellAbility> byHeld = (filtersFirst
+                ? Comparator.<SpellAbility, Boolean>comparing(ma -> getManaToActivate(ma) == 0 || onlyFixesColor(ma))
+                        .thenComparing(byFilter)
+                : byFilter).thenComparingInt(ma -> Integer.bitCount(drainedHeld.applyAsInt(ma)));
         final Comparator<SpellAbility> byAny = Comparator.comparingInt(ma -> Integer.bitCount(drained.applyAsInt(ma)));
 
         // stable sorts: ties keep the existing order, including the hand colour tie-break
@@ -1577,7 +1606,7 @@ public class ComputerUtilMana {
         while (end < list.size() && !usesUpSource(list.get(end)) && scoreManaProducingCard(list.get(end).getHostCard()) == lead) {
             end++;
         }
-        if (end > 1) {
+        if (end > 1 && filterBeingFunded == null) {
             list.subList(0, end).sort(byHeld.thenComparing(byAny));
         }
         return list;
@@ -1700,7 +1729,7 @@ public class ComputerUtilMana {
      */
     private static boolean prepayFilterManaAbility(final ManaCostBeingPaid cost, final SpellAbility sa, final Player ai,
             final SpellAbility filter, final ManaCostShard toPay, final Multimap<ManaCostShard, SpellAbility> sourcesForShards,
-            final List<SpellAbility> paymentList, final boolean effect, final Map<Card, Integer> caps) {
+            final List<SpellAbility> paymentList, final boolean effect, final Map<Card, Integer> caps, final CardCollectionView hand) {
         final Card filterHost = filter.getHostCard();
         final ManaPool manapool = ai.getManaPool();
 
@@ -1721,11 +1750,17 @@ public class ComputerUtilMana {
             }
             final ManaCostShard shard = getNextShardToPay(toFloat, sourcesForShards);
             SpellAbility chosen = null;
-            for (final SpellAbility m : sourcesForShards.get(shard)) {
+            final List<SpellAbility> candidates = sourcesForShards.get(shard).stream()
+                    .filter(m -> !m.getHostCard().equals(filterHost) && getManaToActivate(m) == 0 && !tried.contains(m))
+                    .collect(Collectors.toList());
+            Collection<SpellAbility> ordered = candidates;
+            if (candidates.size() > 1 && !hand.isEmpty()) {
+                final ManaCostBeingPaid stillOwed = new ManaCostBeingPaid(remaining);
+                stillOwed.addManaCost(toFloat.toManaCost());
+                ordered = sparingSourcesFirst(candidates, sourcesForShards, hand, stillOwed, ai, false, false, filterHost);
+            }
+            for (final SpellAbility m : ordered) {
                 final Card host = m.getHostCard();
-                if (host.equals(filterHost) || getManaToActivate(m) > 0 || tried.contains(m)) {
-                    continue;
-                }
                 m.setActivatingPlayer(ai);
                 if (!m.canPlay()) {
                     continue;

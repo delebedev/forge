@@ -1,8 +1,10 @@
 package forge.ai;
 
 import com.google.common.collect.Multimap;
+import forge.card.mana.ManaAtom;
 import forge.card.mana.ManaCost;
 import forge.card.mana.ManaCostShard;
+import forge.game.GameActionUtil;
 import forge.game.card.Card;
 import forge.game.card.CardCollection;
 import forge.game.card.CardCollectionView;
@@ -30,6 +32,66 @@ import java.util.stream.Collectors;
  */
 public final class ManaPaymentPlanning {
     private ManaPaymentPlanning() {
+    }
+
+    /** The test payment books filter output before its startup cost; an activation plan must fund it first. */
+    static List<ComputerUtilMana.PaymentStep> orderFilterActivations(
+            final List<ComputerUtilMana.PaymentStep> steps, final Player player,
+            final SpellAbility spell, final ManaCostBeingPaid spellCost) {
+        if (steps.stream().noneMatch(step -> ComputerUtilMana.getManaToActivate(step.ability()) > 0)) {
+            return steps;
+        }
+        final ManaPool pool = player.getManaPool();
+        final List<Mana> available = new ArrayList<>();
+        pool.forEach(available::add);
+        final List<ComputerUtilMana.PaymentStep> pending = new ArrayList<>(steps);
+        final List<ComputerUtilMana.PaymentStep> ordered = new ArrayList<>(steps.size());
+        while (!pending.isEmpty()) {
+            boolean added = false;
+            for (final Iterator<ComputerUtilMana.PaymentStep> it = pending.iterator(); it.hasNext();) {
+                final ComputerUtilMana.PaymentStep step = it.next();
+                final SpellAbility ability = step.ability();
+                if (ComputerUtilMana.getManaToActivate(ability) > 0 && !spendMana(
+                        available, ability, new ManaCostBeingPaid(ability.getPayCosts().getCostMana().getMana()), pool)) {
+                    continue;
+                }
+                final AbilityManaPart manaPart = ability.getAllManaParts().stream().findFirst().orElse(null);
+                final String output = "S".equals(step.produced()) ? GameActionUtil.generatedTotalMana(ability) : step.produced();
+                for (final String symbol : output.split(" ")) {
+                    final boolean numeric = !symbol.isEmpty() && Character.isDigit(symbol.charAt(0));
+                    final int count = numeric ? Integer.parseInt(symbol) : 1;
+                    final byte color = numeric ? ManaAtom.COLORLESS : ManaAtom.fromName(symbol);
+                    for (int i = 0; i < count && color != 0; i++) {
+                        available.add(new Mana(color, ability.getHostCard(), manaPart, player));
+                    }
+                }
+                ordered.add(step);
+                it.remove();
+                added = true;
+                break;
+            }
+            if (!added) {
+                // Some predictions omit information such as the chosen mana restriction. Preserve the
+                // original plan when its predicted output cannot establish the startup order.
+                return steps;
+            }
+        }
+        // Do not borrow floating mana for a filter if the spell needed that mana itself.
+        return spendMana(available, spell, new ManaCostBeingPaid(spellCost), pool) ? ordered : steps;
+    }
+
+    private static boolean spendMana(final List<Mana> available, final SpellAbility ability,
+            final ManaCostBeingPaid cost, final ManaPool pool) {
+        final List<Mana> left = new ArrayList<>(available);
+        left.removeIf(mana -> mana.meetsManaRestrictions(ability)
+                && ability.allowsPayingWithShard(mana.getSourceCard(), mana.getColor())
+                && cost.isNeeded(mana, pool) && cost.payMana(mana, pool));
+        if (!cost.isPaid()) {
+            return false;
+        }
+        available.clear();
+        available.addAll(left);
+        return true;
     }
 
     /**

@@ -470,7 +470,7 @@ The largest patch, and the one most likely to conflict. Read the payment rule in
 
 ### Filters and Signets pay in an order that works
 - Files: `ComputerUtilMana.java`, `ManaPaymentPlanning.java`
-- Why: Graven Cairns, Signets and chains of them were left out, funded with the wrong land, or counted mana that can't pay the spell. Mana already floating is held for a filter only while that filter can use it.
+- Why: Graven Cairns, Signets and chains of them were left out, funded with the wrong land, or counted mana that can't pay the spell. Mana already floating is held for a filter only while that filter can use it. Hand-color preferences cannot demote a required filter, and the emitted activation plan funds it before using its output.
 - Remove when: `ComputerUtilManaFilterTest` and `ReserveManaSourcesTest` pass on upstream.
 
 ### Lands that cost life or a card pay last
