@@ -228,6 +228,10 @@ public class StaticAbilityCantAttackBlock {
     }
 
     private static boolean findCantBlockBy(final Card attacker, final Card blocker) {
+        if (attacker.isDiving()) {
+            return true;
+        }
+
         // add attacker and blocker first in case of LKI
         CardCollection list = new CardCollection(attacker);
         if (blocker != null) {

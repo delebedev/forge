@@ -2,7 +2,7 @@
 
 What this fork changes on top of Card-Forge/forge. The rules for adding, keeping and removing an entry are in `AGENTS.md`; `.github/scripts/check_patches.py` compares the file names here with the real difference.
 
-Upstream base: `16a4481bfee22f3f9a43fc8a709b990ca57794bc`
+Upstream base: `e13175b6b7ea8a11a4c34b7d9e69b922d3181498`
 
 "Host" means a program that runs Forge's engine with its own screens instead of the desktop client. A "Remove when" that names a test means: when the board that test plays gives the same result on upstream's code. Some of these tests use classes or methods only this fork has and must be adapted first; failing to compile on upstream is not a reason to keep a patch.
 
@@ -403,11 +403,6 @@ Upstream base: `16a4481bfee22f3f9a43fc8a709b990ca57794bc`
 - Why: four Equip labels read "Equip Wizard you control" and prompted "you control you control"; Viconia lost one of two keywords.
 - Remove when: upstream fixes the scripts. `CardScriptLinterTest.equipRecipientsLeaveYouControlToThePrompt` covers the four Equip cards.
 
-### AI blocks a lethal commander at a table of three or more
-- Files: `AiBlockController.java`
-- Why: with a commander about to deal its 21st damage, the AI planned blocks against the attackers of the first defender in the combat, often another player, so it declared none, not even a block it had to make.
-- Remove when: `BasicBlockTests.blocksLethalCommanderWhenAnotherOpponentIsTheFirstDefender` passes on upstream.
-
 ### AI chump blocking takes attackers in a loop
 - Files: `AiBlockController.java`
 - Why: it called itself once for each attacker, so a predicted combat with a few hundred attackers overflowed the stack of a host that has a small one, and the game could not go on.
@@ -489,7 +484,7 @@ The largest patch, and the one most likely to conflict. Read the payment rule in
 - Remove when: `sourceThatCanAddNoManaIsNotTapped`, `zeroCostLimitedManaPaysForDivinationOnce` and `anyColorSourcePaysAHybridSymbolOutsideTheProminentColors` pass on upstream.
 
 ### A failed payment gives everything back
-- Files: `ManaRefundService.java`, `ManaPool.java`, `ComputerUtilMana.java`
+- Files: `ManaRefundService.java`, `ComputerUtilMana.java`
 - Why: undoing a payment that went through a Signet left its land tapped or its mana in the pool.
 - Remove when: `ManaRefundServiceTest` passes on upstream.
 

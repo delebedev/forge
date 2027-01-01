@@ -44,14 +44,18 @@ export interface UiState {
   /** The concede confirmation is open, from the game menu or its shortcut. */
   concedeAsk: boolean;
   /** The game menu behind the prompt's ⋯ button, or a dialog opened from it. */
-  gameMenu: 'menu' | 'stops' | 'decisions' | 'dev' | 'devSetup' | null;
+  gameMenu: 'menu' | 'stops' | 'decisions' | 'excludedSets' | 'dev' | 'devSetup' | null;
   /** The volume control beside the options button is open. */
   volumeOpen: boolean;
+  /** The panel of hand settings, opened by the cog beside the hand, is open. */
+  handSettingsOpen: boolean;
   /** The menu shows the name and avatar form, opened by the dock's edit button. */
   renaming: boolean;
   /** The play choice whose game kinds the start page shows. It is kept so that going back from a table returns there. */
   menuChoice: 'play' | 'friends' | null;
   picker: Picker | null;
+  /** The table shows its saved tournaments in place of the tournament's settings and the seats. */
+  savedTourneys: boolean;
   /** The seat whose planar deck the editor was opened for. */
   planarSeat: number | null;
   /** The deck finder opened from the start page with no seat, and the format it lists. A hello does not close it. */
@@ -103,9 +107,11 @@ export const ui: UiState = {
   concedeAsk: false,
   gameMenu: null,
   volumeOpen: false,
+  handSettingsOpen: false,
   renaming: false,
   menuChoice: null,
   picker: null,
+  savedTourneys: false,
   planarSeat: null,
   browse: null,
   importer: null,
@@ -211,6 +217,7 @@ export function resetMatchUi(): void {
   ui.concedeAsk = false;
   ui.gameMenu = null;
   ui.volumeOpen = false;
+  ui.handSettingsOpen = false;
   ui.menuSheet = null;
   ui.picker = null;
   ui.hover = null;

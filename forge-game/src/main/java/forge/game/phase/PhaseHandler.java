@@ -718,6 +718,7 @@ public class PhaseHandler implements IHasForgeLog {
                             for (Card c : untapFromCancel) {
                                 c.setTapped(false);
                             }
+                            game.fireEvent(new GameEventCardStatsChanged(untapFromCancel));
                             // might have been sacrificed while paying
                             combat.removeAbsentCombatants();
                             combat.initConstraints();
@@ -1359,7 +1360,6 @@ public class PhaseHandler implements IHasForgeLog {
         if (game.getAge() == GameStage.RestartedByKarn) {
             setPhase(null);
             game.updatePhaseForView();
-            game.fireEvent(new GameEventGameRestarted(PlayerView.get(playerTurn)));
             return;
         }
 

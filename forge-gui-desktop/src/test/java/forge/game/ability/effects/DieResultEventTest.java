@@ -237,7 +237,7 @@ public class DieResultEventTest extends AITest {
 
     @Test
     public void aPlanarDieHasNoNumberToReport() {
-        PlanarDice.roll(you, null);
+        PlanarDice.roll(you, null, null);
 
         assertEquals(recorder.thrown.size(), 1);
         assertEquals(recorder.results, Collections.emptyList());

@@ -32,9 +32,7 @@ public class GameEventSerializationTest {
     // them with a warning when they fail to serialize.
     private static final Set<Class<?>> EXCLUDED_EVENTS = Set.of(
             GameEventCardSurveiled.class,
-            GameEventControllerChanged.class,
-            GameEventSubgameStart.class,
-            GameEventSubgameEnd.class
+            GameEventControllerChanged.class
     );
 
     @Test
