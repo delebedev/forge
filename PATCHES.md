@@ -478,6 +478,11 @@ The largest patch, and the one most likely to conflict. Read the payment rule in
 - Why: with Phyrexian Altar or Phyrexian Tower, the check counted one permanent twice or the payment sacrificed another one than planned, and stopped half paid.
 - Remove when: `ComputerUtilManaSacrificeTest`, `ManaSacrificeTest` and the sacrifice cases in `ComputerUtilManaTest` pass on upstream.
 
+### A payment can tap different permanents through the same mana ability
+- Files: `ManaTapPayment.java`, `ComputerUtilMana.java`
+- Why: the estimate discarded a repeatable mana ability after one use. Its test plan now sets aside the permanents tapped for each use, without tapping them or counting them again for mana.
+- Remove when: `ComputerUtilManaTapCostTest` passes on upstream.
+
 ### X sacrifices that make their own spell cheaper
 - Files: `ManaPaymentPlanning.java`
 - Why: Dargo and Torgaar were never offered, because the check read X as 0. Hosts call `canPayManaCostAtSomeSacrificeX()`.

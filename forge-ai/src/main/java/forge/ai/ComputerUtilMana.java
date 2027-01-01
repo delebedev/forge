@@ -491,6 +491,12 @@ public class ComputerUtilMana {
 
     public static SpellAbility chooseManaAbility(ManaCostBeingPaid cost, SpellAbility sa, Player ai, ManaCostShard toPay,
             Collection<SpellAbility> maList, boolean checkCosts, List<SpellAbility> paidSoFar) {
+        return chooseManaAbility(cost, sa, ai, toPay, maList, checkCosts, paidSoFar, null, Collections.emptyList());
+    }
+
+    private static SpellAbility chooseManaAbility(ManaCostBeingPaid cost, SpellAbility sa, Player ai, ManaCostShard toPay,
+            Collection<SpellAbility> maList, boolean checkCosts, List<SpellAbility> paidSoFar,
+            ManaTapPayment tapTest, Collection<Card> reservedTappedCards) {
         Card saHost = sa.getHostCard();
 
         // CastTotalManaSpent (AIPreference:ManaFrom$Type or AIManaPref$ Type)
@@ -648,7 +654,10 @@ public class ComputerUtilMana {
             if (!ComputerUtilCost.checkForManaSacrificeCost(ai, ma.getPayCosts(), ma, ma.isTrigger(), keep)) {
                 continue;
             }
-            if (!ComputerUtilCost.checkTapTypeCost(ai, ma.getPayCosts(), ma.getHostCard(), sa, AiCardMemory.getMemorySet(ai, MemorySet.PAYS_TAP_COST))) {
+            final boolean canTap = tapTest == null
+                    ? ComputerUtilCost.checkTapTypeCost(ai, ma.getPayCosts(), ma.getHostCard(), sa, AiCardMemory.getMemorySet(ai, MemorySet.PAYS_TAP_COST))
+                    : tapTest.choose(ai, paymentChoice, sa, cost, paidSoFar, reservedTappedCards);
+            if (!canTap) {
                 // nothing gets sacrificed for an ability that can't be activated
                 if (sacrificeMemory != null) {
                     sacrificeMemory.retainAll(sacrificesBefore);
@@ -1036,6 +1045,7 @@ public class ComputerUtilMana {
         ManaCostShard toPay = null;
         String lastProducedMana = "";
         final CardCollection reservedSacrifices = new CardCollection();
+        final ManaTapPayment tapTest = test ? new ManaTapPayment() : null;
         List<SpellAbility> saExcludeList = new ArrayList<>();
         // the lands that cost life to tap (Manabarbs and its kin): none in nearly every game
         final boolean lifeMatters = ai.canLoseLife() && !ai.cantLoseForZeroOrLessLife();
@@ -1129,7 +1139,8 @@ public class ComputerUtilMana {
                 saList = requiredSourcesFirst(saList, cost, sa);
             }
 
-            SpellAbility saPayment = saList.isEmpty() ? null : chooseManaAbility(cost, sa, ai, toPay, saList, checkPlayable || !test, paymentList);
+            SpellAbility saPayment = saList.isEmpty() ? null : chooseManaAbility(cost, sa, ai, toPay, saList,
+                    checkPlayable || !test, paymentList, tapTest, reservedTappedCards);
 
             if (saPayment != null && ComputerUtilCost.isSacrificeSelfCost(saPayment.getPayCosts()) && sa.isTargeting(saPayment.getHostCard())) {
                 // not a good idea to sac a card that you're targeting with the SA you're paying for
@@ -1256,6 +1267,7 @@ public class ComputerUtilMana {
                     }
                 }
 
+                tapTest.commit(sourcesForShards.values());
                 String manaProduced = predictMana(saPayment, ai, toPay, triggeredShard);
                 if (steps != null) {
                     steps.add(new PaymentStep(saPayment, manaProduced));
@@ -1273,9 +1285,8 @@ public class ComputerUtilMana {
                 final boolean sacrificeCost = saPayment.getPayCosts().getCostParts().stream()
                         .anyMatch(CostSacrifice.class::isInstance);
                 if (!sacrificeCost) {
-                    // non-sacrifice sources keep their earlier repeat rule
-                    if (!ManaSacrifice.canUseAgainInTest(ai, saPayment)) {
-                        sourcesForShards.values().removeIf(CardTraitPredicates.isHostCard(saPayment.getHostCard()));
+                    if (!ManaTapPayment.canRepeat(saPayment) && !ManaSacrifice.canUseAgainInTest(ai, saPayment)) {
+                        sourcesForShards.values().removeIf(candidate -> ManaTapPayment.retireAfterUse(saPayment, candidate));
                     }
                 } else {
                     // Only sacrifice-only activations can repeat without simulating other resource costs.
