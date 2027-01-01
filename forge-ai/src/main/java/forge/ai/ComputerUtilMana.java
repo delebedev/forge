@@ -491,6 +491,13 @@ public class ComputerUtilMana {
 
     public static SpellAbility chooseManaAbility(ManaCostBeingPaid cost, SpellAbility sa, Player ai, ManaCostShard toPay,
             Collection<SpellAbility> maList, boolean checkCosts, List<SpellAbility> paidSoFar) {
+        return chooseManaAbility(cost, sa, ai, toPay, maList, checkCosts, paidSoFar, null,
+                Collections.emptyList(), Collections.emptyList());
+    }
+
+    private static SpellAbility chooseManaAbility(ManaCostBeingPaid cost, SpellAbility sa, Player ai, ManaCostShard toPay,
+            Collection<SpellAbility> maList, boolean checkCosts, List<SpellAbility> paidSoFar,
+            ManaTapPayment tapTest, Collection<Card> reservedTappedCards, Collection<Card> reservedSacrifices) {
         Card saHost = sa.getHostCard();
 
         // CastTotalManaSpent (AIPreference:ManaFrom$Type or AIManaPref$ Type)
@@ -648,7 +655,10 @@ public class ComputerUtilMana {
             if (!ComputerUtilCost.checkForManaSacrificeCost(ai, ma.getPayCosts(), ma, ma.isTrigger(), keep)) {
                 continue;
             }
-            if (!ComputerUtilCost.checkTapTypeCost(ai, ma.getPayCosts(), ma.getHostCard(), sa, AiCardMemory.getMemorySet(ai, MemorySet.PAYS_TAP_COST))) {
+            final boolean canTap = tapTest == null
+                    ? ComputerUtilCost.checkTapTypeCost(ai, ma.getPayCosts(), ma.getHostCard(), sa, AiCardMemory.getMemorySet(ai, MemorySet.PAYS_TAP_COST))
+                    : tapTest.choose(ai, paymentChoice, sa, cost, paidSoFar, reservedTappedCards, reservedSacrifices);
+            if (!canTap) {
                 // nothing gets sacrificed for an ability that can't be activated
                 if (sacrificeMemory != null) {
                     sacrificeMemory.retainAll(sacrificesBefore);
@@ -1035,7 +1045,10 @@ public class ComputerUtilMana {
         int testLifeSpent = reservedLife;
         ManaCostShard toPay = null;
         String lastProducedMana = "";
-        final CardCollection reservedSacrifices = new CardCollection();
+        final boolean hasTapAnotherSource = (test || hasConverge) && sourcesForShards != null
+                && ManaTapPayment.hasTapAnotherSource(sourcesForShards.values());
+        final ManaTapPayment tapTest = test && hasTapAnotherSource ? new ManaTapPayment() : null;
+        final CardCollection reservedSacrifices = tapTest == null ? new CardCollection() : new CardCollection(reservedSacrificedCards);
         List<SpellAbility> saExcludeList = new ArrayList<>();
         // the lands that cost life to tap (Manabarbs and its kin): none in nearly every game
         final boolean lifeMatters = ai.canLoseLife() && !ai.cantLoseForZeroOrLessLife();
@@ -1086,8 +1099,8 @@ public class ComputerUtilMana {
             toPay = getNextShardToPay(cost, sourcesForShards);
 
             Collection<SpellAbility> saList = null;
-            if (hasConverge &&
-                    (toPay == ManaCostShard.GENERIC || toPay == ManaCostShard.X)) {
+            final boolean lookingForConvergeColor = hasConverge && (toPay == ManaCostShard.GENERIC || toPay == ManaCostShard.X);
+            if (lookingForConvergeColor) {
                 final int unpaidColors = cost.getUnpaidColors() + cost.getColorsPaid() ^ ManaCostShard.COLORS_SUPERPOSITION;
                 for (final MagicColor.Color b : ColorSet.fromMask(unpaidColors)) {
                     // try and pay other colors for converge
@@ -1129,7 +1142,14 @@ public class ComputerUtilMana {
                 saList = requiredSourcesFirst(saList, cost, sa);
             }
 
-            SpellAbility saPayment = saList.isEmpty() ? null : chooseManaAbility(cost, sa, ai, toPay, saList, checkPlayable || !test, paymentList);
+            SpellAbility saPayment = saList.isEmpty() ? null : chooseManaAbility(cost, sa, ai, toPay, saList,
+                    checkPlayable || !test, paymentList, tapTest, reservedTappedCards, reservedSacrifices);
+            // A tap-another activation can use up a source still listed for an extra colour. Treat that colour
+            // as unavailable in both the estimate and the real payment, and pay the actual shard instead.
+            if (saPayment == null && lookingForConvergeColor && hasConverge && hasTapAnotherSource) {
+                hasConverge = false;
+                continue;
+            }
 
             if (saPayment != null && ComputerUtilCost.isSacrificeSelfCost(saPayment.getPayCosts()) && sa.isTargeting(saPayment.getHostCard())) {
                 // not a good idea to sac a card that you're targeting with the SA you're paying for
@@ -1256,6 +1276,9 @@ public class ComputerUtilMana {
                     }
                 }
 
+                if (tapTest != null) {
+                    tapTest.commit(ai, sourcesForShards.values());
+                }
                 String manaProduced = predictMana(saPayment, ai, toPay, triggeredShard);
                 if (steps != null) {
                     steps.add(new PaymentStep(saPayment, manaProduced));
@@ -1273,9 +1296,9 @@ public class ComputerUtilMana {
                 final boolean sacrificeCost = saPayment.getPayCosts().getCostParts().stream()
                         .anyMatch(CostSacrifice.class::isInstance);
                 if (!sacrificeCost) {
-                    // non-sacrifice sources keep their earlier repeat rule
-                    if (!ManaSacrifice.canUseAgainInTest(ai, saPayment)) {
-                        sourcesForShards.values().removeIf(CardTraitPredicates.isHostCard(saPayment.getHostCard()));
+                    if ((tapTest == null || !ManaTapPayment.canRepeat(saPayment)) && !ManaSacrifice.canUseAgainInTest(ai, saPayment)) {
+                        sourcesForShards.values().removeIf(tapTest == null ? CardTraitPredicates.isHostCard(saPayment.getHostCard())
+                                : candidate -> ManaTapPayment.retireAfterUse(saPayment, candidate));
                     }
                 } else {
                     // Only sacrifice-only activations can repeat without simulating other resource costs.
@@ -1313,9 +1336,9 @@ public class ComputerUtilMana {
                     manapool.payManaFromAbility(sa, cost, saPayment);
                 }
 
-                if (hasConverge) {
+                if (hasConverge && !ManaTapPayment.canRepeat(saPayment)) {
                     // hack to prevent converge re-using sources
-                    sourcesForShards.values().removeIf(CardTraitPredicates.isHostCard(saPayment.getHostCard()));
+                    sourcesForShards.values().removeIf(candidate -> ManaTapPayment.retireAfterUse(saPayment, candidate));
                 } else if (!cost.isPaid() && saPayment.isActivatedAbility() && !saPayment.canPlay()) {
                     // need to consider if another use is now prevented
                     sourcesForShards.values().removeIf(s -> s == saPayment ||
