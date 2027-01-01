@@ -18,13 +18,13 @@ final class ManaTapPayment {
     private CardCollection committed;
     private CardCollection pending;
 
-    static ManaTapPayment forSources(final Iterable<SpellAbility> sources) {
+    static boolean hasTapAnotherSource(final Iterable<SpellAbility> sources) {
         for (final SpellAbility mana : sources) {
             if (mana.getPayCosts().hasSpecificCostType(CostTapType.class)) {
-                return new ManaTapPayment();
+                return true;
             }
         }
-        return null;
+        return false;
     }
 
     boolean choose(final Player payer, final SpellAbility mana, final SpellAbility paying,

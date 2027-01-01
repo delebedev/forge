@@ -191,6 +191,18 @@ public class ComputerUtilManaTapCostTest extends AITest {
     }
 
     @Test
+    public void sunburstPaysTheRestIfTheCreatureTappedEarlierCouldMakeAnExtraColour() {
+        for (final int plains : List.of(1, 2)) {
+            final Player player = humanBoard();
+            addCard("Relic of Legends", player);
+            addCard("Gilanra, Caller of Wirewood", player).setSickness(false);
+            addCards("Plains", plains, player);
+            checkPayment(player, spell(player, "Etched Oracle"), remaining("4"), plains == 2,
+                    "sunburst with a green mana creature and " + plains + " Plains", List.of());
+        }
+    }
+
+    @Test
     public void aPermanentSacrificedForEarlierManaCannotBeTappedLater() {
         for (final boolean hasSpare : List.of(false, true)) {
             final Player player = humanBoard();

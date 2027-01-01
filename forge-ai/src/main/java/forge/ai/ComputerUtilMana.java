@@ -1045,7 +1045,9 @@ public class ComputerUtilMana {
         int testLifeSpent = reservedLife;
         ManaCostShard toPay = null;
         String lastProducedMana = "";
-        final ManaTapPayment tapTest = test && sourcesForShards != null ? ManaTapPayment.forSources(sourcesForShards.values()) : null;
+        final boolean hasTapAnotherSource = (test || hasConverge) && sourcesForShards != null
+                && ManaTapPayment.hasTapAnotherSource(sourcesForShards.values());
+        final ManaTapPayment tapTest = test && hasTapAnotherSource ? new ManaTapPayment() : null;
         final CardCollection reservedSacrifices = tapTest == null ? new CardCollection() : new CardCollection(reservedSacrificedCards);
         List<SpellAbility> saExcludeList = new ArrayList<>();
         // the lands that cost life to tap (Manabarbs and its kin): none in nearly every game
@@ -1142,9 +1144,9 @@ public class ComputerUtilMana {
 
             SpellAbility saPayment = saList.isEmpty() ? null : chooseManaAbility(cost, sa, ai, toPay, saList,
                     checkPlayable || !test, paymentList, tapTest, reservedTappedCards, reservedSacrifices);
-            // In a test a source can still be in a colour bucket after its would-be tap victims are spent.
-            // There is no requirement to pay an unused colour: try the actual shard instead.
-            if (saPayment == null && lookingForConvergeColor && hasConverge && tapTest != null) {
+            // A tap-another activation can use up a source still listed for an extra colour. Treat that colour
+            // as unavailable in both the estimate and the real payment, and pay the actual shard instead.
+            if (saPayment == null && lookingForConvergeColor && hasConverge && hasTapAnotherSource) {
                 hasConverge = false;
                 continue;
             }
