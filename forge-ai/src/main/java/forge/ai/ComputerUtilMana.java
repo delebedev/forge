@@ -177,7 +177,15 @@ public class ComputerUtilMana {
     public record PaymentStep(SpellAbility ability, String produced) {
     }
 
-    private record PaymentTrace(List<PaymentStep> steps, ManaCostBeingPaid manaCost) {
+    private static final class PaymentTrace {
+        private final List<PaymentStep> steps;
+        private final boolean recordCost;
+        private ManaCostBeingPaid manaCost;
+
+        private PaymentTrace(final List<PaymentStep> steps, final boolean recordCost) {
+            this.steps = steps;
+            this.recordCost = recordCost;
+        }
     }
 
     /**
@@ -192,13 +200,12 @@ public class ComputerUtilMana {
         if (ManaPaymentPlanning.payLifeWhereManaFallsShort(toPay, sa, ai, true, true, effect)) {
             toPay.setPayWithManaOnly(true);
         }
-        final ManaCostBeingPaid manaCost = new ManaCostBeingPaid(toPay);
-        final PaymentTrace trace = new PaymentTrace(steps, manaCost);
+        final PaymentTrace trace = new PaymentTrace(steps, true);
         if (runManaPayment(toPay, sa, ai, true, true, effect, Collections.emptyMap(), false, trace, Collections.emptyMap(),
                 Collections.emptySet(), null, Collections.emptySet(), Collections.emptySet(), 0) == null) {
             return null;
         }
-        return ManaPaymentPlanning.orderFilterActivations(steps, ai, sa, manaCost);
+        return ManaPaymentPlanning.orderFilterActivations(steps, ai, sa, trace.manaCost);
     }
 
     // payment plan for a forecast that leaves out sources and permanents already committed to earlier activations
@@ -980,7 +987,7 @@ public class ComputerUtilMana {
             boolean checkPlayable, boolean effect, final Map<Card, Integer> counterXCaps, final boolean trial,
             final List<PaymentStep> steps, final Map<SpellAbility, Integer> sacrificeUses) {
         return runManaPayment(cost, sa, ai, test, checkPlayable, effect, counterXCaps, trial,
-                steps == null ? null : new PaymentTrace(steps, null), sacrificeUses,
+                steps == null ? null : new PaymentTrace(steps, false), sacrificeUses,
                 Collections.emptySet(), null, Collections.emptySet(), Collections.emptySet(), 0);
     }
 
@@ -1010,6 +1017,9 @@ public class ComputerUtilMana {
             AiCardMemory.rememberCard(ai, card, MemorySet.PAYS_SAC_COST);
         }
         adjustManaCostToAvoidNegEffects(cost, sa.getHostCard(), ai);
+        if (trace != null && trace.recordCost) {
+            trace.manaCost = new ManaCostBeingPaid(cost);
+        }
 
         List<Mana> manaSpentToPay = test ? new ArrayList<>() : sa.getPayingMana();
         List<SpellAbility> paymentList = Lists.newArrayList();
@@ -1209,10 +1219,10 @@ public class ComputerUtilMana {
                     }
                 }
 
-                if (trace != null && trace.manaCost() != null) {
+                if (trace != null && trace.manaCost != null) {
                     final ManaCostShard paidWithLife = toPay.isPhyrexian()
                             ? Iterables.find(cost.getDistinctShards(), ManaCostShard::isPhyrexian) : toPay;
-                    trace.manaCost().decreaseShard(paidWithLife, 1);
+                    trace.manaCost.decreaseShard(paidWithLife, 1);
                 }
                 if (toPay.isPhyrexian()) {
                     cost.payPhyrexian();
@@ -1302,7 +1312,7 @@ public class ComputerUtilMana {
                 }
                 String manaProduced = predictMana(saPayment, ai, toPay, triggeredShard);
                 if (trace != null) {
-                    trace.steps().add(new PaymentStep(saPayment, manaProduced));
+                    trace.steps.add(new PaymentStep(saPayment, manaProduced));
                 }
                 if (manaCostToActivate > 0) {
                     lastProducedMana = manaProduced;

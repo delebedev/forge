@@ -160,6 +160,21 @@ public class ComputerUtilManaFilterTest extends AITest {
     }
 
     @Test
+    public void aFilterPlanKeepsManaThatAvoidsASpellDrawback() {
+        Player ai = initAndCreateGame().getPlayers().get(1);
+        Card plains = addCard("Plains", ai);
+        Card forest = addCard("Forest", ai);
+        Card filter = addCard("Darkwater Catacombs", ai);
+        SpellAbility spell = addCardToZone("Court Hussar", ai, ZoneType.Hand).getFirstSpellAbility();
+        spell.setActivatingPlayer(ai);
+        List<Card> plan = plannedCards(spell, ai);
+        AssertJUnit.assertTrue(plan.containsAll(List.of(plains, forest, filter)));
+        AssertJUnit.assertTrue("Forest, not the required white, must fund Catacombs", plan.indexOf(forest) < plan.indexOf(filter));
+        AssertJUnit.assertTrue(payForReal(spell.getHostCard(), ai));
+        AssertJUnit.assertTrue(spell.getPayingMana().stream().anyMatch(mana -> mana.getColor() == ManaAtom.WHITE));
+    }
+
+    @Test
     public void aFilterPlanDoesNotReserveManaForSymbolsPaidWithLife() {
         for (String name : List.of("Dismember", "Vampire Nighthawk")) {
             Player ai = initAndCreateGame().getPlayers().get(1);
