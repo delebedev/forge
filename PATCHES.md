@@ -96,8 +96,8 @@ Upstream base: `e13175b6b7ea8a11a4c34b7d9e69b922d3181498`
 - Remove when: upstream answers for one creature, or no host reads it.
 
 ### Rejected team blocks leave the rejected assignments editable
-- Files: `CombatUtil.java`, `PhaseHandler.java`, `TeamBlockDeclaration.java`
-- Why: retrying a rejected combined block with the old assignments could leave neither teammate eligible to declare. Withdraw the rejected assignments, keep unrelated blocks and effects already applied, and check the refreshed combined declaration.
+- Files: `CombatUtil.java`, `PhaseHandler.java`, `TeamBlockDeclaration.java`, `CamouflageEffect.java`
+- Why: retrying a rejected combined block with the old assignments could leave neither teammate eligible to declare. Withdraw the rejected assignments, keep unrelated blocks, and check the refreshed combined declaration. When an effect replaces the declaration, respect the team's blocker limit during assignment instead of repeating the effect.
 - Remove when: upstream can replay `TwoHeadedGiantTest.aRejectedTeamBlockCanBeWithdrawnAfterTwoAttempts`.
 
 ### Ask whether one creature may block with the others

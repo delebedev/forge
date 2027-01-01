@@ -668,6 +668,47 @@ public class TwoHeadedGiantTest extends AITest {
         assertTrue(combat.isBlocking(fixed, bear), "effect-made blocks are left to the normal cleanup");
     }
 
+    @Test
+    public void aBlockDeclarationReplacementUsesTheTeamsRemainingBlockerSlots() {
+        Game game = twoHeadedGiant();
+        Player a1 = game.getPlayers().get(0), a2 = game.getPlayers().get(1), b1 = game.getPlayers().get(2), b2 = game.getPlayers().get(3);
+        Card attacker = ready(addCard("Centaur Courser", a1));
+        Card first = addCard("Grizzly Bears", b1);
+        Card second = addCard("Grizzly Bears", b2);
+        addCard("Silent Arbiter", a1);
+        Card camouflage = addCardToZone("Camouflage", a1, ZoneType.Hand);
+        Map<Player, AtomicInteger> choices = Map.of(b1, new AtomicInteger(), b2, new AtomicInteger());
+        scriptCombat(a1, (p, combat) -> {
+            combat.addAttacker(attacker, b1);
+            SpellAbility spell = camouflage.getFirstSpellAbility();
+            spell.setActivatingPlayer(a1);
+            AbilityUtils.resolve(spell);
+        }, null);
+        scriptCombat(a2, (p, combat) -> { }, null);
+        for (Player defender : List.of(b1, b2)) {
+            defender.dangerouslySetController(new PlayerControllerAi(game, defender, defender.getLobbyPlayer()) {
+                @Override
+                public boolean isAI() {
+                    return false;
+                }
+
+                @Override
+                public CardCollectionView chooseCardsForEffect(CardCollectionView cards, SpellAbility ability, String title,
+                        int min, int max, boolean optional, Map<String, Object> params) {
+                    assertEquals(choices.get(defender).incrementAndGet(), 1, "the same defender chose piles again");
+                    return cards;
+                }
+            });
+        }
+
+        playUntilPhase(game, PhaseType.COMBAT_DECLARE_BLOCKERS);
+
+        assertEquals(choices.get(b1).get(), 1);
+        assertEquals(choices.get(b2).get(), 1);
+        assertEquals(List.copyOf(game.getCombat().getBlockers(attacker)), List.of(first));
+        assertFalse(game.getCombat().isBlocking(second));
+    }
+
     /** Fails if a "whenever a player attacks" trigger fires once for the team rather than once for each attacking player (CR 805.10c). */
     @Test
     public void aPlayerAttacksTriggerFiresForEachAttackingPlayer() {
