@@ -118,6 +118,7 @@ public class PlayerView extends GameEntityView {
     void updateOpponentsAndTeam(Player p) {
         set(TrackableProperty.Opponents, PlayerView.getCollection(p.getOpponents()));
         set(TrackableProperty.SharedTeam, PlayerView.getCollection(p.getSharedTeam()));
+        set(TrackableProperty.SharedCommanderDamage, p.getGame().getRules().hasSharedCommanderDamage());
     }
 
     public boolean isOpponentOf(final PlayerView other) {
@@ -156,7 +157,7 @@ public class PlayerView extends GameEntityView {
             }
             final TrackableCollection<PlayerView> team = p.get(TrackableProperty.SharedTeam);
             // in Two-Headed Giant both teammates hold the team's total, so it is listed once
-            if (team != null && team.size() == 2) {
+            if (Boolean.TRUE.equals(p.get(TrackableProperty.SharedCommanderDamage)) && team != null && team.size() == 2) {
                 listed.addAll(team);
                 sb.append(Localizer.getInstance().getMessage("lblCommanderDealNDamageToTeam", team.get(0), team.get(1), name, damage));
             } else {

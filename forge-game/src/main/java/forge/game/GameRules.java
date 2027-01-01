@@ -49,7 +49,7 @@ public class GameRules {
     }
 
     public int getPoisonCountersToLose() {
-        return hasAppliedVariant(GameType.TwoHeadedGiant) ? 15 : poisonCountersToLose; // 810.8d
+        return hasSharedPoisonCounters() ? 15 : poisonCountersToLose; // 810.8d
     }
     public void setPoisonCountersToLose(final int amount) {
         this.poisonCountersToLose = amount;
@@ -140,9 +140,23 @@ public class GameRules {
                 || appliedVariants.contains(GameType.DuelCommander);
     }
 
-    /** Teams take turns and hold priority together (CR 805), as in Two-Headed Giant. */
+    public boolean isArchenemyCommander() {
+        return hasAppliedVariant(GameType.Archenemy) && hasAppliedVariant(GameType.Commander);
+    }
+
+    /** Teams take turns and hold priority together (CR 805). */
     public boolean hasSharedTeamTurns() {
-        return appliedVariants.contains(GameType.TwoHeadedGiant);
+        return hasAppliedVariant(GameType.TwoHeadedGiant) || isArchenemyCommander();
+    }
+
+    /** Poison is shared in Two-Headed Giant (CR 810.10) and individual in Archenemy Commander (CR 904.13c). */
+    public boolean hasSharedPoisonCounters() {
+        return hasAppliedVariant(GameType.TwoHeadedGiant);
+    }
+
+    /** The Two-Headed Giant Commander format tracks commander damage by team. */
+    public boolean hasSharedCommanderDamage() {
+        return hasAppliedVariant(GameType.TwoHeadedGiant);
     }
 
     public boolean useGrayText() {

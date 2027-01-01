@@ -259,7 +259,8 @@ public enum TrackableProperty {
     StormCount(TrackableTypes.IntegerType),
     PoisonCountersToLose(TrackableTypes.IntegerType),
     Object(TrackableTypes.ObjectType, FreezeMode.IgnoresFreeze),
-    Dependencies(TrackableTypes.StringType);
+    Dependencies(TrackableTypes.StringType),
+    SharedCommanderDamage(TrackableTypes.BooleanType);
 
     public enum FreezeMode {
         IgnoresFreeze,

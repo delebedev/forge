@@ -53,6 +53,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.function.ToIntFunction;
 
 
 /**
@@ -392,7 +393,8 @@ public class ComputerUtilCombat {
 
         int poison = 0;
 
-        final List<Card> attackers = attackersOfTeam(ai, combat);
+        final List<Card> attackers = ai.getGame().getRules().hasSharedPoisonCounters()
+                ? attackersOfTeam(ai, combat) : combat.getAttackersOf(ai);
         final List<Card> unblocked = Lists.newArrayList();
 
         for (final Card attacker : attackers) {
@@ -417,6 +419,17 @@ public class ComputerUtilCombat {
         return ai.getPoisonCounters() + poison;
     }
 
+    static boolean poisonInDanger(final Player ai, final Combat combat) {
+        return poisonInDanger(ai, combat, p -> Math.max(8, p.getPoisonCounters() + 1));
+    }
+
+    private static boolean poisonInDanger(final Player ai, final Combat combat, final ToIntFunction<Player> threshold) {
+        if (ai.getGame().getRules().isArchenemyCommander()) {
+            return ai.getSharedTeam().anyMatch(p -> resultingPoison(p, combat) >= threshold.applyAsInt(p));
+        }
+        return resultingPoison(ai, combat) >= threshold.applyAsInt(ai);
+    }
+
     /** The attackers whose damage reaches this player's life total: those attacking them, and in Two-Headed Giant those attacking a teammate (CR 810.4). */
     static CardCollection attackersOfTeam(final Player ai, final Combat combat) {
         final CardCollection attackers = new CardCollection();
@@ -431,7 +444,9 @@ public class ComputerUtilCombat {
         for (Card c : attackersOfTeam(ai, combat)) {
             if (c.isCommander()) {
                 CardCollection blockers = combat.getBlockers(c);
-                int currentCommanderDamage = ai.getCommanderDamage(c);
+                final Player target = ai.getGame().getRules().isArchenemyCommander()
+                        ? combat.getDefenderPlayerByAttacker(c) : ai;
+                int currentCommanderDamage = target.getCommanderDamage(c);
                 if (currentCommanderDamage >= 21) {
                     // if a loss gets delayed there's no point to check for more
                     return Collections.emptyList();
@@ -442,7 +457,7 @@ public class ComputerUtilCombat {
                         currentCommanderDamage += dmgAfterShielding;
                     }
                 } else if (blockers.isEmpty()) {
-                    currentCommanderDamage += damageIfUnblocked(c, ai, combat, false);
+                    currentCommanderDamage += damageIfUnblocked(c, target, combat, false);
                 }
                 if (currentCommanderDamage >= 21) {
                     res.add(c);
@@ -511,7 +526,7 @@ public class ComputerUtilCombat {
             }
         }
 
-        if (resultingPoison(ai, combat) > Math.max(7, ai.getPoisonCounters())) {
+        if (poisonInDanger(ai, combat)) {
             return true;
         }
 
@@ -564,7 +579,8 @@ public class ComputerUtilCombat {
             }
         }
 
-        if (resultingPoison(ai, combat) >= ai.getGame().getRules().getPoisonCountersToLose()) {
+        final int poisonToLose = ai.getGame().getRules().getPoisonCountersToLose();
+        if (poisonInDanger(ai, combat, p -> poisonToLose)) {
             return true;
         }
 

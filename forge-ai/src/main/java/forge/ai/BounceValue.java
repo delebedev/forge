@@ -82,13 +82,11 @@ public final class BounceValue {
         if (ComputerUtilCombat.lifeInSeriousDanger(ai, combat)) {
             return !ComputerUtilCombat.lifeInSeriousDanger(ai, withoutAttacker);
         }
-        final int poisonDangerFloor = Math.max(7, ai.getPoisonCounters());
-        if (ComputerUtilCombat.resultingPoison(ai, combat) > poisonDangerFloor
-                && ComputerUtilCombat.resultingPoison(ai, withoutAttacker) <= poisonDangerFloor) {
+        final boolean poisonDangerWithoutAttacker = ComputerUtilCombat.poisonInDanger(ai, withoutAttacker);
+        if (ComputerUtilCombat.poisonInDanger(ai, combat) && !poisonDangerWithoutAttacker) {
             return true;
         }
-        if (!ComputerUtilCombat.lifeInDanger(ai, combat)
-                || ComputerUtilCombat.resultingPoison(ai, withoutAttacker) > poisonDangerFloor) {
+        if (!ComputerUtilCombat.lifeInDanger(ai, combat) || poisonDangerWithoutAttacker) {
             return false;
         }
 

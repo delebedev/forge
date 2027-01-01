@@ -293,7 +293,8 @@ public class PhaseHandler implements IHasForgeLog {
     private boolean isSkippingPhase(final PhaseType phase) {
         switch (phase) {
             case DRAW:
-                return turn == 1 && (game.getPlayers().size() == 2 || game.getRules().hasSharedTeamTurns());
+                return turn == 1 && !game.getRules().isArchenemyCommander()
+                        && (game.getPlayers().size() == 2 || game.getRules().hasSharedTeamTurns());
 
             case COMBAT_BEGIN:
             case COMBAT_DECLARE_ATTACKERS:

@@ -350,6 +350,9 @@ public class Player extends GameEntity implements Comparable<Player> {
      * Get the total number of poison counters amongst this player's opponents.
      */
     public final int getOpponentsTotalPoisonCounters() {
+        if (!game.getRules().hasSharedPoisonCounters()) {
+            return Aggregates.sum(getOpponents(), Player::getPoisonCounters);
+        }
         // CR 810.10a: an opposing team that shares poison counters counts them once
         final PlayerCollection counted = new PlayerCollection();
         int total = 0;
@@ -728,7 +731,9 @@ public class Player extends GameEntity implements Comparable<Player> {
             // In case that commander is merged permanent, get the real commander card
             final Card realCommander = source.getRealCommander();
             // not in the CR: the Two-Headed Giant format page counts commander damage per team
-            for (final Player p : getSharedTeam()) {
+            final Iterable<Player> recipients = game.getRules().hasSharedCommanderDamage()
+                    ? getSharedTeam() : Collections.singleton(this);
+            for (final Player p : recipients) {
                 p.addCommanderDamage(realCommander, amount);
                 p.view.updateCommanderDamage(p);
                 if (realCommander != source) {
@@ -884,11 +889,10 @@ public class Player extends GameEntity implements Comparable<Player> {
         if (!isInGame()) {
             return false;
         }
-        if (type.is(CounterEnumType.POISON) ? getSharedTeam().anyMatch(p -> StaticAbilityCantPutCounter.anyCantPutCounter(p, type))
-                : StaticAbilityCantPutCounter.anyCantPutCounter(this, type)) {
-            return false;
+        if (type.is(CounterEnumType.POISON) && game.getRules().hasSharedPoisonCounters()) {
+            return !getSharedTeam().anyMatch(p -> StaticAbilityCantPutCounter.anyCantPutCounter(p, type));
         }
-        return true;
+        return !StaticAbilityCantPutCounter.anyCantPutCounter(this, type);
     }
 
     public final boolean canRemoveCounters(final CounterType type) {
@@ -983,7 +987,7 @@ public class Player extends GameEntity implements Comparable<Player> {
         setCounters(counterType, num);
         view.updateCounters(this);
         // CR 810.10: one player gets the poison counters, and the team shares them
-        if (counterType.is(CounterEnumType.POISON)) {
+        if (counterType.is(CounterEnumType.POISON) && game.getRules().hasSharedPoisonCounters()) {
             for (final Player p : getSharedTeam()) {
                 if (p != this) {
                     p.setCounters(counterType, num);
