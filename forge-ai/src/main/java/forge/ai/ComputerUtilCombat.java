@@ -392,7 +392,8 @@ public class ComputerUtilCombat {
 
         int poison = 0;
 
-        final List<Card> attackers = attackersOfTeam(ai, combat);
+        final List<Card> attackers = ai.getGame().getRules().hasSharedPoisonCounters()
+                ? attackersOfTeam(ai, combat) : combat.getAttackersOf(ai);
         final List<Card> unblocked = Lists.newArrayList();
 
         for (final Card attacker : attackers) {
@@ -431,7 +432,9 @@ public class ComputerUtilCombat {
         for (Card c : attackersOfTeam(ai, combat)) {
             if (c.isCommander()) {
                 CardCollection blockers = combat.getBlockers(c);
-                int currentCommanderDamage = ai.getCommanderDamage(c);
+                final Player target = ai.getGame().getRules().isArchenemyCommander()
+                        ? combat.getDefenderPlayerByAttacker(c) : ai;
+                int currentCommanderDamage = target.getCommanderDamage(c);
                 if (currentCommanderDamage >= 21) {
                     // if a loss gets delayed there's no point to check for more
                     return Collections.emptyList();
@@ -442,7 +445,7 @@ public class ComputerUtilCombat {
                         currentCommanderDamage += dmgAfterShielding;
                     }
                 } else if (blockers.isEmpty()) {
-                    currentCommanderDamage += damageIfUnblocked(c, ai, combat, false);
+                    currentCommanderDamage += damageIfUnblocked(c, target, combat, false);
                 }
                 if (currentCommanderDamage >= 21) {
                     res.add(c);

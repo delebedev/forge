@@ -69,7 +69,7 @@ public class CountersProliferateEffect extends SpellAbilityEffect {
             for (final GameEntity ge : result) {
                 for (final CounterType ct : ge.getCounters().elementSet()) {
                     // CR 701.34b: poison counters are shared by a team, so only one chosen player of a team gets another
-                    if (ct.is(CounterEnumType.POISON) && ge instanceof Player pl) {
+                    if (game.getRules().hasSharedPoisonCounters() && ct.is(CounterEnumType.POISON) && ge instanceof Player pl) {
                         if (poisoned.stream().anyMatch(q -> q.getSharedTeam().contains(pl))) {
                             continue;
                         }
