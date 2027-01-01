@@ -11,6 +11,7 @@ import forge.game.spellability.SpellAbility;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 
 /** The taps of a test payment, which never taps a real card. */
 final class ManaTapPayment {
@@ -18,7 +19,8 @@ final class ManaTapPayment {
     private CardCollection pending;
 
     boolean choose(final Player payer, final SpellAbility mana, final SpellAbility paying,
-            final ManaCostBeingPaid cost, final List<SpellAbility> paid, final Collection<Card> reserved) {
+            final ManaCostBeingPaid cost, final List<SpellAbility> paid,
+            final Collection<Card> reserved, final Collection<Card> sacrificed) {
         pending = null;
         final Cost price = mana.getPayCosts();
         final Card source = mana.getHostCard();
@@ -30,6 +32,7 @@ final class ManaTapPayment {
         }
 
         final CardCollection unavailable = new CardCollection(reserved);
+        unavailable.addAll(sacrificed);
         unavailable.addAll(cost.getTappedToReduce());
         unavailable.addAll(paying.getTappedForConvoke());
         if (paying.getPayCosts().hasTapCost()) {
@@ -44,17 +47,27 @@ final class ManaTapPayment {
             }
         }
         // Use the mana activation's context for its cost, not the spell it funds.
+        final int reservedBeforeChoice = unavailable.size();
         if (!ComputerUtilCost.checkTapTypeCost(payer, price, source, mana, unavailable)) {
             return false;
         }
-        pending = unavailable;
+        pending = unavailable.subList(reservedBeforeChoice, unavailable.size());
         return true;
     }
 
-    void commit(final Collection<SpellAbility> remaining) {
-        if (pending != null) {
-            committed = pending;
-            remaining.removeIf(mana -> mana.getPayCosts().hasTapCost() && committed.contains(mana.getHostCard()));
+    void commit(final Player payer, final Collection<SpellAbility> remaining) {
+        if (pending == null || pending.isEmpty()) {
+            return;
+        }
+        if (committed == null) {
+            committed = new CardCollection();
+        }
+        committed.addAll(pending);
+        remaining.removeIf(mana -> mana.getPayCosts().hasTapCost() && pending.contains(mana.getHostCard()));
+        // The AI checks the spell's additional tap cost against the cards its mana payment already used.
+        final Set<Card> remembered = AiCardMemory.getMemorySet(payer, AiCardMemory.MemorySet.PAYS_TAP_COST);
+        if (remembered != null) {
+            remembered.addAll(pending);
         }
     }
 

@@ -491,12 +491,13 @@ public class ComputerUtilMana {
 
     public static SpellAbility chooseManaAbility(ManaCostBeingPaid cost, SpellAbility sa, Player ai, ManaCostShard toPay,
             Collection<SpellAbility> maList, boolean checkCosts, List<SpellAbility> paidSoFar) {
-        return chooseManaAbility(cost, sa, ai, toPay, maList, checkCosts, paidSoFar, null, Collections.emptyList());
+        return chooseManaAbility(cost, sa, ai, toPay, maList, checkCosts, paidSoFar, null,
+                Collections.emptyList(), Collections.emptyList());
     }
 
     private static SpellAbility chooseManaAbility(ManaCostBeingPaid cost, SpellAbility sa, Player ai, ManaCostShard toPay,
             Collection<SpellAbility> maList, boolean checkCosts, List<SpellAbility> paidSoFar,
-            ManaTapPayment tapTest, Collection<Card> reservedTappedCards) {
+            ManaTapPayment tapTest, Collection<Card> reservedTappedCards, Collection<Card> reservedSacrifices) {
         Card saHost = sa.getHostCard();
 
         // CastTotalManaSpent (AIPreference:ManaFrom$Type or AIManaPref$ Type)
@@ -656,7 +657,7 @@ public class ComputerUtilMana {
             }
             final boolean canTap = tapTest == null
                     ? ComputerUtilCost.checkTapTypeCost(ai, ma.getPayCosts(), ma.getHostCard(), sa, AiCardMemory.getMemorySet(ai, MemorySet.PAYS_TAP_COST))
-                    : tapTest.choose(ai, paymentChoice, sa, cost, paidSoFar, reservedTappedCards);
+                    : tapTest.choose(ai, paymentChoice, sa, cost, paidSoFar, reservedTappedCards, reservedSacrifices);
             if (!canTap) {
                 // nothing gets sacrificed for an ability that can't be activated
                 if (sacrificeMemory != null) {
@@ -1044,7 +1045,7 @@ public class ComputerUtilMana {
         int testLifeSpent = reservedLife;
         ManaCostShard toPay = null;
         String lastProducedMana = "";
-        final CardCollection reservedSacrifices = new CardCollection();
+        final CardCollection reservedSacrifices = new CardCollection(reservedSacrificedCards);
         final ManaTapPayment tapTest = test ? new ManaTapPayment() : null;
         List<SpellAbility> saExcludeList = new ArrayList<>();
         // the lands that cost life to tap (Manabarbs and its kin): none in nearly every game
@@ -1140,7 +1141,7 @@ public class ComputerUtilMana {
             }
 
             SpellAbility saPayment = saList.isEmpty() ? null : chooseManaAbility(cost, sa, ai, toPay, saList,
-                    checkPlayable || !test, paymentList, tapTest, reservedTappedCards);
+                    checkPlayable || !test, paymentList, tapTest, reservedTappedCards, reservedSacrifices);
 
             if (saPayment != null && ComputerUtilCost.isSacrificeSelfCost(saPayment.getPayCosts()) && sa.isTargeting(saPayment.getHostCard())) {
                 // not a good idea to sac a card that you're targeting with the SA you're paying for
@@ -1267,7 +1268,7 @@ public class ComputerUtilMana {
                     }
                 }
 
-                tapTest.commit(sourcesForShards.values());
+                tapTest.commit(ai, sourcesForShards.values());
                 String manaProduced = predictMana(saPayment, ai, toPay, triggeredShard);
                 if (steps != null) {
                     steps.add(new PaymentStep(saPayment, manaProduced));
@@ -1324,7 +1325,7 @@ public class ComputerUtilMana {
                     manapool.payManaFromAbility(sa, cost, saPayment);
                 }
 
-                if (hasConverge) {
+                if (hasConverge && !ManaTapPayment.canRepeat(saPayment)) {
                     // hack to prevent converge re-using sources
                     sourcesForShards.values().removeIf(CardTraitPredicates.isHostCard(saPayment.getHostCard()));
                 } else if (!cost.isPaid() && saPayment.isActivatedAbility() && !saPayment.canPlay()) {

@@ -4,6 +4,7 @@ import forge.card.mana.ManaCost;
 import forge.card.mana.ManaCostParser;
 import forge.game.ability.ApiType;
 import forge.game.card.Card;
+import forge.game.card.CardCollection;
 import forge.game.mana.ManaCostBeingPaid;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
@@ -16,6 +17,7 @@ import java.util.stream.Collectors;
 
 import static org.testng.Assert.assertEquals;
 import static org.testng.Assert.assertFalse;
+import static org.testng.Assert.assertTrue;
 
 public class ComputerUtilManaTapCostTest extends AITest {
     private Player humanBoard() {
@@ -85,6 +87,26 @@ public class ComputerUtilManaTapCostTest extends AITest {
     }
 
     @Test
+    public void aTappedManaSourceCanStillTapAnotherPermanent() {
+        for (final boolean hasCreature : List.of(false, true)) {
+            final Player player = humanBoard();
+            final Card relic = addCard("Relic of Legends", player);
+            if (hasCreature) {
+                addCard("Isamaru, Hound of Konda", player);
+            }
+            final SpellAbility spell = spell(player, "Boros Signet");
+            if (hasCreature) {
+                final List<ComputerUtilMana.PaymentStep> plan = ComputerUtilMana.getManaPaymentPlan(
+                        remaining("2"), spell, player, false);
+                final SpellAbility first = plan.get(0).ability();
+                assertEquals(first.getHostCard(), relic);
+                assertTrue(first.getPayCosts().hasTapCost(), "the source taps itself first");
+            }
+            checkPayment(player, spell, remaining("2"), hasCreature, "Relic with creature = " + hasCreature, List.of());
+        }
+    }
+
+    @Test
     public void theAbilityBeingPaidForReservesItsOwnTap() {
         for (int relics = 2; relics <= 3; relics++) {
             final Player player = humanBoard();
@@ -129,6 +151,40 @@ public class ComputerUtilManaTapCostTest extends AITest {
             addCards("Darksteel Relic", relics, player);
             checkPayment(player, spell(player, "Mystic Forge"), remaining("G G U U"), relics == 4,
                     "two abilities with " + relics + " shared permanents", List.of());
+        }
+    }
+
+    @Test
+    public void theAiReservesManaTapsWhenCheckingAnAdditionalTapCost() {
+        final Player player = initAndCreateGame().getPlayers().get(1);
+        addCard("Urza, Lord High Artificer", player);
+        addCard("Darksteel Relic", player);
+        addCard("Plains", player);
+        addCard("Forest", player);
+        final SpellAbility spell = spell(player, "Warlord's Elite");
+        assertTrue(ComputerUtilMana.canPayManaCost(spell, player, 0, false));
+        assertFalse(ComputerUtilCost.checkTapTypeCost(player, spell.getPayCosts(), spell.getHostCard(), spell,
+                new CardCollection(AiCardMemory.getMemorySet(player, AiCardMemory.MemorySet.PAYS_TAP_COST))));
+    }
+
+    @Test
+    public void sunburstStillPaysIfOnlyOneRepeatableSourceCanPay() {
+        final Player player = humanBoard();
+        addCard("Urza, Lord High Artificer", player);
+        addCards("Darksteel Relic", 4, player);
+        checkPayment(player, spell(player, "Etched Oracle"), remaining("4"), true, "one repeatable source", List.of());
+    }
+
+    @Test
+    public void aPermanentSacrificedForEarlierManaCannotBeTappedLater() {
+        for (final boolean hasSpare : List.of(false, true)) {
+            final Player player = humanBoard();
+            addCard("The Massive Zatcatl", player);
+            addCard("Swamp", player);
+            addCard("Blood Pet", player);
+            addCards("Grizzly Bears", hasSpare ? 5 : 4, player);
+            checkPayment(player, spell(player, "Archon of Cruelty"), remaining("6 B B"), hasSpare,
+                    "sacrifice before taps, with spare = " + hasSpare, List.of());
         }
     }
 
