@@ -44,27 +44,34 @@ public final class ManaPaymentPlanning {
         final ManaPool pool = player.getManaPool();
         final List<Mana> available = new ArrayList<>();
         pool.forEach(available::add);
+        final Map<ComputerUtilMana.PaymentStep, List<Mana>> output = new IdentityHashMap<>();
+        steps.forEach(step -> output.put(step, predictedMana(step, player)));
         final List<ComputerUtilMana.PaymentStep> pending = new ArrayList<>(steps);
         final List<ComputerUtilMana.PaymentStep> ordered = new ArrayList<>(steps.size());
         while (!pending.isEmpty()) {
             boolean added = false;
+            List<Mana> surplus = null;
             for (final Iterator<ComputerUtilMana.PaymentStep> it = pending.iterator(); it.hasNext();) {
                 final ComputerUtilMana.PaymentStep step = it.next();
                 final SpellAbility ability = step.ability();
-                if (ComputerUtilMana.getManaToActivate(ability) > 0 && !spendMana(
-                        available, ability, new ManaCostBeingPaid(ability.getPayCosts().getCostMana().getMana()), pool)) {
-                    continue;
-                }
-                final AbilityManaPart manaPart = ability.getAllManaParts().stream().findFirst().orElse(null);
-                final String output = "S".equals(step.produced()) ? GameActionUtil.generatedTotalMana(ability) : step.produced();
-                for (final String symbol : output.split(" ")) {
-                    final boolean numeric = !symbol.isEmpty() && Character.isDigit(symbol.charAt(0));
-                    final int count = numeric ? Integer.parseInt(symbol) : 1;
-                    final byte color = numeric ? ManaAtom.COLORLESS : ManaAtom.fromName(symbol);
-                    for (int i = 0; i < count && color != 0; i++) {
-                        available.add(new Mana(color, ability.getHostCard(), manaPart, player));
+                if (ComputerUtilMana.getManaToActivate(ability) > 0) {
+                    if (surplus == null) {
+                        // Prefer future output for the spell; leave already floating mana to fund a filter
+                        // unless the spell needs it (for example, {U} outside a filter that adds {R}{G}).
+                        surplus = new ArrayList<>();
+                        for (final ComputerUtilMana.PaymentStep later : pending) {
+                            surplus.addAll(output.get(later));
+                        }
+                        surplus.addAll(available);
+                        if (!spendMana(surplus, spell, new ManaCostBeingPaid(spellCost), pool)) {
+                            return steps;
+                        }
+                    }
+                    if (!fundFilter(available, surplus, ability, pool)) {
+                        continue;
                     }
                 }
+                available.addAll(output.get(step));
                 ordered.add(step);
                 it.remove();
                 added = true;
@@ -76,8 +83,36 @@ public final class ManaPaymentPlanning {
                 return steps;
             }
         }
-        // Do not borrow floating mana for a filter if the spell needed that mana itself.
-        return spendMana(available, spell, new ManaCostBeingPaid(spellCost), pool) ? ordered : steps;
+        return ordered;
+    }
+
+    private static List<Mana> predictedMana(final ComputerUtilMana.PaymentStep step, final Player player) {
+        final SpellAbility ability = step.ability();
+        final AbilityManaPart manaPart = ability.getAllManaParts().stream().findFirst().orElse(null);
+        final String output = "S".equals(step.produced()) ? GameActionUtil.generatedTotalMana(ability) : step.produced();
+        final List<Mana> mana = new ArrayList<>();
+        for (final String symbol : output.split(" ")) {
+            final boolean numeric = !symbol.isEmpty() && Character.isDigit(symbol.charAt(0));
+            final int count = numeric ? Integer.parseInt(symbol) : 1;
+            final byte color = numeric ? ManaAtom.COLORLESS : ManaAtom.fromName(symbol);
+            for (int i = 0; i < count && color != 0; i++) {
+                mana.add(new Mana(color, ability.getHostCard(), manaPart, player));
+            }
+        }
+        return mana;
+    }
+
+    private static boolean fundFilter(final List<Mana> available, final List<Mana> surplus,
+            final SpellAbility filter, final ManaPool pool) {
+        final Set<Mana> unreserved = Collections.newSetFromMap(new IdentityHashMap<>());
+        unreserved.addAll(surplus);
+        final List<Mana> funding = available.stream().filter(unreserved::contains).collect(Collectors.toList());
+        if (!spendMana(funding, filter, new ManaCostBeingPaid(filter.getPayCosts().getCostMana().getMana()), pool)) {
+            return false;
+        }
+        funding.forEach(unreserved::remove);
+        available.removeIf(unreserved::contains);
+        return true;
     }
 
     private static boolean spendMana(final List<Mana> available, final SpellAbility ability,
