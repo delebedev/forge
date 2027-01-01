@@ -9,15 +9,198 @@ import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
 import org.testng.AssertJUnit;
+import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 /**
  * Mana abilities that cost mana themselves ("{1}, {T}: Add {W}{U}" on the Signets, "{W/U}, {T}: Add {W}{W}, {W}{U},
  * or {U}{U}" on the Shadowmoor filter lands) used to be invisible to ComputerUtilMana, for the AI and for the human's auto-pay.
  */
 public class ComputerUtilManaFilterTest extends AITest {
+
+    @DataProvider
+    public Object[][] sourcePairs() {
+        return new Object[][] {
+                {"Forest", "Mossfire Valley", "Hardy Outlander", "Hill Giant", true},
+                {"Forest", "Mossfire Valley", "Grizzly Bears", "Hill Giant", false},
+                {"Island", "Darkwater Catacombs", "Rona, Herald of Invasion", "Demon of Dark Schemes", true},
+                {"Plains", "Skycloud Expanse", "Wall of Omens", "Air Elemental", false},
+        };
+    }
+
+    @Test(dataProvider = "sourcePairs")
+    public void aHeldColorDoesNotStrandAFilter(String basic, String filter, String name, String held, boolean commander) {
+        for (boolean hasHeldSpell : List.of(true, false)) {
+            for (int basicCount : List.of(1, 0, 2)) {
+                Player ai = initAndCreateGame().getPlayers().get(1);
+                List<Card> basics = addCards(basic, basicCount, ai);
+                Card paidSource = addCard(filter, ai);
+                if (hasHeldSpell) {
+                    addCardToZone(held, ai, ZoneType.Hand);
+                }
+                Card card = addCardToZone(name, ai, commander ? ZoneType.Command : ZoneType.Hand);
+                if (commander) {
+                    card.setCommander(true);
+                }
+                SpellAbility spell = card.getFirstSpellAbility();
+                spell.setActivatingPlayer(ai);
+                ManaCostBeingPaid cost = new ManaCostBeingPaid(spell.getPayCosts().getTotalMana());
+                String label = name + ", basics=" + basicCount + ", held spell=" + hasHeldSpell;
+
+                boolean estimate = ComputerUtilMana.canPayManaCost(spell, ai, 0, false);
+                List<ComputerUtilMana.PaymentStep> plan = ComputerUtilMana.getManaPaymentPlan(cost, spell, ai, false);
+                AssertJUnit.assertEquals(label + " estimate", basicCount > 0, estimate);
+                AssertJUnit.assertEquals(label + " has plan", estimate, plan != null);
+                AssertJUnit.assertFalse(label + " changed the board", paidSource.isTapped() || basics.stream().anyMatch(Card::isTapped));
+                AssertJUnit.assertEquals(label + " floated mana during a probe", 0, ai.getManaPool().totalMana());
+                if (basicCount == 1) {
+                    final ManaCostBeingPaid shortCost = new ManaCostBeingPaid(cost);
+                    shortCost.increaseGenericMana(1);
+                    AssertJUnit.assertFalse(label + " one mana short", ComputerUtilMana.canPayManaCost(shortCost, spell, ai, false));
+                    AssertJUnit.assertNull(label + " one mana short has no plan", ComputerUtilMana.getManaPaymentPlan(shortCost, spell, ai, false));
+                }
+                boolean paid = ComputerUtilMana.payManaCost(cost, spell, ai, false);
+                AssertJUnit.assertEquals(label + " real payment", estimate, paid && cost.isPaid());
+                if (plan != null) {
+                    List<Card> ordered = plan.stream().map(step -> step.ability().getHostCard()).collect(Collectors.toList());
+                    AssertJUnit.assertEquals(label + " activations", 2, ordered.size());
+                    AssertJUnit.assertTrue(label + " startup source first", basics.contains(ordered.get(0)));
+                    if (hasHeldSpell || basicCount == 1) {
+                        AssertJUnit.assertEquals(label + " preserve a color only when possible", basicCount == 2, !paidSource.isTapped());
+                    }
+                    AssertJUnit.assertEquals(label + " filter in plan and actual payment", paidSource.isTapped(), ordered.contains(paidSource));
+                }
+            }
+        }
+    }
+
+    @Test
+    public void aRequiredFilterStillLetsThePaymentSpareAHeldColor() {
+        for (String held : List.of("Hill Giant", "Craw Wurm")) {
+            Player ai = initAndCreateGame().getPlayers().get(1);
+            Card coast = addCard("Yavimaya Coast", ai);
+            Card mountain = addCard("Mountain", ai);
+            Card filter = addCard("Skycloud Expanse", ai);
+            addCardToZone(held, ai, ZoneType.Hand);
+            SpellAbility spell = addCardToZone("Wall of Omens", ai, ZoneType.Hand).getFirstSpellAbility();
+            spell.setActivatingPlayer(ai);
+            ManaCostBeingPaid cost = new ManaCostBeingPaid(spell.getPayCosts().getTotalMana());
+            Card startup = held.equals("Hill Giant") ? coast : mountain;
+
+            List<ComputerUtilMana.PaymentStep> plan = ComputerUtilMana.getManaPaymentPlan(cost, spell, ai, false);
+            AssertJUnit.assertNotNull(plan);
+            AssertJUnit.assertEquals(List.of(startup, filter),
+                    plan.stream().map(step -> step.ability().getHostCard()).collect(Collectors.toList()));
+            AssertJUnit.assertTrue(ComputerUtilMana.payManaCost(cost, spell, ai, false));
+            AssertJUnit.assertTrue(startup.isTapped() && filter.isTapped());
+            AssertJUnit.assertFalse((startup == coast ? mountain : coast).isTapped());
+        }
+    }
+
+    @Test
+    public void availableFloatingManaCanMakeTheFilterUnnecessary() {
+        Player ai = initAndCreateGame().getPlayers().get(1);
+        Card plains = addCard("Plains", ai);
+        plains.setTapped(true);
+        ai.getManaPool().addMana(new Mana((byte) ManaAtom.WHITE, plains, null, ai));
+        Card forest = addCard("Forest", ai);
+        Card filter = addCard("Mossfire Valley", ai);
+        addCardToZone("Hill Giant", ai, ZoneType.Hand);
+        SpellAbility spell = addCardToZone("Wall of Omens", ai, ZoneType.Hand).getFirstSpellAbility();
+        spell.setActivatingPlayer(ai);
+        ManaCostBeingPaid cost = new ManaCostBeingPaid(spell.getPayCosts().getTotalMana());
+
+        List<ComputerUtilMana.PaymentStep> plan = ComputerUtilMana.getManaPaymentPlan(cost, spell, ai, false);
+        AssertJUnit.assertNotNull(plan);
+        AssertJUnit.assertEquals(List.of(forest),
+                plan.stream().map(step -> step.ability().getHostCard()).collect(Collectors.toList()));
+        AssertJUnit.assertTrue(ComputerUtilMana.payManaCost(cost, spell, ai, false));
+        AssertJUnit.assertTrue(forest.isTapped());
+        AssertJUnit.assertFalse(filter.isTapped());
+    }
+
+    @Test
+    public void sparingAColorCannotCostLifeToFundAFilter() {
+        Player ai = initAndCreateGame().getPlayers().get(1);
+        Card forest = addCard("Forest", ai);
+        Card tomb = addCard("Ancient Tomb", ai);
+        Card filter = addCard("Skycloud Expanse", ai);
+        addCardToZone("Craw Wurm", ai, ZoneType.Hand);
+        SpellAbility spell = addCardToZone("Wall of Omens", ai, ZoneType.Hand).getFirstSpellAbility();
+        spell.setActivatingPlayer(ai);
+        int life = ai.getLife();
+
+        AssertJUnit.assertEquals(List.of(forest, filter), plannedCards(spell, ai));
+        AssertJUnit.assertTrue(payForReal(spell.getHostCard(), ai));
+        AssertJUnit.assertFalse(tomb.isTapped());
+        AssertJUnit.assertEquals(life, ai.getLife());
+    }
+
+    @Test
+    public void aFilterPlanLeavesRequiredManaForTheSpell() {
+        for (boolean floated : List.of(false, true)) {
+            Player ai = initAndCreateGame().getPlayers().get(1);
+            Card island = addCard("Island", ai);
+            Card plains = addCard("Plains", ai);
+            Card filter = addCard("Mossfire Valley", ai);
+            if (floated) {
+                island.setTapped(true);
+                ai.getManaPool().addMana(new Mana((byte) ManaAtom.BLUE, island, null, ai));
+            }
+            SpellAbility spell = addCardToZone("Savage Knuckleblade", ai, ZoneType.Hand).getFirstSpellAbility();
+            spell.setActivatingPlayer(ai);
+            List<Card> plan = plannedCards(spell, ai);
+            AssertJUnit.assertTrue(plan.contains(plains) && plan.contains(filter));
+            AssertJUnit.assertTrue("Plains must fund the filter, not Island", plan.indexOf(plains) < plan.indexOf(filter));
+            AssertJUnit.assertTrue(payForReal(spell.getHostCard(), ai));
+        }
+    }
+
+    @Test
+    public void aFilterPlanKeepsManaThatAvoidsASpellDrawback() {
+        Player ai = initAndCreateGame().getPlayers().get(1);
+        Card plains = addCard("Plains", ai);
+        Card forest = addCard("Forest", ai);
+        Card filter = addCard("Darkwater Catacombs", ai);
+        SpellAbility spell = addCardToZone("Court Hussar", ai, ZoneType.Hand).getFirstSpellAbility();
+        spell.setActivatingPlayer(ai);
+        List<Card> plan = plannedCards(spell, ai);
+        AssertJUnit.assertTrue(plan.containsAll(List.of(plains, forest, filter)));
+        AssertJUnit.assertTrue("Forest, not the required white, must fund Catacombs", plan.indexOf(forest) < plan.indexOf(filter));
+        AssertJUnit.assertTrue(payForReal(spell.getHostCard(), ai));
+        AssertJUnit.assertTrue(spell.getPayingMana().stream().anyMatch(mana -> mana.getColor() == ManaAtom.WHITE));
+    }
+
+    @Test
+    public void aFilterPlanDoesNotReserveManaForSymbolsPaidWithLife() {
+        for (String name : List.of("Dismember", "Vampire Nighthawk")) {
+            Player ai = initAndCreateGame().getPlayers().get(1);
+            Card island = addCard("Island", ai);
+            Card filter = addCard("Darkwater Catacombs", ai);
+            if (name.equals("Vampire Nighthawk")) {
+                addCard("K'rrik, Son of Yawgmoth", ai);
+                ai.getGame().getAction().checkStaticAbilities();
+                AssertJUnit.assertTrue(ai.hasKeyword("PayLifeInsteadOf:B"));
+            }
+            SpellAbility spell = addCardToZone(name, ai, ZoneType.Hand).getFirstSpellAbility();
+            spell.setActivatingPlayer(ai);
+            int life = ai.getLife();
+
+            AssertJUnit.assertEquals(List.of(island, filter), plannedCards(spell, ai));
+            AssertJUnit.assertTrue(payForReal(spell.getHostCard(), ai));
+            AssertJUnit.assertTrue(name + " also uses life", ai.getLife() < life);
+        }
+    }
+
+    private static List<Card> plannedCards(SpellAbility spell, Player player) {
+        ManaCostBeingPaid cost = new ManaCostBeingPaid(spell.getPayCosts().getTotalMana());
+        List<ComputerUtilMana.PaymentStep> plan = ComputerUtilMana.getManaPaymentPlan(cost, spell, player, false);
+        AssertJUnit.assertNotNull(plan);
+        return plan.stream().map(step -> step.ability().getHostCard()).collect(Collectors.toList());
+    }
 
     private boolean payForReal(Card card, Player ai) {
         SpellAbility sa = card.getFirstSpellAbility();
