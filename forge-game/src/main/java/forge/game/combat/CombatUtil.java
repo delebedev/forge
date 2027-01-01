@@ -45,6 +45,7 @@ import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 
 /**
  * <p>
@@ -771,13 +772,14 @@ public class CombatUtil {
 
     /** Checks the combined block of the defender's team, which must be legal as a whole once all its players have declared (CR 805.10d). */
     public static String validateTeamBlock(final Combat combat, final Player defender) {
-        final BlockRestrictionViolation violation = teamBlockViolation(combat, defender);
+        final BlockRestrictionViolation violation = teamBlockViolation(combat, defender, v -> true);
         return violation == null ? null : violation.message();
     }
 
-    static BlockRestrictionViolation teamBlockViolation(final Combat combat, final Player defender) {
+    static BlockRestrictionViolation teamBlockViolation(final Combat combat, final Player defender,
+            final Predicate<BlockRestrictionViolation> applies) {
         return blockRestrictionViolation(combat, defender, CardLists.filterControlledBy(combat.getAllBlockers(), defender.getSharedTeam()),
-                CardLists.filter(combat.getAttackers(), attacker -> defender.sharesTeamWith(combat.getDefenderPlayerByAttacker(attacker))));
+                CardLists.filter(combat.getAttackers(), attacker -> defender.sharesTeamWith(combat.getDefenderPlayerByAttacker(attacker))), applies);
     }
 
     record BlockRestrictionViolation(String message, Card attacker, Card blocker) {}
@@ -813,30 +815,42 @@ public class CombatUtil {
 
     /** Checks the restrictions that depend on the other blockers and on the number of blockers per attacker. */
     public static String validateBlockRestrictions(final Combat combat, final Player defending, final List<Card> blockers) {
-        final BlockRestrictionViolation violation = blockRestrictionViolation(combat, defending, blockers, combat.getAttackers());
+        final BlockRestrictionViolation violation = blockRestrictionViolation(combat, defending, blockers, combat.getAttackers(), v -> true);
         return violation == null ? null : violation.message();
     }
 
     private static BlockRestrictionViolation blockRestrictionViolation(final Combat combat, final Player defending,
-            final List<Card> blockers, final Iterable<Card> attackers) {
+            final List<Card> blockers, final Iterable<Card> attackers, final Predicate<BlockRestrictionViolation> applies) {
         // Creatures that aren't allowed to block unless certain restrictions are met.
         for (final Card blocker : blockers) {
             final String broken = validateBlockRestriction(blocker, blockers);
             if (broken != null) {
-                return new BlockRestrictionViolation(broken, null, blocker);
+                final BlockRestrictionViolation violation = new BlockRestrictionViolation(broken, null, blocker);
+                if (applies.test(violation)) {
+                    return violation;
+                }
             }
         }
 
         final int maxBlockers = StaticAbilityBlockRestrict.blockRestrictNum(defending);
         if (blockers.size() > maxBlockers) {
-            return new BlockRestrictionViolation(TextUtil.concatWithSpace("No more than", String.valueOf(maxBlockers), "creatures can block each combat."), null, null);
+            final BlockRestrictionViolation violation = new BlockRestrictionViolation(TextUtil.concatWithSpace(
+                    "No more than", String.valueOf(maxBlockers), "creatures can block each combat."), null, null);
+            if (applies.test(violation)) {
+                return violation;
+            }
         }
 
         for (final Card attacker : attackers) {
             int cntBlockers = combat.getBlockers(attacker).size();
             // don't accept blocker amount for attackers with keyword defining valid blockers amount
-            if (cntBlockers > 0 && !canAttackerBeBlockedWithAmount(attacker, cntBlockers, combat))
-                return new BlockRestrictionViolation(TextUtil.concatWithSpace(attacker.toString(), "cannot be blocked with", String.valueOf(cntBlockers), "creatures you've assigned"), attacker, null);
+            if (cntBlockers > 0 && !canAttackerBeBlockedWithAmount(attacker, cntBlockers, combat)) {
+                final BlockRestrictionViolation violation = new BlockRestrictionViolation(TextUtil.concatWithSpace(
+                        attacker.toString(), "cannot be blocked with", String.valueOf(cntBlockers), "creatures you've assigned"), attacker, null);
+                if (applies.test(violation)) {
+                    return violation;
+                }
+            }
         }
 
         return null;

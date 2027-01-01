@@ -10,7 +10,12 @@ import java.util.function.BooleanSupplier;
 
 /** Keeps the defending team's provisional assignments editable until the combined block is legal. */
 public final class TeamBlockDeclaration {
-    private record Block(Card attacker, Card blocker) {}
+    private record Block(Card attacker, Card blocker) {
+        boolean affectedBy(final CombatUtil.BlockRestrictionViolation violation) {
+            return (violation.attacker() == null || attacker.equals(violation.attacker()))
+                    && (violation.blocker() == null || blocker.equals(violation.blocker()));
+        }
+    }
 
     private final Combat combat;
     private final Player defender;
@@ -44,39 +49,35 @@ public final class TeamBlockDeclaration {
         return replaced.contains(member);
     }
 
+    public boolean hasEditableBlocks(final Player member) {
+        return assignments().stream().anyMatch(block -> member.equals(block.blocker().getController()) && !fixed.contains(block));
+    }
+
     /** Withdraw the rejected part of the proposal, leaving unaffected blocks as part of the next proposal. */
     public String withdrawRejected() {
-        final CombatUtil.BlockRestrictionViolation rejected = CombatUtil.teamBlockViolation(combat, defender);
-        if (rejected == null) {
-            return null;
-        }
-        CombatUtil.BlockRestrictionViolation current = rejected;
-        do {
-            final CombatUtil.BlockRestrictionViolation violation = current;
-            final Set<Block> proposed = assignments();
-            proposed.removeAll(fixed);
-            if (violation.attacker() != null) {
-                proposed.removeIf(block -> !block.attacker().equals(violation.attacker()));
-            } else if (violation.blocker() != null) {
-                proposed.removeIf(block -> !block.blocker().equals(violation.blocker()));
-            }
-            if (proposed.isEmpty()) {
+        String reason = null;
+        final Set<Block> proposed = assignments();
+        proposed.removeAll(fixed);
+        while (!proposed.isEmpty()) {
+            // Effects replace the declaration; do not punish a player for a block they cannot edit.
+            // Effect assignments remain subject to the usual post-declaration cleanup.
+            final CombatUtil.BlockRestrictionViolation violation = CombatUtil.teamBlockViolation(combat, defender,
+                    v -> proposed.stream().anyMatch(block -> block.affectedBy(v)));
+            if (violation == null) {
                 break;
             }
-            for (final Block block : proposed) {
+            if (reason == null) {
+                reason = violation.message();
+            }
+            proposed.removeIf(block -> {
+                if (!block.affectedBy(violation)) {
+                    return false;
+                }
                 combat.removeBlockAssignment(block.attacker(), block.blocker());
-            }
-            current = CombatUtil.teamBlockViolation(combat, defender);
-        } while (current != null);
-        final boolean needsPlayer = current != null;
-        if (defender.getSharedTeam().stream().noneMatch(member -> !wasReplaced(member) && CombatUtil.canBlock(member, combat)
-                && (!needsPlayer || !member.getController().isAI()))) {
-            if (current != null) {
-                throw new IllegalStateException("No defender can redeclare the rejected block: " + current.message());
-            }
-            return null;
+                return true;
+            });
         }
-        return rejected.message();
+        return reason;
     }
 
     private Set<Block> assignments() {

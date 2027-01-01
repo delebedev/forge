@@ -802,10 +802,10 @@ public class PhaseHandler implements IHasForgeLog {
         game.fireEvent(new GameEventCombatChanged());
     }
 
-    private void declareBlockersFor(final Player p, final TeamBlockDeclaration team) {
+    private void declareBlockersFor(final Player p, final TeamBlockDeclaration team, final boolean retry) {
         // Apply Odric's effect here
         Player whoDeclaresBlockers = Objects.requireNonNullElse(p.getDeclaresBlockers(), p);
-        if (CombatUtil.canBlock(p, combat)) {
+        if (CombatUtil.canBlock(p, combat) || retry && team.hasEditableBlocks(p)) {
             if (!(team == null ? replaceBlockDeclaration(p, whoDeclaresBlockers)
                     : team.replace(p, () -> replaceBlockDeclaration(p, whoDeclaresBlockers)))) {
                 if (!game.getUndoManager().isOwner(whoDeclaresBlockers)) {
@@ -840,7 +840,7 @@ public class PhaseHandler implements IHasForgeLog {
             do {
                 for (final Player defender : defendingTeam) {
                     if (teamBlock == null || !teamBlock.wasReplaced(defender)) {
-                        declareBlockersFor(defender, teamBlock);
+                        declareBlockersFor(defender, teamBlock, teamError != null);
                     }
                     if (game.isGameOver()) { // they just like to close window at any moment
                         return;

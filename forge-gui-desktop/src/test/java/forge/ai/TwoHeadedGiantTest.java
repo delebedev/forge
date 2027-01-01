@@ -569,16 +569,32 @@ public class TwoHeadedGiantTest extends AITest {
 
     @Test
     public void aRejectedTeamBlockCanBeWithdrawnAfterTwoAttempts() {
+        retryWithOccupiedPartner(false);
+    }
+
+    @Test
+    public void thePartnerCanMoveAnUnaffectedBlockOnRetry() {
+        retryWithOccupiedPartner(true);
+    }
+
+    private void retryWithOccupiedPartner(boolean partnerMoves) {
         Game game = twoHeadedGiant();
         Player a1 = game.getPlayers().get(0), a2 = game.getPlayers().get(1), b1 = game.getPlayers().get(2), b2 = game.getPlayers().get(3);
         Card brute = ready(addCard("Boggart Brute", a1));
         Card otherAttacker = ready(addCard("Grizzly Bears", a2));
         Card onlyBlocker = addCard("Grizzly Bears", b1);
         Card partnerBlocker = addCard("Grizzly Bears", b2);
-        int[] tries = {0}, notices = {0};
+        int[] tries = {0}, partnerTries = {0}, notices = {0};
         scriptCombat(a1, (p, combat) -> combat.addAttacker(brute, b1), null);
         scriptCombat(a2, (p, combat) -> combat.addAttacker(otherAttacker, b2), null);
-        scriptCombat(b2, null, (p, combat) -> combat.addBlocker(otherAttacker, partnerBlocker));
+        scriptCombat(b2, null, (p, combat) -> {
+            if (++partnerTries[0] == 1) {
+                combat.addBlocker(otherAttacker, partnerBlocker);
+            } else if (partnerMoves) {
+                combat.removeBlockAssignment(otherAttacker, partnerBlocker);
+                combat.addBlocker(brute, partnerBlocker);
+            }
+        });
         b1.dangerouslySetController(new PlayerControllerAi(game, b1, b1.getLobbyPlayer()) {
             @Override
             public void declareBlockers(Player defender, Combat combat) {
@@ -602,37 +618,54 @@ public class TwoHeadedGiantTest extends AITest {
 
         playUntilPhase(game, PhaseType.COMBAT_END);
 
-        assertEquals(tries[0], 3);
-        assertEquals(notices[0], 2);
-        assertEquals(b1.getLife(), 27, "the menace creature should have dealt damage");
-        assertTrue(otherAttacker.isInZone(ZoneType.Graveyard), "the partner's block should have dealt damage");
+        assertEquals(tries[0], partnerMoves ? 2 : 3);
+        assertEquals(partnerTries[0], tries[0]);
+        assertEquals(notices[0], partnerMoves ? 1 : 2);
+        assertEquals(b1.getLife(), partnerMoves ? 28 : 27);
+        assertTrue((partnerMoves ? brute : otherAttacker).isInZone(ZoneType.Graveyard));
     }
 
     @Test
     public void aReplacementAssignmentIsNotWithdrawnOrRunAgainOnRedo() {
         Game game = twoHeadedGiant();
         Player a1 = game.getPlayers().get(0), b1 = game.getPlayers().get(2), b2 = game.getPlayers().get(3);
-        Card brute = addCard("Boggart Brute", a1);
-        Card bear = addCard("Grizzly Bears", a1);
+        Card rhino = addCard("Charging Rhino", a1);
         Card proposed = addCard("Grizzly Bears", b1);
         Card replaced = addCard("Grizzly Bears", b2);
         Combat combat = new Combat(a1);
-        combat.addAttacker(brute, b1);
-        combat.addAttacker(bear, b2);
+        combat.addAttacker(rhino, b1);
         TeamBlockDeclaration block = new TeamBlockDeclaration(combat, b1);
-        combat.addBlocker(brute, proposed);
         assertTrue(block.replace(b2, () -> {
-            combat.addBlocker(bear, replaced);
+            combat.addBlocker(rhino, replaced);
             return true;
         }));
+        combat.addBlocker(rhino, proposed);
 
         assertTrue(block.withdrawRejected().contains("cannot be blocked with"));
         assertFalse(combat.isBlocking(proposed));
-        assertTrue(combat.isBlocking(replaced, bear));
+        assertTrue(combat.isBlocking(replaced, rhino));
         assertTrue(block.replace(b2, () -> {
             throw new AssertionError("Replacement repeated after rejection");
         }));
         assertEquals(block.withdrawRejected(), null);
+    }
+
+    @Test
+    public void aReplacementOnlyBlockIsNotANewDeclaration() {
+        Game game = twoHeadedGiant();
+        Player a1 = game.getPlayers().get(0), b1 = game.getPlayers().get(2);
+        Card bear = addCard("Grizzly Bears", a1);
+        Card fixed = addCard("Jackal Familiar", b1);
+        Combat combat = new Combat(a1);
+        combat.addAttacker(bear, b1);
+        TeamBlockDeclaration block = new TeamBlockDeclaration(combat, b1);
+        assertTrue(block.replace(b1, () -> {
+            combat.addBlocker(bear, fixed);
+            return true;
+        }));
+        assertTrue(CombatUtil.validateTeamBlock(combat, b1).contains("can't block alone"));
+        assertEquals(block.withdrawRejected(), null);
+        assertTrue(combat.isBlocking(fixed, bear), "effect-made blocks are left to the normal cleanup");
     }
 
     /** Fails if a "whenever a player attacks" trigger fires once for the team rather than once for each attacking player (CR 805.10c). */
