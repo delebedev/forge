@@ -176,6 +176,21 @@ public class ComputerUtilManaTapCostTest extends AITest {
     }
 
     @Test
+    public void sunburstCanUseBothAbilitiesOfTheSameManaSource() {
+        final Player player = humanBoard();
+        final Card relic = addCard("Relic of Legends", player);
+        addCard("Isamaru, Hound of Konda", player);
+        addCards("Plains", 2, player);
+        final SpellAbility spell = spell(player, "Etched Oracle");
+        final List<ComputerUtilMana.PaymentStep> plan = ComputerUtilMana.getManaPaymentPlan(remaining("4"), spell, player, false);
+        checkPayment(player, spell, remaining("4"), true, "sunburst with two abilities on one source", List.of());
+        final List<SpellAbility> uses = plan.stream().map(ComputerUtilMana.PaymentStep::ability)
+                .filter(sa -> sa.getHostCard().equals(relic)).collect(Collectors.toList());
+        assertEquals(uses.size(), 2);
+        assertTrue(uses.get(0).getPayCosts().hasTapCost(), "the source taps itself first");
+    }
+
+    @Test
     public void aPermanentSacrificedForEarlierManaCannotBeTappedLater() {
         for (final boolean hasSpare : List.of(false, true)) {
             final Player player = humanBoard();

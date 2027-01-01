@@ -18,6 +18,15 @@ final class ManaTapPayment {
     private CardCollection committed;
     private CardCollection pending;
 
+    static ManaTapPayment forSources(final Iterable<SpellAbility> sources) {
+        for (final SpellAbility mana : sources) {
+            if (mana.getPayCosts().hasSpecificCostType(CostTapType.class)) {
+                return new ManaTapPayment();
+            }
+        }
+        return null;
+    }
+
     boolean choose(final Player payer, final SpellAbility mana, final SpellAbility paying,
             final ManaCostBeingPaid cost, final List<SpellAbility> paid,
             final Collection<Card> reserved, final Collection<Card> sacrificed) {

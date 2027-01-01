@@ -1045,8 +1045,8 @@ public class ComputerUtilMana {
         int testLifeSpent = reservedLife;
         ManaCostShard toPay = null;
         String lastProducedMana = "";
-        final CardCollection reservedSacrifices = new CardCollection(reservedSacrificedCards);
-        final ManaTapPayment tapTest = test ? new ManaTapPayment() : null;
+        final ManaTapPayment tapTest = test && sourcesForShards != null ? ManaTapPayment.forSources(sourcesForShards.values()) : null;
+        final CardCollection reservedSacrifices = tapTest == null ? new CardCollection() : new CardCollection(reservedSacrificedCards);
         List<SpellAbility> saExcludeList = new ArrayList<>();
         // the lands that cost life to tap (Manabarbs and its kin): none in nearly every game
         final boolean lifeMatters = ai.canLoseLife() && !ai.cantLoseForZeroOrLessLife();
@@ -1097,8 +1097,8 @@ public class ComputerUtilMana {
             toPay = getNextShardToPay(cost, sourcesForShards);
 
             Collection<SpellAbility> saList = null;
-            if (hasConverge &&
-                    (toPay == ManaCostShard.GENERIC || toPay == ManaCostShard.X)) {
+            final boolean lookingForConvergeColor = hasConverge && (toPay == ManaCostShard.GENERIC || toPay == ManaCostShard.X);
+            if (lookingForConvergeColor) {
                 final int unpaidColors = cost.getUnpaidColors() + cost.getColorsPaid() ^ ManaCostShard.COLORS_SUPERPOSITION;
                 for (final MagicColor.Color b : ColorSet.fromMask(unpaidColors)) {
                     // try and pay other colors for converge
@@ -1142,6 +1142,12 @@ public class ComputerUtilMana {
 
             SpellAbility saPayment = saList.isEmpty() ? null : chooseManaAbility(cost, sa, ai, toPay, saList,
                     checkPlayable || !test, paymentList, tapTest, reservedTappedCards, reservedSacrifices);
+            // In a test a source can still be in a colour bucket after its would-be tap victims are spent.
+            // There is no requirement to pay an unused colour: try the actual shard instead.
+            if (saPayment == null && lookingForConvergeColor && hasConverge && tapTest != null) {
+                hasConverge = false;
+                continue;
+            }
 
             if (saPayment != null && ComputerUtilCost.isSacrificeSelfCost(saPayment.getPayCosts()) && sa.isTargeting(saPayment.getHostCard())) {
                 // not a good idea to sac a card that you're targeting with the SA you're paying for
@@ -1268,7 +1274,9 @@ public class ComputerUtilMana {
                     }
                 }
 
-                tapTest.commit(ai, sourcesForShards.values());
+                if (tapTest != null) {
+                    tapTest.commit(ai, sourcesForShards.values());
+                }
                 String manaProduced = predictMana(saPayment, ai, toPay, triggeredShard);
                 if (steps != null) {
                     steps.add(new PaymentStep(saPayment, manaProduced));
@@ -1286,8 +1294,9 @@ public class ComputerUtilMana {
                 final boolean sacrificeCost = saPayment.getPayCosts().getCostParts().stream()
                         .anyMatch(CostSacrifice.class::isInstance);
                 if (!sacrificeCost) {
-                    if (!ManaTapPayment.canRepeat(saPayment) && !ManaSacrifice.canUseAgainInTest(ai, saPayment)) {
-                        sourcesForShards.values().removeIf(candidate -> ManaTapPayment.retireAfterUse(saPayment, candidate));
+                    if ((tapTest == null || !ManaTapPayment.canRepeat(saPayment)) && !ManaSacrifice.canUseAgainInTest(ai, saPayment)) {
+                        sourcesForShards.values().removeIf(tapTest == null ? CardTraitPredicates.isHostCard(saPayment.getHostCard())
+                                : candidate -> ManaTapPayment.retireAfterUse(saPayment, candidate));
                     }
                 } else {
                     // Only sacrifice-only activations can repeat without simulating other resource costs.
@@ -1327,7 +1336,7 @@ public class ComputerUtilMana {
 
                 if (hasConverge && !ManaTapPayment.canRepeat(saPayment)) {
                     // hack to prevent converge re-using sources
-                    sourcesForShards.values().removeIf(CardTraitPredicates.isHostCard(saPayment.getHostCard()));
+                    sourcesForShards.values().removeIf(candidate -> ManaTapPayment.retireAfterUse(saPayment, candidate));
                 } else if (!cost.isPaid() && saPayment.isActivatedAbility() && !saPayment.canPlay()) {
                     // need to consider if another use is now prevented
                     sourcesForShards.values().removeIf(s -> s == saPayment ||
