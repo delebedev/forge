@@ -455,6 +455,10 @@ public abstract class GameLobby implements IHasGameType {
         default:
             break;
         }
+        // The Archenemy Commander team starts with one life total, while Vanguard modifies each player.
+        if (hasVariant(GameType.Archenemy) && hasVariant(GameType.Commander) && hasVariant(GameType.Vanguard)) {
+            data.appliedVariants.remove(variant == GameType.Vanguard ? GameType.Commander : GameType.Vanguard);
+        }
         updateView(true);
     }
 

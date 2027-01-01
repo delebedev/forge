@@ -154,6 +154,11 @@ public class GameRules {
         return hasAppliedVariant(GameType.TwoHeadedGiant);
     }
 
+    /** The Two-Headed Giant Commander format tracks commander damage by team. */
+    public boolean hasSharedCommanderDamage() {
+        return hasAppliedVariant(GameType.TwoHeadedGiant);
+    }
+
     public boolean useGrayText() {
         return useGrayText;
     }

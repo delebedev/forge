@@ -53,6 +53,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.function.ToIntFunction;
 
 
 /**
@@ -418,6 +419,13 @@ public class ComputerUtilCombat {
         return ai.getPoisonCounters() + poison;
     }
 
+    private static boolean poisonInDanger(final Player ai, final Combat combat, final ToIntFunction<Player> threshold) {
+        if (ai.getGame().getRules().isArchenemyCommander()) {
+            return ai.getSharedTeam().anyMatch(p -> resultingPoison(p, combat) >= threshold.applyAsInt(p));
+        }
+        return resultingPoison(ai, combat) >= threshold.applyAsInt(ai);
+    }
+
     /** The attackers whose damage reaches this player's life total: those attacking them, and in Two-Headed Giant those attacking a teammate (CR 810.4). */
     static CardCollection attackersOfTeam(final Player ai, final Combat combat) {
         final CardCollection attackers = new CardCollection();
@@ -514,7 +522,7 @@ public class ComputerUtilCombat {
             }
         }
 
-        if (resultingPoison(ai, combat) > Math.max(7, ai.getPoisonCounters())) {
+        if (poisonInDanger(ai, combat, p -> Math.max(8, p.getPoisonCounters() + 1))) {
             return true;
         }
 
@@ -567,7 +575,8 @@ public class ComputerUtilCombat {
             }
         }
 
-        if (resultingPoison(ai, combat) >= ai.getGame().getRules().getPoisonCountersToLose()) {
+        final int poisonToLose = ai.getGame().getRules().getPoisonCountersToLose();
+        if (poisonInDanger(ai, combat, p -> poisonToLose)) {
             return true;
         }
 
