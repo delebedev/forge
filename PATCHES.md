@@ -393,6 +393,11 @@ Upstream base: `e13175b6b7ea8a11a4c34b7d9e69b922d3181498`
 - Why: "B.O.B. (Bevy of Beebles)" was not recognised as a card name, so a deck with it was refused.
 - Remove when: `DeckRecognizerTest.testCardNameEndingInParentheses` passes on upstream.
 
+### A changed "spell or creature" target can't stay on the same spell
+- Files: `ChangeTargetsEffect.java`
+- Why: with Deflection on Unsubstantiate, the spell it already targeted was offered again. Lists with more zones than the stack offer a spell as its card, and the check compared only the ability (CR 115.7a).
+- Remove when: `ChangeTheTargetTest.aSpellThatTargetsASpellOrCreatureNeedsAnotherTarget` passes on upstream.
+
 ### Card scripts
 - Files: `wizards_staff.txt`, `hulkbuster_armor.txt`, `bilbos_ring.txt`, `mjolnir_hammer_of_thor.txt`, `viconia_nightsingers_disciple.txt`
 - Why: four Equip labels read "Equip Wizard you control" and prompted "you control you control"; Viconia lost one of two keywords.

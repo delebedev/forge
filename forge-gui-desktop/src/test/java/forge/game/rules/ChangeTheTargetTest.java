@@ -6,8 +6,11 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.testng.Assert.assertEquals;
+import static org.testng.Assert.assertFalse;
 import static org.testng.Assert.assertTrue;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
@@ -18,6 +21,7 @@ import forge.ai.AITest;
 import forge.game.Game;
 import forge.game.GameObject;
 import forge.game.card.Card;
+import forge.game.card.CardView;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
@@ -102,5 +106,26 @@ public class ChangeTheTargetTest extends AITest {
             input.selectAbility(divination);
             input.selectAbility(deflection);
         }), deflection);
+    }
+
+    /** Unsubstantiate targets "spell or creature", so the spells on the stack are offered as cards in a list. */
+    @Test
+    public void aSpellThatTargetsASpellOrCreatureNeedsAnotherTarget() {
+        final Card bears = addCard("Grizzly Bears", opp);
+        final SpellAbility divination = cast(me, "Divination", null);
+        cast(me, "Deflection", cast(opp, "Unsubstantiate", divination));
+        final List<Object> offered = new ArrayList<>();
+        final IGuiGame gui = mock(IGuiGame.class);
+        doAnswer(call -> {
+            offered.addAll(call.getArgument(1));
+            return CardView.get(bears);
+        }).when(gui).one(any(), any());
+        final PlayerControllerHuman human = new PlayerControllerHuman(game, me, me.getOriginalLobbyPlayer());
+        human.setGui(gui);
+        me.dangerouslySetController(human);
+        game.getStack().resolveStack();
+        assertTrue(offered.contains(CardView.get(bears)));
+        assertFalse(offered.contains(CardView.get(divination.getHostCard())));
+        assertEquals(game.getStack().peekAbility().getTargets().get(0), bears);
     }
 }
