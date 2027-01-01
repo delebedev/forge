@@ -31,6 +31,7 @@ import forge.game.ability.effects.SkipPhaseEffect;
 import forge.game.card.*;
 import forge.game.combat.Combat;
 import forge.game.combat.CombatUtil;
+import forge.game.combat.TeamBlockDeclaration;
 import forge.game.cost.CostEnlist;
 import forge.game.cost.CostExert;
 import forge.game.event.*;
@@ -801,15 +802,12 @@ public class PhaseHandler implements IHasForgeLog {
         game.fireEvent(new GameEventCombatChanged());
     }
 
-    private void declareBlockersFor(final Player p) {
+    private void declareBlockersFor(final Player p, final TeamBlockDeclaration team) {
         // Apply Odric's effect here
         Player whoDeclaresBlockers = Objects.requireNonNullElse(p.getDeclaresBlockers(), p);
         if (CombatUtil.canBlock(p, combat)) {
-            // Replacement effects (for Camouflage)
-            final Map<AbilityKey, Object> repRunParams = AbilityKey.mapFromAffected(p);
-            repRunParams.put(AbilityKey.Player, whoDeclaresBlockers);
-            ReplacementResult repres = game.getReplacementHandler().run(ReplacementType.DeclareBlocker, repRunParams);
-            if (repres == ReplacementResult.NotReplaced) {
+            if (!(team == null ? replaceBlockDeclaration(p, whoDeclaresBlockers)
+                    : team.replace(p, () -> replaceBlockDeclaration(p, whoDeclaresBlockers)))) {
                 if (!game.getUndoManager().isOwner(whoDeclaresBlockers)) {
                     game.getUndoManager().barrier("Opponent declared blockers");
                 }
@@ -817,6 +815,12 @@ public class PhaseHandler implements IHasForgeLog {
                 whoDeclaresBlockers.getController().declareBlockers(p, combat);
             }
         }
+    }
+
+    private boolean replaceBlockDeclaration(final Player defender, final Player declarer) {
+        final Map<AbilityKey, Object> params = AbilityKey.mapFromAffected(defender);
+        params.put(AbilityKey.Player, declarer);
+        return game.getReplacementHandler().run(ReplacementType.DeclareBlocker, params) != ReplacementResult.NotReplaced;
     }
 
     private void declareBlockersTurnBasedAction() {
@@ -831,15 +835,18 @@ public class PhaseHandler implements IHasForgeLog {
             // CR 805.10d: a defending team declares one combined block, and declares again until it is legal as a whole
             final PlayerCollection defendingTeam = p.getSharedTeam();
             declared.addAll(defendingTeam);
-            String teamError;
+            final TeamBlockDeclaration teamBlock = defendingTeam.size() > 1 ? new TeamBlockDeclaration(combat, p) : null;
+            String teamError = null;
             do {
                 for (final Player defender : defendingTeam) {
-                    declareBlockersFor(defender);
+                    if (teamBlock == null || !teamBlock.wasReplaced(defender)) {
+                        declareBlockersFor(defender, teamBlock);
+                    }
                     if (game.isGameOver()) { // they just like to close window at any moment
                         return;
                     }
                 }
-                teamError = defendingTeam.size() > 1 ? CombatUtil.validateTeamBlock(combat, p) : null;
+                teamError = teamBlock == null ? null : teamBlock.withdrawRejected();
                 if (teamError != null) {
                     for (final Player defender : defendingTeam) {
                         Objects.requireNonNullElse(defender.getDeclaresBlockers(), defender).getController().notifyOfValue(null, null, teamError);

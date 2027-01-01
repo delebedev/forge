@@ -16,6 +16,7 @@ import forge.game.GameEntity;
 import forge.game.GameEntityCounterTable;
 import forge.game.Game;
 import forge.game.GameEndReason;
+import forge.game.GameObject;
 import forge.game.GameRules;
 import forge.game.GameStage;
 import forge.game.GameType;
@@ -27,6 +28,7 @@ import forge.game.card.CardCollectionView;
 import forge.game.combat.Combat;
 import forge.game.combat.CombatExplainer;
 import forge.game.combat.CombatUtil;
+import forge.game.combat.TeamBlockDeclaration;
 import forge.game.cost.Cost;
 import forge.game.phase.PhaseType;
 import forge.game.player.GameLossReason;
@@ -563,6 +565,74 @@ public class TwoHeadedGiantTest extends AITest {
         assertEquals(b2Declarations[0], 2, "the team was not asked to declare its block again");
         assertEquals(b1.getLife(), 30, "the menace creature got through unblocked");
         assertTrue(brute.isInZone(ZoneType.Graveyard), "the redeclared double block did not happen");
+    }
+
+    @Test
+    public void aRejectedTeamBlockCanBeWithdrawnAfterTwoAttempts() {
+        Game game = twoHeadedGiant();
+        Player a1 = game.getPlayers().get(0), a2 = game.getPlayers().get(1), b1 = game.getPlayers().get(2), b2 = game.getPlayers().get(3);
+        Card brute = ready(addCard("Boggart Brute", a1));
+        Card otherAttacker = ready(addCard("Grizzly Bears", a2));
+        Card onlyBlocker = addCard("Grizzly Bears", b1);
+        Card partnerBlocker = addCard("Grizzly Bears", b2);
+        int[] tries = {0}, notices = {0};
+        scriptCombat(a1, (p, combat) -> combat.addAttacker(brute, b1), null);
+        scriptCombat(a2, (p, combat) -> combat.addAttacker(otherAttacker, b2), null);
+        scriptCombat(b2, null, (p, combat) -> combat.addBlocker(otherAttacker, partnerBlocker));
+        b1.dangerouslySetController(new PlayerControllerAi(game, b1, b1.getLobbyPlayer()) {
+            @Override
+            public void declareBlockers(Player defender, Combat combat) {
+                assertFalse(combat.isBlocking(onlyBlocker), "the rejected blocker was still assigned on retry");
+                if (++tries[0] <= 2) {
+                    assertTrue(CombatUtil.canBlock(brute, onlyBlocker, combat));
+                    combat.addBlocker(brute, onlyBlocker);
+                }
+                if (tries[0] > 1) {
+                    assertTrue(combat.isBlocking(partnerBlocker, otherAttacker), "the legal block on the other attacker disappeared");
+                }
+                assertEquals(CombatUtil.validateBlocks(combat, defender), null);
+            }
+
+            @Override
+            public void notifyOfValue(SpellAbility source, GameObject target, String value) {
+                assertTrue(value.contains("cannot be blocked with"), "the reason for rejection was not reported");
+                assertTrue(++notices[0] <= tries[0], "the team retried without asking the blocker again");
+            }
+        });
+
+        playUntilPhase(game, PhaseType.COMBAT_END);
+
+        assertEquals(tries[0], 3);
+        assertEquals(notices[0], 2);
+        assertEquals(b1.getLife(), 27, "the menace creature should have dealt damage");
+        assertTrue(otherAttacker.isInZone(ZoneType.Graveyard), "the partner's block should have dealt damage");
+    }
+
+    @Test
+    public void aReplacementAssignmentIsNotWithdrawnOrRunAgainOnRedo() {
+        Game game = twoHeadedGiant();
+        Player a1 = game.getPlayers().get(0), b1 = game.getPlayers().get(2), b2 = game.getPlayers().get(3);
+        Card brute = addCard("Boggart Brute", a1);
+        Card bear = addCard("Grizzly Bears", a1);
+        Card proposed = addCard("Grizzly Bears", b1);
+        Card replaced = addCard("Grizzly Bears", b2);
+        Combat combat = new Combat(a1);
+        combat.addAttacker(brute, b1);
+        combat.addAttacker(bear, b2);
+        TeamBlockDeclaration block = new TeamBlockDeclaration(combat, b1);
+        combat.addBlocker(brute, proposed);
+        assertTrue(block.replace(b2, () -> {
+            combat.addBlocker(bear, replaced);
+            return true;
+        }));
+
+        assertTrue(block.withdrawRejected().contains("cannot be blocked with"));
+        assertFalse(combat.isBlocking(proposed));
+        assertTrue(combat.isBlocking(replaced, bear));
+        assertTrue(block.replace(b2, () -> {
+            throw new AssertionError("Replacement repeated after rejection");
+        }));
+        assertEquals(block.withdrawRejected(), null);
     }
 
     /** Fails if a "whenever a player attacks" trigger fires once for the team rather than once for each attacking player (CR 805.10c). */

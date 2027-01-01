@@ -95,6 +95,11 @@ Upstream base: `e13175b6b7ea8a11a4c34b7d9e69b922d3181498`
 - Why: `validateBlocks` stops at the first creature that does not block as it must. A host that marks every such creature asks about each one through the same check.
 - Remove when: upstream answers for one creature, or no host reads it.
 
+### Rejected team blocks leave the rejected assignments editable
+- Files: `CombatUtil.java`, `PhaseHandler.java`, `TeamBlockDeclaration.java`
+- Why: retrying a rejected combined block with the old assignments could leave neither teammate eligible to declare. Withdraw the rejected assignments, keep unrelated blocks and effects already applied, and check the refreshed combined declaration.
+- Remove when: upstream can replay `TwoHeadedGiantTest.aRejectedTeamBlockCanBeWithdrawnAfterTwoAttempts`.
+
 ### Ask whether one creature may block with the others
 - Files: `CombatUtil.java`
 - Why: `validateBlockRestrictions` gives one text for the first problem. A host that names every creature that can't block alone, or needs others to block too, asks about each one through the same check.
