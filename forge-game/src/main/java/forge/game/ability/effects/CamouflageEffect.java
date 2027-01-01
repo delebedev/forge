@@ -12,14 +12,18 @@ import forge.game.card.CardLists;
 import forge.game.combat.Combat;
 import forge.game.combat.CombatUtil;
 import forge.game.player.Player;
+import forge.game.player.PlayerCollection;
 import forge.game.spellability.SpellAbility;
+import forge.game.staticability.StaticAbilityBlockRestrict;
 import forge.game.staticability.StaticAbilityCantAttackBlock;
 import forge.util.Localizer;
 
 public class CamouflageEffect extends SpellAbilityEffect {
 
-    private void randomizeBlockers(SpellAbility sa, Combat combat, Player declarer, Player defender, List<Card> attackers, List<CardCollection> blockerPiles) {
+    private void randomizeBlockers(SpellAbility sa, Combat combat, Player declarer, Player defender, List<Card> attackers,
+            List<CardCollection> blockerPiles, int teamLimit) {
         CardLists.shuffle(attackers);
+        final PlayerCollection team = defender.getSharedTeam();
         for (int i = 0; i < attackers.size(); i++) {
             final Card attacker = attackers.get(i);
             CardCollection blockers = blockerPiles.get(i);
@@ -32,7 +36,12 @@ public class CamouflageEffect extends SpellAbilityEffect {
                 }
             }
 
-            if (blockers.size() < CombatUtil.getMinNumBlockersForAttacker(attacker, defender)) {
+            int slots = teamLimit == Integer.MAX_VALUE ? teamLimit : teamLimit - CardLists.filterControlledBy(combat.getAllBlockers(), team).size();
+            if (slots <= 0) {
+                blockers.removeIf(blocker -> !combat.isBlocking(blocker));
+            }
+            final int minimum = CombatUtil.getMinNumBlockersForAttacker(attacker, defender);
+            if (blockers.size() < minimum) {
                 // If not enough remaining creatures to block, don't add them as blocker
                 continue;
             }
@@ -43,6 +52,24 @@ public class CamouflageEffect extends SpellAbilityEffect {
                     Localizer.getInstance().getMessage("lblChooseBlockerForAttacker", attacker.toString()), 1, 1, false, null).get(0);
                 combat.addBlocker(attacker, chosen);
                 continue;
+            }
+
+            // Keep the pile order and count creatures, not assignments. Do not start a block
+            // if truncating the pile leaves fewer blockers than this attacker requires.
+            if (slots < blockers.size()) {
+                for (int j = 0; j < blockers.size();) {
+                    if (combat.isBlocking(blockers.get(j))) {
+                        j++;
+                    } else if (slots > 0) {
+                        slots--;
+                        j++;
+                    } else {
+                        blockers.remove(j);
+                    }
+                }
+                if (blockers.size() < minimum) {
+                    continue;
+                }
             }
 
             // Add all remaning blockers normally
@@ -60,13 +87,18 @@ public class CamouflageEffect extends SpellAbilityEffect {
         Combat combat = hostCard.getGame().getCombat();
         List<Card> attackers = combat.getAttackers();
         List<CardCollection> blockerPiles = new ArrayList<>();
+        final int teamLimit = defender.getSharedTeam().size() > 1
+                ? StaticAbilityBlockRestrict.blockRestrictNum(defender) : Integer.MAX_VALUE;
 
         if (declarer.isAI()) {
             // For AI player, just let it declare blockers normally, then randomize it later.
             declarer.getController().declareBlockers(defender, combat);
-            // Remove all blockers first
+            // Under a team limit, shuffle only this defender's pile. The teammate's slots are already taken.
             for (final Card attacker : attackers) {
                 CardCollection blockers = combat.getBlockers(attacker);
+                if (teamLimit != Integer.MAX_VALUE) {
+                    blockers = CardLists.filterControlledBy(blockers, defender);
+                }
                 blockerPiles.add(blockers);
                 for (final Card blocker : blockers) {
                     combat.removeFromCombat(blocker);
@@ -97,7 +129,7 @@ public class CamouflageEffect extends SpellAbilityEffect {
             }
         }
 
-        randomizeBlockers(sa, combat, declarer, defender, attackers, blockerPiles);
+        randomizeBlockers(sa, combat, declarer, defender, attackers, blockerPiles, teamLimit);
     }
 
 }
