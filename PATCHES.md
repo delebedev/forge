@@ -436,7 +436,7 @@ Upstream base: `e13175b6b7ea8a11a4c34b7d9e69b922d3181498`
 
 ### A card without abilities can still be cast
 - Files: `StaticAbilityContinuous.java`
-- Why: under Yixlid Jailer, Karador, Ghost Chieftain could not cast a creature from the graveyard, because the normal spell was removed with the abilities. Upstream's #13582 keeps land plays and cleave instead of the normal spell.
+- Why: under Yixlid Jailer, Karador, Ghost Chieftain could not cast a creature from the graveyard, because the normal spell was removed with the abilities. Upstream's #13582 keeps land plays and cleave instead of the normal spell. Aftermath goes with the abilities, though it is part of the printed spell.
 - Remove when: `StaticAbilityTest` passes on upstream.
 
 ### Copies of a diving creature still dive

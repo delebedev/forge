@@ -54,4 +54,17 @@ public class StaticAbilityTest extends AITest {
         assertTrue(peril.getSpellAbilities().anyMatch(SpellAbility::isBasicSpell));
         assertFalse(peril.getSpellAbilities().anyMatch(sa -> !sa.isBasicSpell()));
     }
+
+    @Test
+    public void cardWithoutAbilitiesHasNoAftermath() {
+        final Game game = initAndCreateGame();
+        final Player player = game.getPlayers().get(1);
+        final Card startFinish = addCardToZone("Start // Finish", player, ZoneType.Graveyard);
+        game.getAction().checkStateEffects(true);
+        assertTrue(startFinish.getSpellAbilities().anyMatch(SpellAbility::isAftermath));
+        addCard("Yixlid Jailer", player);
+        game.getAction().checkStateEffects(true);
+
+        assertFalse(startFinish.getSpellAbilities().anyMatch(SpellAbility::isAftermath));
+    }
 }
